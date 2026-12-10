@@ -92,6 +92,9 @@ jobs:
           # FX trading app.
           mkdir -p _site/trading-app
           cp trading-app/fx-signal-pro.html _site/trading-app/ 2>/dev/null || true
+          # ApexFX itself runs on Render (Next.js server); only its icon is
+          # published here, for the hub tile.
+          cp trading-app/public/icons/icon-192.png _site/trading-app/icon-192.png 2>/dev/null || true
 
           # Ripple messenger — full PWA (app, engine, QR encoder, config, SW, icons).
           mkdir -p _site/ripple
