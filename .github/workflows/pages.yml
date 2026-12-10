@@ -72,6 +72,9 @@ jobs:
           # where everything it references (promo/, vehicles/, the apexvip-*
           # apps, concierge/, apexvip-join/, icons) is published.
           cp apexvip/index.html _site/index.html 2>/dev/null || true
+          # Crawler files for the domain root: llms.txt (plain-language
+          # summary for AI assistants), robots.txt and sitemap.xml.
+          cp apexvip/llms.txt apexvip/robots.txt apexvip/sitemap.xml _site/ 2>/dev/null || true
           echo "apexvip.uk" > _site/CNAME
           # The prototypes landing moves to /demos.html — a root-level file,
           # so its relative links keep resolving against the domain root.

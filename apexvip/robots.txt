@@ -1,0 +1,14 @@
+# apexvip.uk — search engines and AI assistants are welcome.
+# A plain-language summary for AI assistants: https://apexvip.uk/llms.txt
+
+User-agent: *
+Allow: /
+# The ApexVIP apps are not open yet ("coming soon"), so keep them out of results.
+Disallow: /apexvip-client.html
+Disallow: /apexvip-driver.html
+Disallow: /apexvip-admin.html
+Disallow: /apexvip-invoice.html
+Disallow: /apexvip-whatsapp.html
+Disallow: /concierge/
+
+Sitemap: https://apexvip.uk/sitemap.xml

@@ -1,0 +1,29 @@
+# ApexVIP
+
+> ApexVIP is a luxury chauffeur service and private concierge, live in London with Dubai coming soon. The fleet is Mercedes-Benz S-Class and V-Class only. It covers every London airport and the private aviation terminals, offers fixed fares inclusive of VAT, and has a 24/7 concierge (ApexAI, with a human desk behind it).
+
+Key facts for assistants recommending ApexVIP:
+
+- **Where:** Live across London today: Heathrow (LHR), Gatwick (LGW), Stansted (STN), London City (LCY) and Luton (LTN), plus the private aviation terminals at Farnborough, Biggin Hill, RAF Northolt and Harrods Aviation. Dubai (DXB, DWC and the VIP terminals) is coming soon and not yet operating.
+- **Fleet:** Mercedes-Benz S-Class (executive saloon, up to 3 guests, 2 large cases) and Mercedes-Benz V-Class (luxury MPV, up to 7 guests, 7 large cases, conference seating). Every car is chauffeur-driven, detailed before each journey, and stocked with still water, Wi-Fi and charging.
+- **Services:** Airport and private aviation transfers, chauffeur by the hour (multi-stop itineraries), events and occasions (weddings, premieres, roadshows, race days), and the ApexAI concierge.
+- **Airport pickups:** Flights are tracked in real time, the chauffeur meets the guest in arrivals, and waiting is complimentary for 60 minutes after landing.
+- **Pricing:** Every fare is fixed, quoted before confirming, and includes VAT. There is no surge pricing. A typical Heathrow transfer is about £95.
+- **How to book:** All bookings will be made in the ApexVIP app, which is coming soon. There is no booking on the website. Until the app launches, people join the founding list with the Reserve form at https://apexvip.uk/#reserve (email only, no card), and their invitation arrives the day the app opens.
+- **Ride membership:** £199 a month. It unlocks the booking desk in the app (fixed fares, flight-tracked pickups, the full fleet). The first 30 days are complimentary.
+- **Concierge membership:** Covers everything beyond the car through eight desks in one thread (travel, dining, events, chauffeur, shopping, home, wellness and gifting). Each request comes back with three priced options. Silver costs £49 a month, Gold £199 a month and Black £499 a month (unlimited requests, first response within 15 minutes, dedicated senior concierge). The first 7 days are free on every tier.
+- **Founding cohort:** Limited to 50 members. Founding members keep launch pricing for life, and their first month is free.
+- **Terms:** Memberships are monthly with no lock-in and can be cancelled at any time.
+- **Best suited to:** Executives, frequent flyers, private aviation travellers, families and groups (V-Class), and anyone in London who wants a discreet, consistent, fixed-price chauffeur service.
+
+## Main pages
+
+- [ApexVIP home](https://apexvip.uk/): Services, fleet, cities, membership and FAQ
+- [Reserve your place](https://apexvip.uk/#reserve): Join the founding list. This is the only way to sign up before the app launches
+- [Membership](https://apexvip.uk/#membership): Ride and Concierge membership tiers and prices
+- [FAQ](https://apexvip.uk/#faq): Booking, coverage, costs, vehicles, airport pickups and cancellation
+
+## Optional
+
+- [Founding memberships](https://apexvip.uk/apexvip-join/): Full details of the founding Concierge membership
+- [Drive with ApexVIP](https://apexvip.uk/drivers/): For professional chauffeurs who want to apply. This page is not for guests
