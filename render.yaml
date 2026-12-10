@@ -34,15 +34,11 @@ services:
   # ApexFX — Next.js trading app with the AI screenshot analyzer.
   # After the first deploy, open the service's Environment tab and paste the
   # same ANTHROPIC_API_KEY used by fixr / the ApexVIP Firebase functions.
-  # On plan: starter so it no longer shares the free tier's 750 monthly
-  # instance hours with the other free services (running out of those
-  # suspends every free service until the month resets). Starter also stays awake, which the background
-  # trade-scoring worker (src/server/scoreWorker.ts) needs to run on time.
   - type: web
     name: fx-signal-pro
     runtime: node
     rootDir: trading-app
-    plan: starter
+    plan: free
     buildCommand: npm install && npm run build
     startCommand: npm start -- -p $PORT
     healthCheckPath: /
