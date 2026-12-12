@@ -51,9 +51,14 @@ export interface Entitlement {
   trialEnd: number | null        // ms
   cancelAtPeriodEnd: boolean
   hasBillingAccount: boolean
+  comp: boolean                  // complimentary Pro, granted by hand
 }
 
+// apexfx_members/{uid} is server-only (no client rule matches it). Set
+// `comp: true` on a member by hand in the Firebase console to give that
+// account Pro without billing (you, testers, friends); remove it to undo.
 interface MemberDoc {
+  comp?: boolean
   stripeCustomerId?: string
   plan?: PlanId | null
   subscriptionId?: string | null
@@ -70,7 +75,8 @@ function memberRef(uid: string) {
 
 function toEntitlement(m: MemberDoc): Entitlement {
   const now = Date.now()
-  const pro = !!m.status && PRO_STATUSES.has(m.status) && (m.periodEnd ?? 0) > now
+  const paid = !!m.status && PRO_STATUSES.has(m.status) && (m.periodEnd ?? 0) > now
+  const pro = m.comp === true || paid
   return {
     pro,
     plan: m.plan ?? null,
@@ -79,6 +85,7 @@ function toEntitlement(m: MemberDoc): Entitlement {
     trialEnd: m.trialEnd ?? null,
     cancelAtPeriodEnd: !!m.cancelAtPeriodEnd,
     hasBillingAccount: !!m.stripeCustomerId,
+    comp: m.comp === true && !paid,
   }
 }
 

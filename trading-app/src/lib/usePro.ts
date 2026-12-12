@@ -14,6 +14,7 @@ export interface ProStatus {
   trialEnd?: number | null
   cancelAtPeriodEnd?: boolean
   hasBillingAccount?: boolean
+  comp?: boolean
   plans: Record<PlanId, { label: string; pence: number }>
   trialDays: number
   limits: { daily: { ai: number; vision: number }; monthly: { ai: number; vision: number } }

@@ -81,7 +81,7 @@ export default function ProPanel() {
         <h2 className="text-white font-bold text-lg">ApexFX Pro</h2>
         {pro.pro && (
           <span className="ml-auto text-[11px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-buy/15 text-buy border border-buy/30">
-            {trialing ? 'Free trial' : 'Active'}
+            {pro.comp ? 'Complimentary' : trialing ? 'Free trial' : 'Active'}
           </span>
         )}
       </div>
@@ -91,7 +91,9 @@ export default function ProPanel() {
       {pro.pro ? (
         <>
           <p className="text-gray-300 text-sm">
-            {trialing && pro.trialEnd
+            {pro.comp
+              ? 'You have complimentary Pro. No billing.'
+              : trialing && pro.trialEnd
               ? `Your free trial runs until ${fmtDate(pro.trialEnd)}, then ${myPlanLabel}.`
               : pro.cancelAtPeriodEnd
                 ? `Cancelled — Pro stays on until ${fmtDate(pro.periodEnd)}.`
@@ -102,14 +104,14 @@ export default function ProPanel() {
               Your last payment didn’t go through. Update your card to keep Pro.
             </p>
           )}
-          <button
+          {(!pro.comp || pro.hasBillingAccount) && <button
             onClick={() => void go('portal')}
             disabled={busy !== null}
             className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-surface-border text-sm text-gray-300 hover:text-white hover:border-gray-500 transition-colors disabled:opacity-50"
           >
             {busy === 'portal' ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
             Manage billing
-          </button>
+          </button>}
         </>
       ) : !pro.billingEnabled ? (
         <p className="text-gray-400 text-sm">Subscriptions are coming soon.</p>
