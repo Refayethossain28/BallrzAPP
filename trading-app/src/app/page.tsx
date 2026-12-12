@@ -1,6 +1,7 @@
 'use client'
 import { useState, useCallback } from 'react'
 import Link from 'next/link'
+import { UserCircle2 } from 'lucide-react'
 import type { AIInsight, ForexAnalysis, NewsArticle } from '@/lib/types'
 import { POPULAR_PAIRS } from '@/lib/types'
 import PairSearch from '@/components/PairSearch'
@@ -98,22 +99,24 @@ export default function TradingApp() {
             <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white text-sm font-bold">FX</div>
             <div>
               <h1 className="text-white font-bold text-base leading-none">ApexFX</h1>
-              <p className="text-gray-400 text-xs">Currency Trading Analysis</p>
+              <p className="text-gray-400 text-xs hidden sm:block">Currency Trading Analysis</p>
             </div>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 sm:gap-4">
             <AIStatusBadge />
             <Link href="/journal" className="text-xs text-gray-400 hover:text-white transition-colors">
               Journal
             </Link>
-            <Link href="/account" className="text-xs text-gray-400 hover:text-white transition-colors hidden sm:inline">
-              Account
+            <Link href="/account" aria-label="Account" className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors">
+              <UserCircle2 className="w-5 h-5 sm:w-4 sm:h-4" />
+              <span className="hidden sm:inline">Account</span>
             </Link>
             <Link
               href="/screenshot"
-              className="text-xs font-semibold text-blue-300 bg-blue-600/20 border border-blue-500/40 px-3 py-1.5 rounded-full hover:bg-blue-600/30 transition-colors"
+              aria-label="Screenshot Analyzer"
+              className="text-xs font-semibold text-blue-300 bg-blue-600/20 border border-blue-500/40 px-2.5 sm:px-3 py-1.5 rounded-full hover:bg-blue-600/30 transition-colors whitespace-nowrap"
             >
-              📸 Screenshot Analyzer
+              📸<span className="hidden sm:inline"> Screenshot Analyzer</span>
             </Link>
             <div className="hidden sm:flex items-center gap-2 text-xs text-gray-500">
               <span className="w-2 h-2 rounded-full bg-buy animate-pulse-slow" />
