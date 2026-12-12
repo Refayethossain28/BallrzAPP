@@ -33,6 +33,13 @@ env:
     secret: ANTHROPIC_API_KEY
     availability: [RUNTIME]
 
+  # ApexFX Pro billing — the Stripe secret key (sk_live_…). Without it the app
+  # runs, but nobody can subscribe and every Claude feature stays locked.
+  # Grant this backend access once (same as ANTHROPIC_API_KEY above).
+  - variable: APEXFX_STRIPE_SECRET_KEY
+    secret: APEXFX_STRIPE_SECRET_KEY
+    availability: [RUNTIME]
+
   # Optional market-data keys. Uncomment ONLY after creating each secret
   # (firebase apphosting:secrets:set NAME) — a missing secret fails the build.
   # Without them the app uses Alpha Vantage's demo key and skips NewsAPI.

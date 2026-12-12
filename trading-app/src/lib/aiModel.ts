@@ -171,7 +171,7 @@ function clampConfidence(c: unknown): number {
 
 // Deterministic fallback used when no API key is set or the model call fails.
 // Blends the technical signal with news sentiment so the output is still useful.
-function heuristicInsight(input: AIModelInput): AIInsight {
+export function heuristicInsight(input: AIModelInput): AIInsight {
   const { signal, news, indicators: ind } = input
   const positive = news.filter(n => n.sentiment === 'positive').length
   const negative = news.filter(n => n.sentiment === 'negative').length

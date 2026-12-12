@@ -11,20 +11,29 @@
  * to zero, so the schedule lives here instead. The scoring rules mirror
  * trading-app/src/lib/scoring.ts — keep the two in step.
  *
- * Secret (set once, BEFORE the first deploy of this file — a missing secret
- * fails the whole side-apps deploy):
+ * Push alerts are an ApexFX Pro feature: scoring runs for everyone (the
+ * journal is free), but a push is only sent to a user whose cached
+ * entitlement in apexfx_members/{uid} says Pro. A stale cache is re-checked
+ * against Stripe here, mirroring trading-app/src/server/billing.ts — keep
+ * the two in step.
+ *
+ * Secrets (set BEFORE deploying — a missing secret fails the whole
+ * side-apps deploy):
  *   APEXFX_VAPID_PRIVATE_KEY — private half of the web-push keypair whose
  *   public half is APEXFX_VAPID_PUBLIC_KEY below (and VAPID_PUBLIC_KEY in
  *   trading-app/apphosting.yaml).
+ *   APEXFX_STRIPE_SECRET_KEY — the Stripe secret key ApexFX Pro bills with.
  */
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { defineSecret } = require('firebase-functions/params');
 const logger = require('firebase-functions/logger');
 const admin = require('firebase-admin');
 const webpush = require('web-push');
+const Stripe = require('stripe');
 if (!admin.apps.length) admin.initializeApp();
 
 const APEXFX_VAPID_PRIVATE_KEY = defineSecret('APEXFX_VAPID_PRIVATE_KEY');
+const APEXFX_STRIPE_SECRET_KEY = defineSecret('APEXFX_STRIPE_SECRET_KEY');
 const APEXFX_VAPID_PUBLIC_KEY =
   'BAE3maqNLtwgIOPP-s1v1zz7YQlLrG4OFc4KZwfVW2hfjnBeolv7TYdFQRmwGBbajACtMAegZcQT_5hSWzgA2L0';
 // VAPID "subject": a contact URL for push services. The public hub page.
@@ -108,6 +117,47 @@ async function scoreTrades(trades) {
   return results;
 }
 
+// ── Pro entitlement (mirror of trading-app/src/server/billing.ts) ──────────
+
+const PRO_STATUSES = new Set(['active', 'trialing', 'past_due']);
+const ENTITLEMENT_CACHE_MS = 10 * 60 * 1000;
+
+let _stripe = null;
+function stripeClient() {
+  const key = (APEXFX_STRIPE_SECRET_KEY.value() || '').trim();
+  if (!key) return null;
+  if (!_stripe) _stripe = Stripe(key);
+  return _stripe;
+}
+
+async function isPro(db, uid) {
+  const ref = db.collection('apexfx_members').doc(uid);
+  const snap = await ref.get();
+  let m = snap.exists ? snap.data() : {};
+  const stale = !m.checkedAt || Date.now() - m.checkedAt > ENTITLEMENT_CACHE_MS;
+  const s = stripeClient();
+  if (m.stripeCustomerId && stale && s) {
+    try {
+      const list = await s.subscriptions.list({ customer: m.stripeCustomerId, status: 'all', limit: 10 });
+      const sub = list.data.find((x) => PRO_STATUSES.has(x.status)) || list.data[0] || null;
+      const ends = sub ? sub.items.data.map((i) => i.current_period_end).filter((n) => typeof n === 'number') : [];
+      m = {
+        ...m,
+        subscriptionId: sub ? sub.id : null,
+        status: sub ? sub.status : null,
+        periodEnd: ends.length ? Math.max(...ends) * 1000 : null,
+        trialEnd: sub && sub.trial_end ? sub.trial_end * 1000 : null,
+        cancelAtPeriodEnd: !!(sub && sub.cancel_at_period_end),
+        checkedAt: Date.now(),
+      };
+      await ref.set({ ...m, updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+    } catch (err) {
+      logger.warn('apexfx isPro: Stripe refresh failed, using cache', { uid, err: err.message });
+    }
+  }
+  return !!m.status && PRO_STATUSES.has(m.status) && (m.periodEnd || 0) > Date.now();
+}
+
 // ── Per-user pass ──────────────────────────────────────────────────────────
 
 async function scoreUser(db, uid, canPush) {
@@ -127,6 +177,8 @@ async function scoreUser(db, uid, canPush) {
   if (!open.length) return 0;
 
   const settled = (await scoreTrades(open)).filter((r) => r.outcome !== null);
+  // Checked once per user, and only when something actually settled.
+  const pushThisUser = canPush && settled.length > 0 && await isPro(db, uid).catch(() => false);
   for (const hit of settled) {
     const trade = open.find((t) => t.id === hit.id);
     await tradesCol.doc(hit.id).update({
@@ -134,7 +186,7 @@ async function scoreUser(db, uid, canPush) {
       scoredAt: new Date().toISOString(),
       scoredBy: 'auto',
     });
-    if (canPush) await notifyUser(db, uid, trade, hit.outcome);
+    if (pushThisUser) await notifyUser(db, uid, trade, hit.outcome);
   }
   return settled.length;
 }
@@ -180,7 +232,7 @@ exports.apexfxScoreTrades = onSchedule(
   {
     schedule: 'every 5 minutes',
     region: 'us-central1',
-    secrets: [APEXFX_VAPID_PRIVATE_KEY],
+    secrets: [APEXFX_VAPID_PRIVATE_KEY, APEXFX_STRIPE_SECRET_KEY],
     timeoutSeconds: 240,
     memory: '256MiB',
   },

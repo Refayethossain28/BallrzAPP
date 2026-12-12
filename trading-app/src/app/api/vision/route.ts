@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { analyzeScreenshot, type AnalyzableImage, type ImageMediaType } from '@/lib/visionModel'
+import { requirePro } from '@/server/gate'
 
 // Runs the vision model server-side so ANTHROPIC_API_KEY stays off the client.
+// Locked to signed-in ApexFX Pro members (see src/server/gate.ts).
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
@@ -42,6 +44,10 @@ export async function POST(request: NextRequest) {
       }
       images.push({ base64: item.image, mediaType: item.mediaType as ImageMediaType })
     }
+
+    // Validate first so a malformed upload doesn't burn a day's quota.
+    const gate = await requirePro(request, 'vision')
+    if ('denied' in gate) return gate.denied
 
     const result = await analyzeScreenshot(images)
 

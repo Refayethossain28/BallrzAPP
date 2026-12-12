@@ -53,6 +53,9 @@ export interface AIInsight {
   timeHorizon: string
   source: 'ai' | 'heuristic'
   model?: string
+  // Set when Claude was skipped because of the Pro lock: the caller got the
+  // free rule-based insight instead, and this says which prompt to show.
+  locked?: 'signin' | 'pro' | 'limit' | 'unavailable'
 }
 
 // Result of analyzing a pasted/uploaded chart screenshot with the vision model.
