@@ -81,6 +81,9 @@ jobs:
           cp index.html _site/demos.html 2>/dev/null || true
           # Jekyll opt-out so files starting with _ are served.
           cp .nojekyll _site/.nojekyll 2>/dev/null || touch _site/.nojekyll
+          # Apple Pay on the web: Stripe's domain-association file, once added
+          # at .well-known/apple-developer-merchantid-domain-association.
+          if [ -d .well-known ]; then mkdir -p _site/.well-known && cp -r .well-known/. _site/.well-known/; fi
 
           # RentMatch prototype + its PWA assets (manifest*.json above does not
           # match rentmatch-manifest.json, so copy them explicitly).

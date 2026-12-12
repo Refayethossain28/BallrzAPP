@@ -41,7 +41,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-functions-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-messaging-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-check-compat.js"></script>
-<script src="https://web.squarecdn.com/v1/square.js" async></script>
+<script src="https://js.stripe.com/v3/" async></script>
 <script src="firebase.js"></script>
 <script src="apexvip-core.js"></script>
 <script src="apexvip-lib.js"></script>
@@ -896,6 +896,11 @@ async function getRouteData(from, to) {
   return {distKm, durationMin:distKm*2.5, source:'est', from:A, to:B};
 }
 
+// Card payments. 'stripe' is live; 'square' keeps the previous integration
+// available but switched off. The publishable key (pk_live_… or pk_test_…) is
+// public by design and belongs in the page; the secret key stays server-side.
+const PAYMENTS = { provider: 'stripe', stripePublishableKey: '' };
+const SQUARE_JS = 'https://web.squarecdn.com/v1/square.js';
 const SQUARE_APP_ID = 'sq0idp-8Z5MqX7GA3M0Xnv-0utwMA';
 const SQUARE_LOCATION_ID = '1ZX0F29TX12HB';
 let _sqCard = null, _sqPayments = null;
@@ -4116,6 +4121,15 @@ payment: () => {
       <div style="font-size:14px;font-weight:600;margin-bottom:4px">No card needed</div>
       <div style="font-size:12px;color:var(--fg-3);line-height:1.6">Your APEX balance covers this journey in full.<br/>Tap confirm below to complete your booking.</div>
     </div>`:`
+    ${PAYMENTS.provider==='stripe'?`
+    <div class="section-label" style="margin-bottom:14px">Card details</div>
+    <div id="stripe-element" style="min-height:120px"></div>
+    <div id="stripe-mode-note" style="font-size:12px;color:var(--fg-3);line-height:1.6;margin-top:12px"></div>
+    <div id="pay-error" role="alert" style="color:#ef4444;font-size:13px;margin-top:10px;display:none;padding:10px 14px;background:rgba(239,68,68,.07);border-radius:10px"></div>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:20px;margin-bottom:20px">
+      <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="rgba(255,255,255,.22)" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path stroke-linecap="round" d="M7 11V7a5 5 0 0110 0v4"/></svg>
+      <span style="font-size:11px;color:var(--fg-4);letter-spacing:.5px">Secured by Stripe · Apple Pay and Google Pay where available</span>
+    </div>`:`
     <div style="margin-bottom:16px">
       <div class="section-label" style="margin-bottom:10px">Express Checkout</div>
       <div style="display:flex;gap:8px;margin-bottom:16px">
@@ -4143,7 +4157,7 @@ payment: () => {
       <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="rgba(255,255,255,.22)" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path stroke-linecap="round" d="M7 11V7a5 5 0 0110 0v4"/></svg>
       <span style="font-size:11px;color:var(--fg-4);letter-spacing:.5px">Secured by Square · PCI DSS compliant</span>
       <img src="https://web.squarecdn.com/v1/assets/square-logo-outlined.svg" onerror="this.style.display='none'" style="height:14px;opacity:.25;margin-left:4px"/>
-    </div>
+    </div>`}
 
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
       <div style="flex:1;height:1px;background:var(--divider)"></div>
@@ -4158,7 +4172,7 @@ payment: () => {
 
   <div style="height:90px"></div>
   <div style="position:fixed;bottom:0;left:0;right:0;padding:12px 22px calc(env(safe-area-inset-bottom,0px) + 16px);background:var(--bg);border-top:1px solid var(--border);z-index:100">
-    <button id="sq-pay-btn" class="btn btn-gold" onclick="runSquarePayment()">${fullyCovered?`Confirm · ${quote.redeemed} APEX`:`Pay £${quote.cashDue}`}</button>
+    <button id="sq-pay-btn" class="btn btn-gold" onclick="runCardPayment()">${fullyCovered?`Confirm · ${quote.redeemed} APEX`:`Pay £${quote.cashDue}`}</button>
   </div>
 </div>`;
 },
@@ -6472,10 +6486,179 @@ function setDur(h,p,el){
   el.style.background='#ffffff';el.style.color='#000';el.style.borderColor='#ffffff';
   const pr=$('bh_price');if(pr)pr.textContent='£'+p;
 }
+// ── Stripe card checkout ───────────────────────────────────────────────────
+// The checkout (a manual-capture PaymentIntent, or a SetupIntent for journeys
+// too far ahead to hold) is created server-side when the payment screen opens;
+// the Payment Element is built from its client secret, so the form always
+// matches the intent. Cards, Apple Pay and Google Pay all come through it.
+let _stripe = null, _stElements = null, _stPayEl = null, _stReady = false;
+let _stCheckoutKey = '', _stCheckoutPromise = null;
+
+function stripeAppearance(){
+  const dark = state.theme !== 'light';
+  return {
+    theme: dark ? 'night' : 'stripe',
+    variables: {
+      colorPrimary: '#D4AF6E',
+      colorBackground: dark ? '#141110' : '#ffffff',
+      colorText: dark ? '#f5f0e8' : '#17130d',
+      colorDanger: '#ef4444',
+      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      borderRadius: '12px',
+    },
+    rules: {
+      '.Input': { border: dark ? '1px solid rgba(255,255,255,.12)' : '1px solid rgba(0,0,0,.12)', boxShadow: 'none' },
+      '.Input:focus': { border: '1px solid #D4AF6E', boxShadow: 'none' },
+    },
+  };
+}
+
+function stripeNotice(html, payEnabled){
+  const el = document.getElementById('stripe-element');
+  if (el) el.innerHTML = `<div style="padding:18px;color:var(--fg-3);font-size:13px;text-align:center;line-height:1.6">${html}</div>`;
+  const b = document.getElementById('sq-pay-btn');
+  if (b) b.disabled = !payEnabled;
+}
+
+async function createStripeCheckoutFor(key, quote){
+  const ref = 'APX-' + (Math.floor(1000 + Math.random() * 9000));
+  const idempotencyKey = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (ref + '-' + Date.now());
+  try {
+    const r = (await fns.httpsCallable('createStripeCheckout')({
+      amount: quote.cashDue, currency: 'GBP', bookingRef: ref,
+      date: state.booking.date || '', time: state.booking.time || '', idempotencyKey,
+    })).data;
+    if (r.mock || !r.clientSecret) return { error: 'Card payments are not switched on yet.<br/>Please choose Pay on arrival for now.' };
+    return { checkout: { key, ref, mode: r.mode, clientSecret: r.clientSecret, intentId: r.intentId } };
+  } catch (e) {
+    reportError(e, 'stripe-checkout');
+    return { error: 'Card payments are unavailable right now.<br/>Please try again shortly, or choose Pay on arrival.' };
+  }
+}
+
+async function initStripe(){
+  if (!document.getElementById('stripe-element')) return;
+  _stReady = false;
+  if (!FIREBASE_ENABLED) { stripeNotice('Demo mode — no card is charged.', true); return; }
+  if (!PAYMENTS.stripePublishableKey) { stripeNotice('Card payments are being set up.<br/>Please choose Pay on arrival for now.', false); return; }
+  if (!auth.currentUser) {
+    stripeNotice(`<button onclick="state._pendingScreen='payment';go('login')" style="background:none;border:1px solid var(--border);border-radius:12px;padding:10px 16px;color:var(--fg);font-family:inherit;font-size:13px;cursor:pointer">Sign in to pay by card</button>`, false);
+    return;
+  }
+  if (!window.Stripe) {
+    state._stRetries = (state._stRetries || 0) + 1;
+    if (state._stRetries <= 20) { stripeNotice('Loading payment form…', false); setTimeout(initStripe, 500); }
+    else stripeNotice('Card payments are temporarily unavailable.<br/>Please choose Pay on arrival.', false);
+    return;
+  }
+  state._stRetries = 0;
+  if (!_stripe) _stripe = Stripe(PAYMENTS.stripePublishableKey);
+  const quote = apexPayQuote();
+  const key = [quote.cashDue, state.booking.date || '', state.booking.time || ''].join('|');
+  let co = state._stCheckout;
+  if (!co || co.key !== key) {
+    stripeNotice('Preparing secure payment…', false);
+    // One checkout per amount: re-renders while it is in flight share it.
+    if (_stCheckoutKey !== key || !_stCheckoutPromise) {
+      _stCheckoutKey = key;
+      _stCheckoutPromise = createStripeCheckoutFor(key, quote);
+    }
+    const res = await _stCheckoutPromise;
+    if (_stCheckoutKey === key) _stCheckoutPromise = null;
+    if (state.screen !== 'payment') return;
+    if (res.error) { stripeNotice(res.error, false); return; }
+    co = res.checkout;
+    state._stCheckout = co;
+  }
+  const host = document.getElementById('stripe-element');
+  if (!host) return;
+  if (_stPayEl) { try { _stPayEl.destroy(); } catch (_) {} _stPayEl = null; }
+  host.innerHTML = '';
+  _stElements = _stripe.elements({ clientSecret: co.clientSecret, appearance: stripeAppearance() });
+  _stPayEl = _stElements.create('payment', { layout: 'tabs' });
+  _stPayEl.on('ready', () => { _stReady = true; });
+  _stPayEl.mount('#stripe-element');
+  const note = document.getElementById('stripe-mode-note');
+  if (note) note.textContent = co.mode === 'setup'
+    ? `Your journey is more than five days away, so we'll save your card securely and authorise £${quote.cashDue} 48 hours before pickup. You're charged only when the journey is complete.`
+    : `We'll hold £${quote.cashDue} on your card now and charge it only when your journey is complete.`;
+  const btn = document.getElementById('sq-pay-btn');
+  if (btn) { btn.disabled = false; btn.textContent = co.mode === 'setup' ? `Save card and book · £${quote.cashDue}` : `Pay £${quote.cashDue}`; }
+}
+
+async function runStripePayment(){
+  if (_blockedBySubscription()) return;
+  const btn = document.getElementById('sq-pay-btn');
+  const errEl = document.getElementById('pay-error');
+  const label = btn ? btn.textContent : '';
+  const fail = (msg) => {
+    if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+  };
+  if (errEl) errEl.style.display = 'none';
+  const quote = apexPayQuote();
+  state._squarePaymentId = null;
+  state._stripeIntent = null;
+  // ApexCoin covers the whole fare — nothing to charge.
+  if (quote.redeemed > 0 && quote.cashDue === 0) {
+    if (btn) { btn.disabled = true; btn.textContent = 'Confirming…'; }
+    try { await confirmBooking(); } catch (e) { fail('We could not confirm your booking. Please try again.'); }
+    return;
+  }
+  if (!FIREBASE_ENABLED) {
+    track('payment_demo', { total: quote.cashDue, src: 'client' });
+    await confirmBooking();
+    return;
+  }
+  if (!auth.currentUser) { state._pendingScreen = 'payment'; go('login'); return; }
+  const co = state._stCheckout;
+  if (!co || !_stripe || !_stElements || !_stReady) { fail('The payment form is still loading. Please try again in a moment.'); return; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Processing…'; }
+  try {
+    // Card payments complete in place (3-D Secure opens in an overlay), so
+    // redirect:'if_required' resolves here; return_url is required by the API.
+    const confirmParams = { return_url: location.origin + location.pathname };
+    let intent;
+    if (co.mode === 'setup') {
+      const { error, setupIntent } = await _stripe.confirmSetup({ elements: _stElements, confirmParams, redirect: 'if_required' });
+      if (error) return fail(error.message || 'Your card could not be saved. Please try again or use another card.');
+      if (!setupIntent || setupIntent.status !== 'succeeded') return fail('Your card could not be saved. Please try again or use another card.');
+      intent = { setup: setupIntent.id };
+    } else {
+      const { error, paymentIntent } = await _stripe.confirmPayment({ elements: _stElements, confirmParams, redirect: 'if_required' });
+      if (error) return fail(error.message || 'Your card was not charged. Please try again or use another card.');
+      if (!paymentIntent || (paymentIntent.status !== 'requires_capture' && paymentIntent.status !== 'succeeded')) {
+        return fail('Your card was not charged. Please try again or use another card.');
+      }
+      intent = { payment: paymentIntent.id };
+    }
+    state._stripeIntent = intent;
+    state._stCheckout = null; // one checkout, one booking
+    state._confirmedRef = co.ref;
+    track('payment_authorized', { ref: co.ref, total: quote.cashDue, mode: co.mode, src: 'client' });
+    await confirmBooking(co.ref);
+  } catch (e) {
+    reportError(e, 'stripe-confirm');
+    fail('Payment failed. Please try again.');
+  }
+}
+
+function runCardPayment(){
+  return PAYMENTS.provider === 'stripe' ? runStripePayment() : runSquarePayment();
+}
+
+// A card payment never leaves the page, so arriving back from Stripe means a
+// payment step was interrupted: tidy the URL and say so plainly.
+if (/[?&](redirect_status|payment_intent|setup_intent)=/.test(location.search)) {
+  history.replaceState(null, '', location.pathname);
+  setTimeout(() => showToast('That payment was not completed. Any hold on your card is released automatically. Please book again.', 'error'), 1500);
+}
+
 async function initSquare(){
   const el = document.getElementById('sq-card');
   if(!el) return;
   if(!window.Square){
+    if(!document.querySelector(`script[src="${SQUARE_JS}"]`)){const sc=document.createElement('script');sc.src=SQUARE_JS;sc.async=true;document.head.appendChild(sc);}
     el.innerHTML='<div style="padding:20px;color:var(--fg-3);font-size:13px;text-align:center">Loading payment form…</div>';
     // square.js loads async — retry until it lands (bounded). Previously the
     // form sat at "Loading…" forever with no recovery but navigating away.
@@ -6525,6 +6708,7 @@ async function payOnArrival(){
   const btn = document.querySelector('[onclick="payOnArrival()"]');
   if(btn){btn.disabled=true;btn.textContent='Confirming…';}
   state._squarePaymentId = null;
+  state._stripeIntent = null;
   try{
     await Promise.race([
       confirmBooking(),
@@ -6590,12 +6774,16 @@ async function runSquarePayment(){
         paymentId = resp.data.paymentId;
         track('payment_charged',{ref,total,paymentId,src:'client'});
       }catch(fnErr){
-        await db.collection('pending_payments').add({
-          clientId: auth.currentUser?.uid || null,
-          sourceId, verificationToken, idempotencyKey, amount:total, currency:'GBP', bookingRef:ref, status:'pending',
-          createdAt:firebase.firestore.FieldValue.serverTimestamp()
-        }).catch(reportError);
-        track('payment_token_stored',{ref,total,src:'client'});
+        reportError(fnErr,'square-charge');
+        track('payment_failed',{ref,total,src:'client'});
+        if(errEl){errEl.textContent='Your card was not charged. Please try again, or choose Pay on arrival.';errEl.style.display='block';}
+        if(btn){btn.disabled=false;btn.textContent='Pay £'+total;}
+        return;
+      }
+      if(!paymentId){
+        if(errEl){errEl.textContent='Your card was not charged. Please try again, or choose Pay on arrival.';errEl.style.display='block';}
+        if(btn){btn.disabled=false;btn.textContent='Pay £'+total;}
+        return;
       }
     } else {
       track('payment_demo',{ref,total,src:'client'});
@@ -6656,15 +6844,19 @@ async function confirmBooking(overrideRef){
         vehicle:i.booking.vehicle||'Mercedes S-Class',vehicleId:i.booking.vehicleId||'',
         price:i.fare.total,baseFare:i.fare.base,discount:i.fare.discount,vat:i.fare.vat,
         promoApplied:!!i.promoApplied,status:'confirmed',
-        squarePaymentId:i.squarePaymentId||null,paymentStatus:i.squarePaymentId?'paid':'pending',
+        squarePaymentId:i.squarePaymentId||null,
+        paymentProvider:(i.stripePaymentIntentId||i.stripeSetupIntentId)?'stripe':(i.squarePaymentId?'square':null),
+        stripePaymentIntentId:i.stripePaymentIntentId||null,
+        stripeSetupIntentId:i.stripePaymentIntentId?null:(i.stripeSetupIntentId||null),
+        paymentStatus:i.squarePaymentId?'paid':(i.stripePaymentIntentId?'authorized':(i.stripeSetupIntentId?'card_saved':'pending')),
         driverName:'',driverRating:null,driverPlate:'',location:'london',
         apexRedeemed:Math.max(0,Math.floor(Number(i.apexRedeemed)||0)),
         concierge:i.booking.concierge||null,paMode:!!i.paMode,paPassenger:i.paMode?(i.paPassenger??null):null});
       // Convoy bookings (vClassMulti) are split into one doc per van at creation.
       // Each van is then a plain V-Class booking — dispatched, claimed, tracked and
       // paid out (80% of ITS OWN baseFare) by the existing machinery with zero
-      // driver/admin changes. The Square payment covers the whole party and is
-      // anchored on van 1; siblings carry no squarePaymentId (so completion-capture
+      // driver/admin changes. The card payment covers the whole party and is
+      // anchored on van 1; siblings carry no payment id (so completion-capture
       // fires once) but inherit van 1's paymentStatus so admin never chases a
       // "pending" fare that van 1 already covers.
       const _isConvoy = state.booking.vehicleId==='vClassMulti';
@@ -6684,11 +6876,15 @@ async function confirmBooking(overrideRef){
             apexRedeemed: _v===1 ? _redeemed : 0, // redemption anchors on van 1, like the payment
             promoApplied: state._promoApplied,
             squarePaymentId: _v===1 ? state._squarePaymentId : null,
+            stripePaymentIntentId: _v===1 ? (state._stripeIntent?.payment || null) : null,
+            stripeSetupIntentId: _v===1 ? (state._stripeIntent?.setup || null) : null,
             paMode: state.paMode, paPassenger: state.paPassenger,
           }),
           ...(_isConvoy ? {
             convoyId: ref, convoyVan: _v, convoySize: _vans, convoyTotal: total,
-            ...(_v>1 ? { paymentStatus: state._squarePaymentId ? 'paid' : 'pending' } : {}),
+            ...(_v>1 ? { paymentStatus: state._squarePaymentId ? 'paid'
+              : state._stripeIntent?.payment ? 'authorized'
+              : state._stripeIntent?.setup ? 'card_saved' : 'pending' } : {}),
           } : {}),
           createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
@@ -6700,7 +6896,7 @@ async function confirmBooking(overrideRef){
       state.booking.id = _bookingDoc.id;
     }catch(err){reportError(err,'confirm-booking');}
   }
-  state._confirmedRef=ref;state._promoApplied=false;state._squarePaymentId=null;
+  state._confirmedRef=ref;state._promoApplied=false;state._squarePaymentId=null;state._stripeIntent=null;
   pushBookingHistory();
   // Earn the tier's % on the cash portion only (shared engine maths; in live
   // mode the server awards and earnApex is banner + telemetry only).
@@ -7170,7 +7366,7 @@ function renderNow(){
     app.innerHTML=(fn?fn():`<div style="padding:40px;text-align:center;color:var(--fg-4)">Screen not found</div>`)+subscribeSheet()+cmdOverlay();
     renderAirportPickerPortal();
     if(state.screen==='home') setTimeout(initMap,60);
-    if(state.screen==='payment') setTimeout(initSquare,60);
+    if(state.screen==='payment') setTimeout(PAYMENTS.provider==='stripe'?initStripe:initSquare,60);
     if(state.screen==='active-trip') setTimeout(initTrackingMap,60);
     if(state.screen==='active-trip') setTimeout(startEtaCountdown,80);
     if(state.screen==='track') setTimeout(initTrackScreen,60);

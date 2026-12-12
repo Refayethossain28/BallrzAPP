@@ -81,4 +81,18 @@ jobs:
             echo "::error title=Refund auth gate::unauthenticated call was NOT rejected — investigate immediately"; FAIL=1
           fi
 
+          echo "== createStripeCheckout WITHOUT auth (must be rejected) =="
+          BODY=$(call createStripeCheckout '{"amount":1,"bookingRef":"SMOKE","idempotencyKey":"smoke"}')
+          echo "${BODY:0:200}"
+          if ! printf '%s' "$BODY" | grep -qi 'UNAUTHENTICATED'; then
+            echo "::error title=Stripe checkout auth gate::unauthenticated call was NOT rejected — investigate immediately"; FAIL=1
+          fi
+
+          echo "== manageBookingPayment WITHOUT auth (must be rejected) =="
+          BODY=$(call manageBookingPayment '{"bookingId":"smoke","action":"refund"}')
+          echo "${BODY:0:200}"
+          if ! printf '%s' "$BODY" | grep -qi 'UNAUTHENTICATED'; then
+            echo "::error title=Stripe refund auth gate::unauthenticated call was NOT rejected — investigate immediately"; FAIL=1
+          fi
+
           [ "$FAIL" = "0" ] && echo "ALL SMOKE CHECKS PASSED" || exit 1

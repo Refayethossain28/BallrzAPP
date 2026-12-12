@@ -87,7 +87,21 @@ Items marked **[code done]** ship in the repo; the rest are operator/legal work.
 - [ ] Deploy the daily reminder: `firebase deploy --only functions:apexvip:remindExpiringDocs`
       (emails driver + `OPS_EMAIL` before expiry; auto-flips lapsed drivers off-duty).
 
-## 2. Payments  **[client SCA + server-side hardening done — PR #50, #104]**
+## 2. Payments  **[Stripe is the card provider — see `docs/apexvip-stripe-payments.md`]**
+- [ ] **Stripe live mode**: business verification done in the Stripe Dashboard.
+- [ ] `firebase functions:secrets:set STRIPE_SECRET_KEY` with the `sk_live_…` key
+      (if the stored payout key is a test key).
+- [ ] Set `PAYMENTS.stripePublishableKey` in `apexvip-client.html` to the `pk_live_…` key.
+- [ ] Apple Pay: register `apexvip.uk` under Payment method domains and commit the
+      domain-association file to `.well-known/`.
+- [ ] End-to-end test in test mode: book with 4242…, complete, refund from admin.
+- [x] Hold at booking, capture on completion, saved card for journeys >5 days out
+      (authorized 48h before), server-side verification before dispatch, release on
+      cancellation outside 24h, admin release / late-fee / refund.
+- [x] A failed or declined card never confirms a booking (Stripe and Square).
+- [x] Fares and chauffeur payouts now share one Stripe balance.
+
+### Square (switched off — kept for fallback)
 - [ ] `firebase functions:secrets:set SQUARE_ACCESS_TOKEN`; set `SQUARE_ENV`,
       `SQUARE_LOCATION_ID` in `functions/.env`.
 - [ ] Deploy: `firebase deploy --only functions:processSquarePayment,functions:captureSquarePayment,functions:refundSquarePayment`.
@@ -101,16 +115,14 @@ Items marked **[code done]** ship in the repo; the rest are operator/legal work.
 - [x] **Auth required** on all three Square callables; **ownership check** on
       capture/refund (caller owns the booking or is staff) (#104).
 - [x] **VAT-inclusive pricing** — totals no longer double-charge VAT (#104).
-- [ ] Wire **capture** on trip completion and **refunds** to the cancellation policy.
+- [x] Wire **capture** on trip completion and **refunds** to the cancellation policy (Stripe).
 - [x] **Convoy payments** — a party >7 books one payment for the whole convoy,
       anchored on van 1 (`squarePaymentId` + `convoyTotal`); sibling vans carry
       per-van fares (so 80% payouts stay per-booking) but no payment id, so
       completion-capture fires exactly once.
 - [ ] **Driver payouts** (`docs/apexvip-driver-payouts.md`): `firebase functions:secrets:set
       STRIPE_SECRET_KEY`, enable Stripe **Connect**, deploy the payout callables.
-      ⚠️ Decide funding (top-up the Stripe balance, or move charges to Stripe) — fares
-      are taken in Square, so a live transfer needs a funded Stripe balance.
-- [ ] Migrate Apple/Google Pay to the Square wallet SDK; register Apple merchant ID.
+      Fares are now taken in Stripe, so payouts draw on the same balance.
 - [ ] VAT receipts (net/VAT/gross + VAT number).
 
 ## 3. Live hotel rates  **[function scaffold done]**

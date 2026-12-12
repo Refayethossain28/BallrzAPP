@@ -14,6 +14,8 @@ import {
   clampCoinRedemption, round2, coinEarnRates, apexTierForBalance,
   bonusMonthKey, monthlyBonusForBalance, qualifiesForRatingBonus, milestoneBonusAt,
   makeProCode, validProCode, atlasProEmail, guardianEmail, validateClipSubmission, ytClipMeta,
+  pickupAt, stripeCheckoutMode, dueForAuthorization, expectedCashMinor,
+  cancellationOutcome, lateCancelFeeMinor,
 } from './logic.ts';
 
 test('ApexCoin earn rates: tiered % for clients, flat % at 2dp for drivers', () => {
@@ -235,4 +237,49 @@ test('guardianEmail: plain, complete, junk-safe', () => {
   assert.match(bare.subject, /An Atlas driver/);
   assert.ok(!bare.text.includes('undefined'));
   assert.ok(!guardianEmail({ lat: 0, lon: 0 }).text.includes('0.00000'));
+});
+
+// ── Stripe booking payments ──────────────────────────────────────────────────
+const NOW = new Date('2026-12-12T10:00:00Z');
+
+test('pickupAt parses date + time, defaults time to noon, rejects junk', () => {
+  assert.equal(pickupAt('2026-12-20', '09:30')?.toISOString(), '2026-12-20T09:30:00.000Z');
+  assert.equal(pickupAt('2026-12-20', '9:05')?.toISOString(), '2026-12-20T09:05:00.000Z');
+  assert.equal(pickupAt('2026-12-20', '')?.toISOString(), '2026-12-20T12:00:00.000Z');
+  assert.equal(pickupAt('20/12/2026', '09:30'), null);
+  assert.equal(pickupAt(undefined, '09:30'), null);
+});
+
+test('checkout mode: authorize within 5 days, save the card beyond', () => {
+  assert.equal(stripeCheckoutMode('2026-12-13', '10:00', NOW), 'payment');
+  assert.equal(stripeCheckoutMode('2026-12-17', '10:00', NOW), 'payment');  // exactly 5 days
+  assert.equal(stripeCheckoutMode('2026-12-17', '10:01', NOW), 'setup');
+  assert.equal(stripeCheckoutMode('2027-02-01', '10:00', NOW), 'setup');
+  assert.equal(stripeCheckoutMode('', '', NOW), 'payment');                 // unknown date: authorize now
+});
+
+test('saved cards are authorized 48h before pickup', () => {
+  assert.equal(dueForAuthorization('2026-12-14', '10:00', NOW), true);   // exactly 48h
+  assert.equal(dueForAuthorization('2026-12-14', '10:01', NOW), false);
+  assert.equal(dueForAuthorization('2026-12-12', '08:00', NOW), true);   // already past
+  assert.equal(dueForAuthorization('nonsense', '', NOW), true);
+});
+
+test('expected card amount: party total for convoys, less ApexCoin', () => {
+  assert.equal(expectedCashMinor({ price: 185 }), 18500);
+  assert.equal(expectedCashMinor({ price: 185, apexRedeemed: 60 }), 12500);
+  assert.equal(expectedCashMinor({ price: 225, convoyTotal: 675 }), 67500);
+  assert.equal(expectedCashMinor({ price: 99.99 }), 9999);
+  assert.equal(expectedCashMinor({ price: 50, apexRedeemed: 80 }), 0);
+});
+
+test('cancellation: free outside 24h, fee review inside, operator cancels release', () => {
+  const pickup = new Date('2026-12-13T10:00:00Z');
+  assert.equal(cancellationOutcome(pickup, new Date('2026-12-12T10:00:00Z'), 'client'), 'release');
+  assert.equal(cancellationOutcome(pickup, new Date('2026-12-12T10:00:01Z'), 'client'), 'fee_review');
+  assert.equal(cancellationOutcome(pickup, new Date('2026-12-13T09:00:00Z'), 'admin'), 'release');
+  assert.equal(cancellationOutcome(pickup, new Date('2026-12-13T09:00:00Z'), undefined), 'release');
+  assert.equal(cancellationOutcome(null, new Date('2026-12-13T09:00:00Z'), 'client'), 'release');
+  assert.equal(lateCancelFeeMinor(18500), 9250);
+  assert.equal(lateCancelFeeMinor(18501), 9251);
 });

@@ -504,6 +504,8 @@ function startAdminListeners(){
         clientId:x.clientId||'',flight:esc(x.flight||''),notes:esc((x.concierge&&x.concierge.instructions)||x.notes||''),
         serviceType:safeToken(x.serviceType,'airport'),serviceLabel:esc(x.serviceLabel||'Airport Transfer'),
         priceNum:Number(x.price)||0,fareFlagged:!!x.fareFlagged,source:safeToken(x.source,''),
+        payProvider:safeToken(x.paymentProvider,''),payStatus:safeToken(x.paymentStatus,'pending'),
+        payFail:esc(String(x.paymentFailReason||x.fareFlagReason||'').slice(0,200)),
         _sourceText:esc(String(x.sourceText||'').slice(0,1500)),
         price:esc(priceStr),ref:esc(x.ref||d.id),location:esc(x.location||''),currency:x.currency||'GBP',
         // Raw values for anything written BACK to Firestore (dispatch payloads)
@@ -710,6 +712,18 @@ function badge(s){
     available:'tag-green Available',vip:'tag-gold VIP',vvip:'tag-purple VVIP',standard:'tag-gray Standard'
   };
   // Unknown values are client-writable — token-sanitize before they touch HTML.
+  const v=m[s]||('tag-gray '+safeToken(s,'unknown'));const[c,...r]=v.split(' ');
+  return`<span class="tag ${c}">${esc(r.join(' '))}</span>`;
+}
+// Payment state of a booking (Stripe or Square), distinct from the journey status.
+function payBadge(s){
+  const m={
+    pending:'tag-amber Unpaid',paid:'tag-green Paid',authorized:'tag-blue Card held',card_saved:'tag-blue Card saved',
+    captured:'tag-green Charged',auth_failed:'tag-red Card declined',capture_failed:'tag-red Charge failed',
+    released:'tag-gray Hold released',not_charged:'tag-gray Not charged',cancel_fee_review:'tag-amber Late cancel: decide fee',
+    cancel_fee_captured:'tag-gold Late fee charged',refund_review:'tag-amber Cancelled after charge',
+    refunded:'tag-gray Refunded',partially_refunded:'tag-gray Part refunded',review:'tag-red Review',
+  };
   const v=m[s]||('tag-gray '+safeToken(s,'unknown'));const[c,...r]=v.split(' ');
   return`<span class="tag ${c}">${esc(r.join(' '))}</span>`;
 }
@@ -1988,11 +2002,17 @@ function showBooking(id){const b=BOOKINGS.find(x=>x.id===id);if(!b)return;
   openModal(`<div>
     <div style="font-size:17px;font-weight:700;margin-bottom:18px">Booking ${b.id}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px">
-      ${[['Client',b.client],['Vehicle',b.vehicle],['Pickup',b.pickup],['Driver',b.driver],['Drop-off',b.dropoff],['Date & Time',b.date+' '+b.time],['Price',`<span style="color:var(--gold);font-weight:700">${b.price}</span>`],['Status',badge(b.status)],b.location?['Market',b.location==='dubai'?'Dubai':'London']:null].filter(Boolean).map(([l,v])=>`<div><div style="font-size:10px;color:var(--fg-subtle);margin-bottom:4px;letter-spacing:.5px">${l.toUpperCase()}</div><div style="font-size:14px;font-weight:500">${v}</div></div>`).join('')}
+      ${[['Client',b.client],['Vehicle',b.vehicle],['Pickup',b.pickup],['Driver',b.driver],['Drop-off',b.dropoff],['Date & Time',b.date+' '+b.time],['Price',`<span style="color:var(--gold);font-weight:700">${b.price}</span>`],['Status',badge(b.status)],['Payment',payBadge(b.payStatus)+(b.payProvider==='stripe'?' <span style="font-size:11px;color:var(--fg-subtle)">Stripe</span>':'')],b.location?['Market',b.location==='dubai'?'Dubai':'London']:null].filter(Boolean).map(([l,v])=>`<div><div style="font-size:10px;color:var(--fg-subtle);margin-bottom:4px;letter-spacing:.5px">${l.toUpperCase()}</div><div style="font-size:14px;font-weight:500">${v}</div></div>`).join('')}
     </div>
     ${b.source==='whatsapp'&&b._sourceText?`<div style="background:rgba(37,211,102,.06);border:1px solid rgba(37,211,102,.2);border-radius:12px;padding:12px 14px;margin-bottom:18px">
       <div style="font-size:10px;color:#25D366;font-weight:700;letter-spacing:.5px;margin-bottom:6px;display:flex;align-items:center;gap:5px">${lineIcon('chat',12)}ORIGINAL WHATSAPP MESSAGE</div>
       <div style="font-size:12px;color:var(--fg-dim);line-height:1.6;white-space:pre-wrap;max-height:160px;overflow-y:auto">${b._sourceText}</div>
+    </div>`:''}
+    ${b.payFail?`<div style="font-size:12px;color:var(--fg-dim);margin-bottom:14px">${b.payFail}</div>`:''}
+    ${b.payProvider==='stripe'?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      ${['authorized','card_saved','cancel_fee_review','auth_failed'].includes(b.payStatus)?`<button class="btn btn-glass btn-sm" onclick="manageBookingPayment('${b.docId}','release')">Release hold</button>`:''}
+      ${b.payStatus==='cancel_fee_review'?`<button class="btn btn-gold btn-sm" onclick="manageBookingPayment('${b.docId}','charge_fee')">Charge 50% late-cancellation fee</button>`:''}
+      ${['captured','cancel_fee_captured','refund_review','partially_refunded'].includes(b.payStatus)?`<button class="btn btn-glass btn-sm" onclick="manageBookingPayment('${b.docId}','refund')">Refund</button>`:''}
     </div>`:''}
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       ${!b.driverId?`<button class="btn btn-gold btn-sm" onclick="closeModal();openDispatch('${b.id}')">Assign Driver</button>`:''}
@@ -2000,6 +2020,26 @@ function showBooking(id){const b=BOOKINGS.find(x=>x.id===id);if(!b)return;
       ${b.status!=='cancelled'&&b.status!=='completed'?`<button class="btn btn-danger btn-sm" onclick="adminCancelBooking('${b.docId}','${b.id}')">Cancel Booking</button>`:''}
     </div>
   </div>`);}
+
+// Stripe money actions run server-side (manageBookingPayment checks the admin
+// role and the payment's real state at Stripe).
+async function manageBookingPayment(docId,action){
+  const words={release:'Release the hold on this card?',charge_fee:'Charge the 50% late-cancellation fee to this card?',refund:''}[action];
+  let amount;
+  if(action==='refund'){
+    const v=prompt('Refund amount in £ (leave blank for a full refund):','');
+    if(v===null)return;
+    if(v.trim()!==''){amount=Number(v.replace(/[£,\s]/g,''));if(!(amount>0)){showToast('Enter a valid amount','error');return;}}
+  }else if(!confirm(words))return;
+  if(!FIREBASE_ENABLED||!fns){showToast('Not connected to the backend','error');return;}
+  try{
+    const r=await fns.httpsCallable('manageBookingPayment')({bookingId:docId,action,...(amount!=null?{amount}:{})});
+    closeModal();
+    showToast({release:'Hold released',charge_fee:'Late-cancellation fee charged',refund:'Refund issued'}[action]+' · '+(r.data?.paymentStatus||''),'success');
+  }catch(e){
+    showToast((e&&e.message)||'Payment action failed','error');
+  }
+}
 
 function adminCancelBooking(docId,id){
   if(!confirm('Cancel this booking?'))return;

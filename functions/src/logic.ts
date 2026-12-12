@@ -348,3 +348,71 @@ export function ytClipMeta(clip: { t?: number; durS?: number }, now: Date = new 
     status: { privacyStatus: 'unlisted', selfDeclaredMadeForKids: false },
   };
 }
+
+// ── Stripe booking payments ──────────────────────────────────────────────────
+// Card holds expire after about 7 days, so a fare can only be authorized close
+// to the journey. Further out, the card is saved and authorized nearer the time
+// by the scheduled authorizer.
+
+/** Days ahead of pickup within which a fare is authorized at booking. */
+export const STRIPE_AUTH_AT_BOOKING_DAYS = 5;
+/** Hours ahead of pickup at which a saved card is authorized. */
+export const STRIPE_AUTH_AHEAD_HOURS = 48;
+/** Free-cancellation window before pickup, per the published policy. */
+export const FREE_CANCEL_HOURS = 24;
+/** Fee as a percentage of the fare for a cancellation inside the window. */
+export const LATE_CANCEL_FEE_PCT = 50;
+
+/**
+ * Pickup instant from a booking's `date` (YYYY-MM-DD) and `time` (HH:MM), or
+ * null when the date is missing or unparseable. Read as UTC: the London
+ * offset is at most an hour, which none of the windows above are sensitive to.
+ */
+export function pickupAt(date: unknown, time: unknown): Date | null {
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const t = typeof time === 'string' && /^\d{1,2}:\d{2}$/.test(time.trim()) ? time.trim().padStart(5, '0') : '12:00';
+  const d = new Date(`${date}T${t}:00Z`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** 'payment' (authorize now) or 'setup' (save the card, authorize later). */
+export function stripeCheckoutMode(date: unknown, time: unknown, now: Date = new Date()): 'payment' | 'setup' {
+  const at = pickupAt(date, time);
+  if (!at) return 'payment';
+  return at.getTime() - now.getTime() > STRIPE_AUTH_AT_BOOKING_DAYS * 86400000 ? 'setup' : 'payment';
+}
+
+/** Whether a saved-card booking is now close enough to authorize. */
+export function dueForAuthorization(date: unknown, time: unknown, now: Date = new Date()): boolean {
+  const at = pickupAt(date, time);
+  if (!at) return true;
+  return at.getTime() - now.getTime() <= STRIPE_AUTH_AHEAD_HOURS * 3600000;
+}
+
+/**
+ * The card amount a booking should have been authorized for, in pence: the
+ * party total for a convoy's lead van (the payment covers every van), less any
+ * ApexCoin applied at checkout.
+ */
+export function expectedCashMinor(b: { price?: unknown; convoyTotal?: unknown; apexRedeemed?: unknown }): number {
+  const total = Number(b.convoyTotal ?? b.price) || 0;
+  const coins = Math.max(0, Number(b.apexRedeemed) || 0);
+  return Math.max(0, Math.round((total - coins) * 100));
+}
+
+/**
+ * What a cancellation does to the payment: 'release' frees the hold (outside
+ * the free window, or cancelled by the operator); 'fee_review' keeps it for
+ * the team to charge the late-cancellation fee or release.
+ */
+export function cancellationOutcome(
+  pickup: Date | null, cancelledAt: Date, cancelledBy: unknown,
+): 'release' | 'fee_review' {
+  if (cancelledBy !== 'client' || !pickup) return 'release';
+  return pickup.getTime() - cancelledAt.getTime() >= FREE_CANCEL_HOURS * 3600000 ? 'release' : 'fee_review';
+}
+
+/** The late-cancellation fee in pence for an authorized amount. */
+export function lateCancelFeeMinor(authorizedMinor: number): number {
+  return Math.round((Math.max(0, authorizedMinor) * LATE_CANCEL_FEE_PCT) / 100);
+}

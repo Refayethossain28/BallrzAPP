@@ -52,3 +52,20 @@ test('apexRedeemed rides along as a whole, non-negative coin count', () => {
   assert.equal(buildBookingPayload({ ...BASE, apexRedeemed: 42.9 }).apexRedeemed, 42);
   assert.equal(buildBookingPayload({ ...BASE, apexRedeemed: -5 }).apexRedeemed, 0);
 });
+
+test('Stripe: a hold reads authorized, a saved card reads card_saved, both tag the provider', () => {
+  const held = buildBookingPayload({ ...BASE, stripePaymentIntentId: 'pi_1' });
+  assert.equal(held.paymentStatus, 'authorized');
+  assert.equal(held.paymentProvider, 'stripe');
+  assert.equal(held.stripePaymentIntentId, 'pi_1');
+  assert.equal(held.stripeSetupIntentId, null);
+  const saved = buildBookingPayload({ ...BASE, stripeSetupIntentId: 'seti_1' });
+  assert.equal(saved.paymentStatus, 'card_saved');
+  assert.equal(saved.paymentProvider, 'stripe');
+  assert.equal(saved.stripeSetupIntentId, 'seti_1');
+  // A hold wins if both are somehow passed — one booking, one payment.
+  const both = buildBookingPayload({ ...BASE, stripePaymentIntentId: 'pi_2', stripeSetupIntentId: 'seti_2' });
+  assert.equal(both.stripeSetupIntentId, null);
+  assert.equal(buildBookingPayload(BASE).paymentProvider, null);
+  assert.equal(buildBookingPayload({ ...BASE, squarePaymentId: 'sq_1' }).paymentProvider, 'square');
+});

@@ -155,6 +155,27 @@ test('a client cannot rewrite booking financials or the driver assignment', asyn
   await assertFails(updateDoc(doc(client('client-a'), 'bookings/bf1'), { driverId: 'client-a' }));
 });
 
+test('a client cannot swap the Stripe payment or clear a review flag', async () => {
+  await seed((db) => setDoc(doc(db, 'bookings/bf3'),
+    { clientId: 'client-a', price: 185, status: 'confirmed', paymentProvider: 'stripe',
+      stripePaymentIntentId: 'pi_a', paymentStatus: 'authorized', fareFlagged: true }));
+  for (const patch of [
+    { stripePaymentIntentId: 'pi_other' }, { stripeSetupIntentId: 'seti_x' },
+    { stripeCustomerId: 'cus_x' }, { stripePaymentMethodId: 'pm_x' }, { stripeAmountMinor: 1 },
+    { paymentProvider: 'square' }, { paymentVerified: true }, { fareFlagged: false },
+    { apexRedeemed: 185 }, { convoyTotal: 1 },
+  ]) {
+    await assertFails(updateDoc(doc(client('client-a'), 'bookings/bf3'), patch));
+  }
+});
+
+test('a client cannot claim a Stripe customer on their profile', async () => {
+  await assertFails(setDoc(doc(client('client-new'), 'users/client-new'), { role: 'client', stripeCustomerId: 'cus_victim' }));
+  await seed((db) => setDoc(doc(db, 'users/client-b'), { role: 'client', name: 'B' }));
+  await assertFails(updateDoc(doc(client('client-b'), 'users/client-b'), { stripeCustomerId: 'cus_victim' }));
+  await assertSucceeds(updateDoc(doc(client('client-b'), 'users/client-b'), { name: 'B2' }));
+});
+
 test('a driver cannot rewrite booking financials or the client rating', async () => {
   await seed((db) => setDoc(doc(db, 'bookings/bf2'),
     { clientId: 'client-a', driverId: 'd1', baseFare: 185, price: 185, status: 'accepted' }));

@@ -34,7 +34,7 @@ service cloud.firestore {
       // field, so an unguarded create would be a privilege-escalation hole).
       allow create: if isUser(uid)
         && request.resource.data.get('role', 'client') == 'client'
-        && !request.resource.data.keys().hasAny(['apexBalance', 'chainAddress', 'referredBy', 'referralCode', 'tier', 'compliance']);
+        && !request.resource.data.keys().hasAny(['apexBalance', 'chainAddress', 'referredBy', 'referralCode', 'tier', 'compliance', 'stripeCustomerId']);
       // Self-update: can't change role, and can't self-mint referral credits,
       // loyalty balance, or the verified deposit wallet (apexBalance /
       // chainAddress / referral fields are Cloud-Function-only).
@@ -42,7 +42,7 @@ service cloud.firestore {
         || (isUser(uid)
             && request.resource.data.get('role', 'client') == 'client'
             && !request.resource.data.diff(resource.data).affectedKeys()
-                 .hasAny(['apexBalance', 'chainAddress', 'referredBy', 'referralCode', 'tier', 'compliance']));
+                 .hasAny(['apexBalance', 'chainAddress', 'referredBy', 'referralCode', 'tier', 'compliance', 'stripeCustomerId']));
       allow delete: if isAdmin();
     }
 
@@ -51,9 +51,16 @@ service cloud.firestore {
       // Money + integrity fields NO self-update (client or driver) may change —
       // the fare drives the server-computed payout, so a writable baseFare is
       // literal theft. Only the Admin SDK (Cloud Functions) sets these.
+      // The Stripe fields and the integrity flags are set or verified by Cloud
+      // Functions; a self-edit that swaps the payment id or clears a review flag
+      // would let one payment back another journey.
       function bookingFinancials() {
         return ['baseFare', 'price', 'discount', 'vat', 'promoApplied', 'clientId',
-                'squarePaymentId', 'paymentStatus', 'ref', 'currency'];
+                'squarePaymentId', 'paymentStatus', 'ref', 'currency',
+                'paymentProvider', 'stripePaymentIntentId', 'stripeSetupIntentId',
+                'stripeCustomerId', 'stripePaymentMethodId', 'stripeAmountMinor',
+                'paymentVerified', 'paymentCapturedAt', 'paymentFailReason',
+                'apexRedeemed', 'convoyTotal', 'fareFlagged', 'fareFlagReason'];
       }
       function touched() { return request.resource.data.diff(resource.data).affectedKeys(); }
       // A client may edit only their own booking, and not the financials, the

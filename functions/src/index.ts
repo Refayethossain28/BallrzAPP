@@ -26,6 +26,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import * as admin from 'firebase-admin';
 
 import { STRIPE_SECRET_KEY, stripeClient } from './stripe.js';
+import type Stripe from 'stripe';
 // Velvet — the subscription VIP concierge (concierge/): Stripe Billing
 // checkout + portal + webhook. Deployed alongside the ApexVIP functions.
 export { createVelvetCheckout, createVelvetPortal, velvetStripeWebhook } from './velvet.js';
@@ -47,6 +48,8 @@ import {
   clampCoinRedemption, round2, coinEarnRates, apexTierForBalance,
   bonusMonthKey, monthlyBonusForBalance, qualifiesForRatingBonus, milestoneBonusAt,
   DRIVER_RATING_BONUS,
+  pickupAt, stripeCheckoutMode, dueForAuthorization, expectedCashMinor,
+  cancellationOutcome, lateCancelFeeMinor,
   type CoinEarnRates, type CoinRateSettings,
 } from './logic.js';
 
@@ -434,6 +437,372 @@ export const refundSquarePayment = onCall(
   }
 );
 
+// ── Stripe — booking payments ────────────────────────────────────────────────
+// Fares are held on the card when the client books and captured when the
+// journey is delivered, in the same Stripe balance the chauffeur payouts draw
+// from. A journey too far ahead to hold (holds expire after about a week) saves
+// the card instead, and authorizeSavedCards authorizes it nearer the time.
+// Every booking names its intent; onBookingCreated verifies it before dispatch.
+
+interface StripeCheckoutInput {
+  amount?: number;
+  currency?: string;
+  bookingRef?: string;
+  date?: string;
+  time?: string;
+  mode?: string;
+  idempotencyKey?: string;
+}
+
+interface ManageBookingPaymentInput {
+  bookingId?: string;
+  action?: string;
+  amount?: number;
+}
+
+const STRIPE_BOOKING_METADATA_KIND = 'apexvip_booking';
+
+function stripeId(v: unknown): string | null {
+  if (typeof v === 'string' && v) return v;
+  if (v && typeof v === 'object' && typeof (v as { id?: unknown }).id === 'string') return (v as { id: string }).id;
+  return null;
+}
+
+// One Stripe customer per member, so a saved card can be charged later. The
+// idempotency key stops two concurrent checkouts creating two customers.
+async function stripeCustomerFor(stripe: Stripe, uid: string, email?: string): Promise<string> {
+  const ref = admin.firestore().doc(`users/${uid}`);
+  const snap = await ref.get();
+  const existing = snap.exists ? (snap.data() as Record<string, unknown>).stripeCustomerId : null;
+  if (typeof existing === 'string' && existing) return existing;
+  const c = await stripe.customers.create(
+    { email: email || undefined, metadata: { uid } },
+    { idempotencyKey: `apexvip_customer_${uid}` },
+  );
+  await ref.set({ stripeCustomerId: c.id }, { merge: true });
+  return c.id;
+}
+
+// Start a card checkout for a booking: a manual-capture PaymentIntent (hold
+// now, capture on completion) or, for journeys too far ahead to hold, a
+// SetupIntent that saves the card. The client mounts Stripe's Payment Element
+// in the same mode and confirms with the returned client secret.
+export const createStripeCheckout = onCall(
+  { secrets: [STRIPE_SECRET_KEY], region: 'us-central1' },
+  async (request: CallableRequest<StripeCheckoutInput>) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in to pay');
+    const d = request.data || {};
+    const bookingRef = String(d.bookingRef || '').trim();
+    if (!bookingRef || bookingRef.length > 40 || !d.idempotencyKey) {
+      throw new HttpsError('invalid-argument', 'bookingRef and idempotencyKey are required');
+    }
+    const currency = String(d.currency || 'GBP').toLowerCase();
+    if (currency !== 'gbp') throw new HttpsError('invalid-argument', 'Card fares are taken in GBP');
+    // SECURITY: the amount is client-supplied — bound it by the operator's rate
+    // card here, and verify it against the booking in onBookingCreated.
+    const amount = toMinorUnits(d.amount);
+    const { floor, ceiling } = await fareBounds();
+    if (amount / 100 < floor || amount / 100 > ceiling) {
+      logger.warn('createStripeCheckout rejected amount', { uid: request.auth.uid, gbp: amount / 100, floor, ceiling });
+      throw new HttpsError('invalid-argument', 'Amount outside the permitted fare range');
+    }
+    // The client chooses the mode it mounted the form in; either is safe (a
+    // saved card near pickup is authorized within the hour, and an expired hold
+    // falls back to the card saved with it).
+    const mode = d.mode === 'setup' || d.mode === 'payment' ? d.mode : stripeCheckoutMode(d.date, d.time);
+    const uid = request.auth.uid;
+    const metadata = { uid, bookingRef, kind: STRIPE_BOOKING_METADATA_KIND, amountMinor: String(amount) };
+    const stripe = stripeClient();
+    if (!stripe) return { mode, mock: true, clientSecret: null, intentId: `mock_${mode}_${bookingRef}` };
+    try {
+      const customer = await stripeCustomerFor(stripe, uid, request.auth.token.email as string | undefined);
+      if (mode === 'setup') {
+        const si = await stripe.setupIntents.create(
+          { customer, usage: 'off_session', payment_method_types: ['card'], metadata },
+          { idempotencyKey: `apexvip_setup_${uid}_${d.idempotencyKey}` },
+        );
+        return { mode, mock: false, clientSecret: si.client_secret, intentId: si.id };
+      }
+      const pi = await stripe.paymentIntents.create(
+        {
+          amount, currency, customer,
+          capture_method: 'manual',
+          setup_future_usage: 'off_session',
+          payment_method_types: ['card'],
+          metadata,
+          description: `ApexVIP ${bookingRef}`,
+        },
+        { idempotencyKey: `apexvip_pay_${uid}_${d.idempotencyKey}` },
+      );
+      return { mode, mock: false, clientSecret: pi.client_secret, intentId: pi.id };
+    } catch (err) {
+      logger.error('createStripeCheckout', errMessage(err));
+      throw new HttpsError('unavailable', 'Card payments are unavailable right now');
+    }
+  }
+);
+
+// Check a Stripe booking against the intent it names. A booking's money fields
+// are client-written, so the intent must belong to this client and this
+// booking ref, be live, cover the fare, and not already back another booking.
+async function verifyStripeBooking(
+  stripe: Stripe, bookingId: string, b: Booking,
+): Promise<{ problem: string; fields: Record<string, unknown> }> {
+  const db = admin.firestore();
+  const expected = expectedCashMinor(b);
+  const piId = b.stripePaymentIntentId ? String(b.stripePaymentIntentId) : '';
+  const siId = b.stripeSetupIntentId ? String(b.stripeSetupIntentId) : '';
+  const field = piId ? 'stripePaymentIntentId' : 'stripeSetupIntentId';
+  const intentId = piId || siId;
+  const dupes = await db.collection('bookings').where(field, '==', intentId).limit(2).get();
+  if (dupes.docs.some((x) => x.id !== bookingId)) {
+    return { problem: `payment ${intentId} already backs another booking`, fields: {} };
+  }
+  if (piId) {
+    const pi = await stripe.paymentIntents.retrieve(piId);
+    if (pi.metadata?.kind !== STRIPE_BOOKING_METADATA_KIND || pi.metadata?.uid !== b.clientId || pi.metadata?.bookingRef !== b.ref) {
+      return { problem: `payment ${pi.id} belongs to another booking`, fields: {} };
+    }
+    if (pi.status !== 'requires_capture' && pi.status !== 'succeeded') {
+      return { problem: `payment ${pi.id} is ${pi.status}`, fields: {} };
+    }
+    if (pi.amount + 100 < expected) {
+      return { problem: `card holds £${(pi.amount / 100).toFixed(2)} but the booking needs £${(expected / 100).toFixed(2)}`, fields: {} };
+    }
+    return {
+      problem: '',
+      fields: {
+        paymentStatus: pi.status === 'succeeded' ? 'captured' : 'authorized',
+        paymentVerified: true,
+        stripeAmountMinor: pi.amount,
+        stripeCustomerId: stripeId(pi.customer),
+        stripePaymentMethodId: stripeId(pi.payment_method),
+      },
+    };
+  }
+  const si = await stripe.setupIntents.retrieve(siId);
+  if (si.metadata?.kind !== STRIPE_BOOKING_METADATA_KIND || si.metadata?.uid !== b.clientId || si.metadata?.bookingRef !== b.ref) {
+    return { problem: `saved card ${si.id} belongs to another booking`, fields: {} };
+  }
+  if (si.status !== 'succeeded') return { problem: `saved card ${si.id} is ${si.status}`, fields: {} };
+  const agreed = Number(si.metadata?.amountMinor) || 0;
+  if (agreed + 100 < expected) {
+    return { problem: `card saved for £${(agreed / 100).toFixed(2)} but the booking needs £${(expected / 100).toFixed(2)}`, fields: {} };
+  }
+  return {
+    problem: '',
+    fields: {
+      paymentStatus: 'card_saved',
+      paymentVerified: true,
+      stripeAmountMinor: agreed,
+      stripeCustomerId: stripeId(si.customer),
+      stripePaymentMethodId: stripeId(si.payment_method),
+    },
+  };
+}
+
+// Charge a saved card without the client present (they agreed to it when the
+// card was saved). Manual capture holds it; otherwise it is taken outright.
+async function chargeSavedCard(
+  stripe: Stripe, b: Booking, amount: number, manual: boolean, idempotencyKey: string,
+): Promise<Stripe.PaymentIntent> {
+  return stripe.paymentIntents.create(
+    {
+      amount, currency: 'gbp',
+      customer: String(b.stripeCustomerId),
+      payment_method: String(b.stripePaymentMethodId),
+      off_session: true, confirm: true,
+      ...(manual ? { capture_method: 'manual' as const } : {}),
+      metadata: { uid: String(b.clientId || ''), bookingRef: String(b.ref || ''), kind: STRIPE_BOOKING_METADATA_KIND },
+      description: `ApexVIP ${b.ref || ''}`,
+    },
+    { idempotencyKey },
+  );
+}
+
+// On completion: capture the hold. If the hold has lapsed (or the card was
+// only saved), charge the saved card instead. Any failure is parked as
+// capture_failed for the operations team.
+async function captureStripeBooking(docRef: admin.firestore.DocumentReference, bookingId: string, b: Booking): Promise<void> {
+  const stripe = stripeClient();
+  if (!stripe) return;
+  const captured = { paymentStatus: 'captured', paymentCapturedAt: admin.firestore.FieldValue.serverTimestamp() };
+  try {
+    if (b.stripePaymentIntentId) {
+      const pi = await stripe.paymentIntents.retrieve(String(b.stripePaymentIntentId));
+      if (pi.status === 'succeeded') { await docRef.set(captured, { merge: true }); return; }
+      if (pi.status === 'requires_capture') {
+        await stripe.paymentIntents.capture(pi.id, {}, { idempotencyKey: `apexvip_capture_${bookingId}` });
+        await docRef.set(captured, { merge: true });
+        return;
+      }
+      // canceled: the hold expired before the journey ended — fall through.
+    }
+    const amount = Number(b.stripeAmountMinor) || expectedCashMinor(b);
+    if (!b.stripeCustomerId || !b.stripePaymentMethodId || amount <= 0) {
+      await docRef.set({ paymentStatus: 'capture_failed', paymentFailReason: 'No live hold and no saved card' }, { merge: true });
+      return;
+    }
+    const pi = await chargeSavedCard(stripe, b, amount, false, `apexvip_charge_${bookingId}`);
+    if (pi.status === 'succeeded') {
+      await docRef.set({ ...captured, stripePaymentIntentId: pi.id }, { merge: true });
+    } else {
+      await docRef.set({ paymentStatus: 'capture_failed', paymentFailReason: `Charge ${pi.status}`, stripePaymentIntentId: pi.id }, { merge: true });
+    }
+  } catch (err) {
+    logger.error('stripe capture failed — needs ops attention', { booking: bookingId, err: errMessage(err) });
+    await docRef.set({ paymentStatus: 'capture_failed', paymentFailReason: errMessage(err).slice(0, 200) }, { merge: true }).catch(() => {});
+  }
+}
+
+// On cancellation: release the hold, unless the client cancelled inside the
+// free window — then keep it for the team to charge the published
+// late-cancellation fee or release it (manageBookingPayment).
+async function settleStripeCancellation(docRef: admin.firestore.DocumentReference, bookingId: string, b: Booking & { cancelledAt?: unknown }): Promise<void> {
+  const stripe = stripeClient();
+  if (!stripe) return;
+  const at = (b.cancelledAt as { toDate?: () => Date } | undefined)?.toDate?.() || new Date();
+  // A convoy's payment covers every van, so cancelling the lead van alone is
+  // left to the team rather than releasing the whole party's hold.
+  const outcome = b.convoyId ? 'fee_review' : cancellationOutcome(pickupAt(b.date, b.time), at, b.cancelledBy);
+  try {
+    if (outcome === 'fee_review') {
+      await docRef.set({ paymentStatus: 'cancel_fee_review' }, { merge: true });
+      return;
+    }
+    if (b.stripePaymentIntentId) {
+      const pi = await stripe.paymentIntents.retrieve(String(b.stripePaymentIntentId));
+      if (pi.status === 'requires_capture') {
+        await stripe.paymentIntents.cancel(pi.id, {}, { idempotencyKey: `apexvip_release_${bookingId}` });
+        await docRef.set({ paymentStatus: 'released' }, { merge: true });
+      } else if (pi.status === 'succeeded') {
+        await docRef.set({ paymentStatus: 'refund_review' }, { merge: true });
+      }
+      return;
+    }
+    if (b.paymentStatus === 'card_saved') await docRef.set({ paymentStatus: 'not_charged' }, { merge: true });
+  } catch (err) {
+    logger.error('stripe cancellation settle failed', { booking: bookingId, err: errMessage(err) });
+  }
+}
+
+// Hourly: authorize saved cards whose journeys are now close enough to hold.
+// A decline marks the booking auth_failed and tells the client and the team.
+export const authorizeSavedCards = onSchedule(
+  { schedule: 'every 60 minutes', timeZone: 'Europe/London', secrets: [STRIPE_SECRET_KEY, SENDGRID_API_KEY], region: 'us-central1' },
+  async () => {
+    const stripe = stripeClient();
+    if (!stripe) return;
+    const db = admin.firestore();
+    const snap = await db.collection('bookings').where('paymentStatus', '==', 'card_saved').limit(300).get();
+    for (const doc of snap.docs) {
+      const b = doc.data() as Booking;
+      if (b.status === 'cancelled' || b.status === 'completed') continue;
+      if (!dueForAuthorization(b.date, b.time)) continue;
+      const amount = Number(b.stripeAmountMinor) || expectedCashMinor(b);
+      let reason = '';
+      if (!b.stripeCustomerId || !b.stripePaymentMethodId || amount <= 0) {
+        reason = 'No saved card on file';
+      } else {
+        try {
+          // Keyed per saved card, so a client who updates their card gets a
+          // fresh attempt rather than Stripe's cached decline.
+          const pi = await chargeSavedCard(stripe, b, amount, true, `apexvip_auth_${doc.id}_${b.stripePaymentMethodId}`);
+          if (pi.status === 'requires_capture') {
+            await doc.ref.set({
+              stripePaymentIntentId: pi.id, paymentStatus: 'authorized',
+              paymentAuthorizedAt: admin.firestore.FieldValue.serverTimestamp(),
+            }, { merge: true });
+            continue;
+          }
+          reason = `Authorization ${pi.status}`;
+        } catch (err) {
+          reason = errMessage(err).slice(0, 200);
+        }
+      }
+      await doc.ref.set({ paymentStatus: 'auth_failed', paymentFailReason: reason }, { merge: true });
+      logger.warn('saved-card authorization failed', { booking: doc.id, reason });
+      const ref = b.ref || doc.id;
+      const text = `We couldn't authorise your card for booking ${ref}. Please contact your ApexVIP concierge to update your payment details before your journey.`;
+      await Promise.all([
+        sendPush(String(b.clientId || ''), 'Card authorisation needed', text, { ref, screen: 'trips' }).catch(() => {}),
+        sendEmail(String(b.clientEmail || ''), 'Action needed: card authorisation', text).catch(() => {}),
+        sendEmail(OPS_EMAIL, `Card authorisation failed — ${ref}`, `${ref}: ${reason}`).catch(() => {}),
+      ]);
+    }
+  }
+);
+
+// ADMIN ONLY: money moves out of (or into) the business here, so ownership is
+// not enough. Actions:
+//   release    — cancel a live hold (or mark a saved card not charged)
+//   charge_fee — capture the late-cancellation fee from the hold or saved card
+//   refund     — refund a captured fare, in full or `amount` (GBP) in part
+export const manageBookingPayment = onCall(
+  { secrets: [STRIPE_SECRET_KEY], region: 'us-central1' },
+  async (request: CallableRequest<ManageBookingPaymentInput>) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in required');
+    if (!(await isAdminUid(request.auth.uid))) throw new HttpsError('permission-denied', 'Payments are managed by the operations team');
+    const d = request.data || {};
+    const action = String(d.action || '');
+    if (!d.bookingId || !['release', 'charge_fee', 'refund'].includes(action)) {
+      throw new HttpsError('invalid-argument', 'bookingId and a valid action are required');
+    }
+    const docRef = admin.firestore().doc(`bookings/${d.bookingId}`);
+    const snap = await docRef.get();
+    if (!snap.exists) throw new HttpsError('not-found', 'Booking not found');
+    const b = snap.data() as Booking;
+    if (b.paymentProvider !== 'stripe') throw new HttpsError('failed-precondition', 'This booking was not paid through Stripe');
+    const stripe = stripeClient();
+    if (!stripe) throw new HttpsError('failed-precondition', 'Stripe is not configured');
+    const bookingId = String(d.bookingId);
+    try {
+      const pi = b.stripePaymentIntentId ? await stripe.paymentIntents.retrieve(String(b.stripePaymentIntentId)) : null;
+      let paymentStatus: string;
+      if (action === 'release') {
+        if (pi && pi.status === 'requires_capture') {
+          await stripe.paymentIntents.cancel(pi.id, {}, { idempotencyKey: `apexvip_release_${bookingId}` });
+          paymentStatus = 'released';
+        } else if (!pi && b.paymentStatus === 'card_saved') {
+          paymentStatus = 'not_charged';
+        } else if (!pi && ['cancel_fee_review', 'auth_failed', 'not_charged'].includes(String(b.paymentStatus))) {
+          paymentStatus = 'not_charged';
+        } else {
+          throw new HttpsError('failed-precondition', `Nothing to release (payment is ${pi ? pi.status : b.paymentStatus})`);
+        }
+      } else if (action === 'charge_fee') {
+        if (pi && pi.status === 'requires_capture') {
+          await stripe.paymentIntents.capture(pi.id, { amount_to_capture: lateCancelFeeMinor(pi.amount) }, { idempotencyKey: `apexvip_fee_${bookingId}` });
+        } else if (!pi && b.stripeCustomerId && b.stripePaymentMethodId) {
+          const fee = lateCancelFeeMinor(Number(b.stripeAmountMinor) || expectedCashMinor(b));
+          const charged = await chargeSavedCard(stripe, b, fee, false, `apexvip_fee_${bookingId}`);
+          if (charged.status !== 'succeeded') throw new HttpsError('failed-precondition', `Fee charge ${charged.status}`);
+          await docRef.set({ stripePaymentIntentId: charged.id }, { merge: true });
+        } else {
+          throw new HttpsError('failed-precondition', `No hold or saved card to charge (payment is ${pi ? pi.status : b.paymentStatus})`);
+        }
+        paymentStatus = 'cancel_fee_captured';
+      } else {
+        if (!pi || pi.status !== 'succeeded') throw new HttpsError('failed-precondition', 'Only a captured fare can be refunded');
+        const amount = d.amount != null ? toMinorUnits(d.amount) : undefined;
+        if (amount != null && amount > pi.amount_received) throw new HttpsError('invalid-argument', 'Refund exceeds the amount charged');
+        await stripe.refunds.create(
+          { payment_intent: pi.id, ...(amount != null ? { amount } : {}) },
+          { idempotencyKey: `apexvip_refund_${bookingId}_${amount ?? 'full'}` },
+        );
+        paymentStatus = amount != null && amount < pi.amount_received ? 'partially_refunded' : 'refunded';
+      }
+      await docRef.set({ paymentStatus, paymentManagedAt: admin.firestore.FieldValue.serverTimestamp(), paymentManagedBy: request.auth.uid }, { merge: true });
+      logger.info('booking payment managed', { booking: bookingId, action, paymentStatus });
+      return { paymentStatus };
+    } catch (err) {
+      if (err instanceof HttpsError) throw err;
+      logger.error('manageBookingPayment', { booking: bookingId, action, err: errMessage(err) });
+      throw new HttpsError('unavailable', errMessage(err));
+    }
+  }
+);
+
 // ── Booking-lifecycle notifications ─────────────────────────────────────────
 // Firestore-triggered: emails (SendGrid) and texts (Twilio) the client as their
 // booking moves through its lifecycle. Providers are called directly via fetch.
@@ -514,7 +883,7 @@ async function sendPush(uid: string, title: string, body: string, data: Record<s
 }
 
 export const onBookingWrite = onDocumentWritten(
-  { document: 'bookings/{bookingId}', secrets: [SENDGRID_API_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, SQUARE_ACCESS_TOKEN], region: 'us-central1' },
+  { document: 'bookings/{bookingId}', secrets: [SENDGRID_API_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, SQUARE_ACCESS_TOKEN, STRIPE_SECRET_KEY], region: 'us-central1' },
   async (event) => {
     const before = event.data && event.data.before && event.data.before.exists ? event.data.before.data() as Booking : null;
     const after  = event.data && event.data.after  && event.data.after.exists  ? event.data.after.data()  as Booking : null;
@@ -537,6 +906,17 @@ export const onBookingWrite = onDocumentWritten(
           logger.error('payment capture failed — needs ops attention', { booking: event.params.bookingId, err: msg });
           await event.data!.after.ref.set({ paymentStatus: 'capture_failed' }, { merge: true }).catch(() => {});
         }
+      }
+    }
+    // Stripe: capture the fare on completion (unless the booking failed its
+    // payment checks — then the team resolves it), and settle the hold on
+    // cancellation per the free-cancellation window.
+    // Only the booking that carries the intent (a convoy's lead van) moves money.
+    if (after && after.paymentProvider === 'stripe' && (after.stripePaymentIntentId || after.stripeSetupIntentId)) {
+      if (kind === 'completed' && !(after as Record<string, unknown>).paymentCapturedAt && !after.fareFlagged) {
+        await captureStripeBooking(event.data!.after.ref, event.params.bookingId, after);
+      } else if (kind === 'cancelled') {
+        await settleStripeCancellation(event.data!.after.ref, event.params.bookingId, after);
       }
     }
     // On cancellation, fan out to the dispatch artifacts the client can't touch
@@ -1226,7 +1606,7 @@ export const validateApplePayMerchant = onCall(
 // driver. Idempotent: the open_job id == the booking id.
 
 export const onBookingCreated = onDocumentCreated(
-  { document: 'bookings/{bookingId}', secrets: [SQUARE_ACCESS_TOKEN], region: 'us-central1' },
+  { document: 'bookings/{bookingId}', secrets: [SQUARE_ACCESS_TOKEN, STRIPE_SECRET_KEY], region: 'us-central1' },
   async (event) => {
   const snap = event.data;
   if (!snap) return;
@@ -1258,6 +1638,25 @@ export const onBookingCreated = onDocumentCreated(
       // Square unreachable / sandbox id — log but don't block the booking.
       logger.warn('payment verification skipped', { booking: event.params.bookingId, err: errMessage(err) });
     }
+  } else if (b.paymentProvider === 'stripe' && (b.stripePaymentIntentId || b.stripeSetupIntentId)) {
+    const stripe = stripeClient();
+    if (stripe) {
+      try {
+        const v = await verifyStripeBooking(stripe, event.params.bookingId, b);
+        if (v.problem) fareProblem = v.problem;
+        else await snap.ref.set(v.fields, { merge: true });
+      } catch (err) {
+        // A fabricated id is a 404 from Stripe — that is a failed check, not an outage.
+        const se = err as { statusCode?: number };
+        if (se.statusCode === 404) fareProblem = 'payment not found at Stripe';
+        else logger.warn('stripe verification skipped', { booking: event.params.bookingId, err: errMessage(err) });
+      }
+    }
+  }
+  // A booking can only claim to be paid if it names the payment that paid it.
+  const claimsPaid = ['paid', 'authorized', 'card_saved', 'captured'].includes(String(b.paymentStatus || ''));
+  if (!fareProblem && claimsPaid && !b.squarePaymentId && !b.stripePaymentIntentId && !b.stripeSetupIntentId && !b.convoyId) {
+    await snap.ref.set({ paymentStatus: 'pending' }, { merge: true });
   }
   if (fareProblem) {
     logger.error('fare mismatch — booking flagged, not dispatched', { booking: event.params.bookingId, fareProblem });

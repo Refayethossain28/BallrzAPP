@@ -38,6 +38,38 @@ export type HotelRateResult =
       available: true;
     };
 
+export interface CreateStripeCheckoutInput {
+  /** Card amount in GBP (cash due after any ApexCoin). */
+  amount: number;
+  currency?: string;
+  bookingRef: string;
+  /** Pickup date (YYYY-MM-DD) and time (HH:MM). */
+  date?: string;
+  time?: string;
+  /** 'payment' holds the fare now; 'setup' saves the card for later. */
+  mode?: 'payment' | 'setup';
+  idempotencyKey: string;
+}
+
+export interface StripeCheckoutResult {
+  mode: 'payment' | 'setup';
+  /** True when the backend has no Stripe key (demo/test). */
+  mock: boolean;
+  clientSecret: string | null;
+  intentId: string;
+}
+
+export interface ManageBookingPaymentInput {
+  bookingId: string;
+  action: 'release' | 'charge_fee' | 'refund';
+  /** GBP, refunds only; omit for a full refund. */
+  amount?: number;
+}
+
+export interface ManageBookingPaymentResult {
+  paymentStatus: string;
+}
+
 export interface SquarePaymentResult {
   paymentId?: string;
   status?: string;
@@ -219,6 +251,8 @@ export interface ApexCallables {
   processSquarePayment: CallableSpec<ProcessSquarePaymentInput, SquarePaymentResult>;
   captureSquarePayment: CallableSpec<{ paymentId: string }, SquareCaptureResult>;
   refundSquarePayment: CallableSpec<RefundSquarePaymentInput, SquareRefundResult>;
+  createStripeCheckout: CallableSpec<CreateStripeCheckoutInput, StripeCheckoutResult>;
+  manageBookingPayment: CallableSpec<ManageBookingPaymentInput, ManageBookingPaymentResult>;
   parseBookingIntent: CallableSpec<ParseBookingInput, BookingIntentResult>;
   parseWhatsAppBooking: CallableSpec<ParseWhatsAppInput, WhatsAppBookingResult>;
   generateReferralCode: CallableSpec<void, ReferralCodeResult>;
