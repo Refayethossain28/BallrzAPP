@@ -19,8 +19,8 @@ import { adminDb } from './admin'
 
 export type PlanId = 'monthly' | 'yearly'
 export const PLANS: Record<PlanId, { pence: number; interval: 'month' | 'year'; lookupKey: string; label: string }> = {
-  monthly: { pence: 1499, interval: 'month', lookupKey: 'apexfx_pro_monthly', label: '£14.99/month' },
-  yearly: { pence: 11900, interval: 'year', lookupKey: 'apexfx_pro_yearly', label: '£119/year' },
+  monthly: { pence: 9900, interval: 'month', lookupKey: 'apexfx_pro_monthly_99', label: '£99/month' },
+  yearly: { pence: 99000, interval: 'year', lookupKey: 'apexfx_pro_yearly_990', label: '£990/year' },
 }
 export const PRO_TRIAL_DAYS = 7
 const CACHE_MS = 10 * 60 * 1000
@@ -28,8 +28,8 @@ const PRO_STATUSES = new Set(['active', 'trialing', 'past_due'])
 
 // Fair-use caps per Pro user. Each Claude call costs real money (roughly
 // $0.03–0.06 per pair verdict on Opus 4.8, $0.10–0.30 per screenshot on
-// Fable 5), so the MONTHLY caps are set so even the heaviest subscriber
-// roughly breaks even at £14.99. Verdicts served from the shared cache are
+// Fable 5), so the MONTHLY caps keep even the heaviest subscriber at
+// roughly £10–15 of Claude cost against £99. Verdicts served from the shared cache are
 // free and don't count. Days and months are UTC.
 export const DAILY_LIMITS = { ai: 30, vision: 10 } as const
 export const MONTHLY_LIMITS = { ai: 200, vision: 50 } as const
