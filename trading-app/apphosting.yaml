@@ -41,15 +41,13 @@ env:
     secret: APEXFX_OWNER_EMAILS
     availability: [RUNTIME]
 
-  # ApexFX Pro billing — the Stripe secret key (sk_test_… / sk_live_…).
-  # Until it's set, the app runs with subscriptions "coming soon": Claude
-  # features are Pro-only, and Pro comes only from `comp: true` on a member
-  # in apexfx_members. To switch billing on: create the secret, grant this
-  # backend access (as for ANTHROPIC_API_KEY), THEN uncomment these lines —
-  # a missing secret fails the build.
-  # - variable: APEXFX_STRIPE_SECRET_KEY
-  #   secret: APEXFX_STRIPE_SECRET_KEY
-  #   availability: [RUNTIME]
+  # ApexFX Pro billing — the Stripe secret key (sk_test_… while testing,
+  # sk_live_… for real payments: add it as a NEW VERSION of this secret).
+  # Without it, subscriptions show "coming soon" and Pro comes only from
+  # owner access or `comp: true`. A missing secret fails the build.
+  - variable: APEXFX_STRIPE_SECRET_KEY
+    secret: APEXFX_STRIPE_SECRET_KEY
+    availability: [RUNTIME]
 
   # Optional market-data keys. Uncomment ONLY after creating each secret
   # (firebase apphosting:secrets:set NAME) — a missing secret fails the build.
