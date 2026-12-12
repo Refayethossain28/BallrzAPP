@@ -13,20 +13,26 @@ import { adminDb } from './admin'
 // Fails CLOSED: with no APEXFX_STRIPE_SECRET_KEY nobody gets Pro — unlike the
 // Velvet mock mode, there is no free fallback.
 //
-// Prices live HERE, never taken from the client. Changing the price: bump
-// PRO_LOOKUP_KEY (e.g. apexfx_pro_monthly_v2) so a new Stripe Price is made;
+// Prices live HERE, never taken from the client. Changing a price: bump its
+// lookupKey (e.g. apexfx_pro_monthly_v2) so a new Stripe Price is made;
 // existing subscribers stay on their old price until moved in Stripe.
 
-export const PRO_PRICE_PENCE = 999
-export const PRO_PRICE_LABEL = '£9.99/month'
+export type PlanId = 'monthly' | 'yearly'
+export const PLANS: Record<PlanId, { pence: number; interval: 'month' | 'year'; lookupKey: string; label: string }> = {
+  monthly: { pence: 1499, interval: 'month', lookupKey: 'apexfx_pro_monthly', label: '£14.99/month' },
+  yearly: { pence: 11900, interval: 'year', lookupKey: 'apexfx_pro_yearly', label: '£119/year' },
+}
 export const PRO_TRIAL_DAYS = 7
-const PRO_LOOKUP_KEY = 'apexfx_pro_monthly'
 const CACHE_MS = 10 * 60 * 1000
 const PRO_STATUSES = new Set(['active', 'trialing', 'past_due'])
 
-// Fair-use caps per Pro user per UTC day — protects the Anthropic bill from a
-// leaked account or a runaway script, far above normal trading use.
-export const DAILY_LIMITS = { ai: 300, vision: 60 } as const
+// Fair-use caps per Pro user. Each Claude call costs real money (roughly
+// $0.03–0.06 per pair verdict on Opus 4.8, $0.10–0.30 per screenshot on
+// Fable 5), so the MONTHLY caps are set so even the heaviest subscriber
+// roughly breaks even at £14.99. Verdicts served from the shared cache are
+// free and don't count. Days and months are UTC.
+export const DAILY_LIMITS = { ai: 30, vision: 10 } as const
+export const MONTHLY_LIMITS = { ai: 200, vision: 50 } as const
 export type QuotaKind = keyof typeof DAILY_LIMITS
 
 let _stripe: Stripe | null = null
@@ -39,6 +45,7 @@ export function stripe(): Stripe | null {
 
 export interface Entitlement {
   pro: boolean
+  plan: PlanId | null
   status: string | null          // Stripe subscription status, or null if never subscribed
   periodEnd: number | null       // ms — when the current paid/trial period ends
   trialEnd: number | null        // ms
@@ -48,6 +55,7 @@ export interface Entitlement {
 
 interface MemberDoc {
   stripeCustomerId?: string
+  plan?: PlanId | null
   subscriptionId?: string | null
   status?: string | null
   periodEnd?: number | null
@@ -65,6 +73,7 @@ function toEntitlement(m: MemberDoc): Entitlement {
   const pro = !!m.status && PRO_STATUSES.has(m.status) && (m.periodEnd ?? 0) > now
   return {
     pro,
+    plan: m.plan ?? null,
     status: m.status ?? null,
     periodEnd: m.periodEnd ?? null,
     trialEnd: m.trialEnd ?? null,
@@ -77,6 +86,11 @@ function toEntitlement(m: MemberDoc): Entitlement {
 function pickSubscription(subs: Stripe.Subscription[]): Stripe.Subscription | null {
   const live = subs.find(s => PRO_STATUSES.has(s.status))
   return live ?? subs[0] ?? null
+}
+
+function planOf(sub: Stripe.Subscription): PlanId | null {
+  const interval = sub.items.data[0]?.price?.recurring?.interval
+  return interval === 'year' ? 'yearly' : interval === 'month' ? 'monthly' : null
 }
 
 function periodEndOf(sub: Stripe.Subscription): number | null {
@@ -92,6 +106,7 @@ async function refreshFromStripe(uid: string, m: MemberDoc): Promise<MemberDoc> 
   const next: MemberDoc = {
     ...m,
     subscriptionId: sub?.id ?? null,
+    plan: sub ? planOf(sub) : null,
     status: sub?.status ?? null,
     periodEnd: sub ? periodEndOf(sub) : null,
     trialEnd: sub?.trial_end ? sub.trial_end * 1000 : null,
@@ -129,21 +144,29 @@ async function ensureCustomer(s: Stripe, uid: string, email: string | null): Pro
   return customer.id
 }
 
-async function proPriceId(s: Stripe): Promise<string> {
-  const found = await s.prices.list({ lookup_keys: [PRO_LOOKUP_KEY], active: true, limit: 1 })
+// The ApexFX Pro product, found by metadata or created once.
+async function proProductId(s: Stripe): Promise<string> {
+  const found = await s.products.search({ query: "metadata['app']:'apexfx' AND active:'true'", limit: 1 })
   if (found.data.length) return found.data[0].id
   const product = await s.products.create({
     name: 'ApexFX Pro',
     description: 'Claude AI verdicts, screenshot trade plans and real-time TP/SL alerts.',
     metadata: { app: 'apexfx' },
   })
+  return product.id
+}
+
+async function proPriceId(s: Stripe, plan: PlanId): Promise<string> {
+  const p = PLANS[plan]
+  const found = await s.prices.list({ lookup_keys: [p.lookupKey], active: true, limit: 1 })
+  if (found.data.length) return found.data[0].id
   const price = await s.prices.create({
-    product: product.id,
+    product: await proProductId(s),
     currency: 'gbp',
-    unit_amount: PRO_PRICE_PENCE,
-    recurring: { interval: 'month' },
-    lookup_key: PRO_LOOKUP_KEY,
-    metadata: { app: 'apexfx' },
+    unit_amount: p.pence,
+    recurring: { interval: p.interval },
+    lookup_key: p.lookupKey,
+    metadata: { app: 'apexfx', plan },
   })
   return price.id
 }
@@ -152,7 +175,7 @@ export class BillingError extends Error {
   constructor(message: string, readonly status: number) { super(message) }
 }
 
-export async function createCheckoutUrl(uid: string, email: string | null, origin: string): Promise<string> {
+export async function createCheckoutUrl(uid: string, email: string | null, origin: string, plan: PlanId): Promise<string> {
   const s = stripe()
   if (!s) throw new BillingError('Subscriptions are not switched on yet.', 503)
 
@@ -167,7 +190,7 @@ export async function createCheckoutUrl(uid: string, email: string | null, origi
   const session = await s.checkout.sessions.create({
     mode: 'subscription',
     customer,
-    line_items: [{ price: await proPriceId(s), quantity: 1 }],
+    line_items: [{ price: await proPriceId(s, plan), quantity: 1 }],
     subscription_data: {
       ...(trial ? { trial_period_days: trial } : {}),
       metadata: { app: 'apexfx', uid },
@@ -193,16 +216,22 @@ export async function createPortalUrl(uid: string, origin: string): Promise<stri
   return session.url
 }
 
-// Counts one use against today's cap. Returns false when the cap is reached.
-export async function consumeQuota(uid: string, kind: QuotaKind): Promise<boolean> {
-  const day = new Date().toISOString().slice(0, 10)
-  const ref = memberRef(uid).collection('usage').doc(day)
+// Counts one use against today's and this month's caps, atomically.
+// Returns which cap blocked it, or 'ok' (and the use is counted).
+export async function consumeQuota(uid: string, kind: QuotaKind): Promise<'ok' | 'daily' | 'monthly'> {
+  const iso = new Date().toISOString()
+  const usage = memberRef(uid).collection('usage')
+  const dayRef = usage.doc(iso.slice(0, 10))   // e.g. 2026-12-12
+  const monthRef = usage.doc(iso.slice(0, 7))  // e.g. 2026-12
   return adminDb().runTransaction(async tx => {
-    const snap = await tx.get(ref)
-    const used = (snap.data()?.[kind] as number | undefined) ?? 0
-    if (used >= DAILY_LIMITS[kind]) return false
-    tx.set(ref, { [kind]: used + 1 }, { merge: true })
-    return true
+    const [day, month] = await Promise.all([tx.get(dayRef), tx.get(monthRef)])
+    const usedDay = (day.data()?.[kind] as number | undefined) ?? 0
+    const usedMonth = (month.data()?.[kind] as number | undefined) ?? 0
+    if (usedMonth >= MONTHLY_LIMITS[kind]) return 'monthly'
+    if (usedDay >= DAILY_LIMITS[kind]) return 'daily'
+    tx.set(dayRef, { [kind]: usedDay + 1 }, { merge: true })
+    tx.set(monthRef, { [kind]: usedMonth + 1 }, { merge: true })
+    return 'ok'
   })
 }
 

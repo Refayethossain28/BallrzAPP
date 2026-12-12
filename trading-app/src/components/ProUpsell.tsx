@@ -17,8 +17,8 @@ const COPY: Record<LockReason, { title: string; body: string; cta?: string }> = 
     cta: 'See ApexFX Pro',
   },
   limit: {
-    title: 'Daily fair-use limit reached',
-    body: 'You’ve used today’s AI allowance. It resets at midnight UTC.',
+    title: 'Fair-use limit reached',
+    body: 'You’ve used your Claude allowance for now — you’re seeing the free rule-based read. Daily limits reset at midnight UTC, monthly ones on the 1st.',
   },
   unavailable: {
     title: 'Couldn’t check your subscription',

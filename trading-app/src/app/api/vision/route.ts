@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { analyzeScreenshot, type AnalyzableImage, type ImageMediaType } from '@/lib/visionModel'
-import { requirePro } from '@/server/gate'
+import { chargeQuota, requirePro } from '@/server/gate'
 
 // Runs the vision model server-side so ANTHROPIC_API_KEY stays off the client.
 // Locked to signed-in ApexFX Pro members (see src/server/gate.ts).
@@ -46,8 +46,10 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate first so a malformed upload doesn't burn a day's quota.
-    const gate = await requirePro(request, 'vision')
+    const gate = await requirePro(request)
     if ('denied' in gate) return gate.denied
+    const overQuota = await chargeQuota(gate.uid, 'vision')
+    if (overQuota) return overQuota.denied
 
     const result = await analyzeScreenshot(images)
 

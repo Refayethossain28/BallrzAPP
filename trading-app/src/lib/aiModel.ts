@@ -75,6 +75,11 @@ a single actionable verdict. Be decisive but honest about uncertainty:
 - Never invent prices, levels, or data points that aren't provided.
 This is educational analysis, not financial advice.`
 
+// Identifies exactly what Claude would be asked, for the shared verdict cache.
+export function aiCacheInput(input: AIModelInput): { model: string; brief: string } {
+  return { model: MODEL, brief: `${input.pair}\n${buildMarketBrief(input)}` }
+}
+
 export async function runAIModel(input: AIModelInput): Promise<AIInsight> {
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) return heuristicInsight(input)

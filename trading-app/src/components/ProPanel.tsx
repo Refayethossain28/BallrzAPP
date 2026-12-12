@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { authedFetch } from '@/lib/apiFetch'
-import { usePro } from '@/lib/usePro'
+import { usePro, type PlanId } from '@/lib/usePro'
 import { Sparkles, Check, Loader2, CreditCard } from 'lucide-react'
 
 // ApexFX Pro: status, start/resume a subscription (Stripe Checkout) and
@@ -27,6 +27,7 @@ function fmtDate(ms: number | null | undefined): string {
 export default function ProPanel() {
   const { pro, refresh } = usePro()
   const [busy, setBusy] = useState<'checkout' | 'portal' | null>(null)
+  const [plan, setPlan] = useState<PlanId>('monthly')
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -46,7 +47,11 @@ export default function ProPanel() {
     setBusy(kind)
     setError(null)
     try {
-      const res = await authedFetch(`/api/billing/${kind}`, { method: 'POST' })
+      const res = await authedFetch(`/api/billing/${kind}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: kind === 'checkout' ? JSON.stringify({ plan }) : undefined,
+      })
       const data = await res.json() as { url?: string; error?: string }
       if (!res.ok || !data.url) throw new Error(data.error ?? 'Something went wrong. Please try again.')
       window.location.href = data.url
@@ -66,6 +71,8 @@ export default function ProPanel() {
 
   const trialing = pro.status === 'trialing'
   const pastDue = pro.status === 'past_due'
+  const myPlanLabel = pro.plans[pro.plan ?? 'monthly'].label
+  const yearlySaving = Math.round((1 - pro.plans.yearly.pence / (pro.plans.monthly.pence * 12)) * 100)
 
   return (
     <div className="card p-6 space-y-4 text-left">
@@ -85,10 +92,10 @@ export default function ProPanel() {
         <>
           <p className="text-gray-300 text-sm">
             {trialing && pro.trialEnd
-              ? `Your free trial runs until ${fmtDate(pro.trialEnd)}, then ${pro.priceLabel}.`
+              ? `Your free trial runs until ${fmtDate(pro.trialEnd)}, then ${myPlanLabel}.`
               : pro.cancelAtPeriodEnd
                 ? `Cancelled — Pro stays on until ${fmtDate(pro.periodEnd)}.`
-                : `Renews on ${fmtDate(pro.periodEnd)} at ${pro.priceLabel}.`}
+                : `Renews on ${fmtDate(pro.periodEnd)} at ${myPlanLabel}.`}
           </p>
           {pastDue && (
             <p className="text-yellow-400 text-xs">
@@ -115,12 +122,27 @@ export default function ProPanel() {
               </li>
             ))}
           </ul>
-          <p className="text-white text-sm font-semibold">
-            {pro.priceLabel}
-            {!pro.hasBillingAccount && (
-              <span className="text-gray-400 font-normal"> · {pro.trialDays}-day free trial, cancel any time</span>
-            )}
-          </p>
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Billing period">
+            {(['monthly', 'yearly'] as const).map(id => (
+              <button
+                key={id}
+                role="radio"
+                aria-checked={plan === id}
+                onClick={() => setPlan(id)}
+                className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                  plan === id ? 'border-blue-500 bg-blue-500/10' : 'border-surface-border hover:border-gray-500'
+                }`}
+              >
+                <span className="block text-white text-sm font-semibold">{pro.plans[id].label}</span>
+                <span className="block text-[11px] text-gray-400 mt-0.5">
+                  {id === 'yearly' ? `Save ${yearlySaving}%` : 'Cancel any time'}
+                </span>
+              </button>
+            ))}
+          </div>
+          {!pro.hasBillingAccount && (
+            <p className="text-gray-400 text-xs">{pro.trialDays}-day free trial, then billed {plan === 'yearly' ? 'yearly' : 'monthly'}. Cancel any time before it ends and you won’t be charged.</p>
+          )}
           <button
             onClick={() => void go('checkout')}
             disabled={busy !== null}
@@ -142,6 +164,10 @@ export default function ProPanel() {
       )}
 
       {error && <p className="text-sell text-xs">{error}</p>}
+      <p className="text-gray-500 text-[11px] leading-relaxed">
+        Fair use: up to {pro.limits.daily.ai} Claude pair verdicts and {pro.limits.daily.vision} screenshot
+        analyses a day ({pro.limits.monthly.ai} and {pro.limits.monthly.vision} a month).
+      </p>
       <p className="text-gray-500 text-[11px] leading-relaxed">{RISK_NOTICE}</p>
     </div>
   )

@@ -3,16 +3,20 @@ import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from './useAuth'
 import { authedFetch } from './apiFetch'
 
+export type PlanId = 'monthly' | 'yearly'
+
 export interface ProStatus {
   signedIn: boolean
   pro: boolean
+  plan?: PlanId | null
   status?: string | null
   periodEnd?: number | null
   trialEnd?: number | null
   cancelAtPeriodEnd?: boolean
   hasBillingAccount?: boolean
-  priceLabel: string
+  plans: Record<PlanId, { label: string; pence: number }>
   trialDays: number
+  limits: { daily: { ai: number; vision: number }; monthly: { ai: number; vision: number } }
   billingEnabled: boolean
 }
 

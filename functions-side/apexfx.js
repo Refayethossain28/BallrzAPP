@@ -141,9 +141,12 @@ async function isPro(db, uid) {
       const list = await s.subscriptions.list({ customer: m.stripeCustomerId, status: 'all', limit: 10 });
       const sub = list.data.find((x) => PRO_STATUSES.has(x.status)) || list.data[0] || null;
       const ends = sub ? sub.items.data.map((i) => i.current_period_end).filter((n) => typeof n === 'number') : [];
+      const interval = sub && sub.items.data[0] && sub.items.data[0].price && sub.items.data[0].price.recurring
+        ? sub.items.data[0].price.recurring.interval : null;
       m = {
         ...m,
         subscriptionId: sub ? sub.id : null,
+        plan: interval === 'year' ? 'yearly' : interval === 'month' ? 'monthly' : null,
         status: sub ? sub.status : null,
         periodEnd: ends.length ? Math.max(...ends) * 1000 : null,
         trialEnd: sub && sub.trial_end ? sub.trial_end * 1000 : null,
@@ -260,6 +263,20 @@ exports.apexfxScoreTrades = onSchedule(
       }
     }
     if (settled) logger.info('apexfxScoreTrades settled', { settled, users: userRefs.length });
+
+    // Sweep the shared Claude-verdict cache (trading-app/src/server/aiCache.ts):
+    // entries are only served for 10 minutes; drop anything over an hour old.
+    try {
+      const old = await db.collection('apexfx_ai_cache')
+        .where('createdAt', '<', Date.now() - 60 * 60 * 1000).limit(400).get();
+      if (!old.empty) {
+        const batch = db.batch();
+        old.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
+    } catch (err) {
+      logger.warn('apexfxScoreTrades cache sweep failed', err.message);
+    }
   },
 );
 

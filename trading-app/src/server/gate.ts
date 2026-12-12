@@ -2,27 +2,21 @@ import { NextResponse } from 'next/server'
 import { signedInUser } from './admin'
 import { consumeQuota, getEntitlement, type QuotaKind } from './billing'
 
-// The lock in front of every Claude-backed route: signed in, ApexFX Pro, and
-// under today's fair-use cap. Returns the uid when allowed, or the error
-// response to send. `code` tells the client which prompt to show.
+// The lock in front of every Claude-backed route, in two steps:
+//   requirePro()   — signed in and an active ApexFX Pro member
+//   chargeQuota()  — under today's and this month's fair-use caps (only
+//                    called when Claude will actually run; cache hits are free)
+// Each returns the error response to send when it says no. `code` tells the
+// client which prompt to show.
 export type GateCode = 'signin' | 'pro' | 'limit' | 'unavailable'
+export interface Denial { denied: NextResponse; code: GateCode }
 
-export async function requirePro(
-  request: Request,
-  kind: QuotaKind,
-): Promise<{ uid: string } | { denied: NextResponse; code: GateCode }> {
+export async function requirePro(request: Request): Promise<{ uid: string } | Denial> {
   const user = await signedInUser(request)
-  if (!user) {
-    return deny('signin', 401, 'Sign in to use the AI features.')
-  }
+  if (!user) return deny('signin', 401, 'Sign in to use the AI features.')
   try {
     const ent = await getEntitlement(user.uid)
-    if (!ent.pro) {
-      return deny('pro', 402, 'This is an ApexFX Pro feature.')
-    }
-    if (!(await consumeQuota(user.uid, kind))) {
-      return deny('limit', 429, 'You have reached today’s fair-use limit. It resets at midnight UTC.')
-    }
+    if (!ent.pro) return deny('pro', 402, 'This is an ApexFX Pro feature.')
   } catch (err) {
     // Fail closed: if the subscription can't be checked, don't spend on Claude.
     console.error('[gate] entitlement check failed:', err)
@@ -31,6 +25,22 @@ export async function requirePro(
   return { uid: user.uid }
 }
 
-function deny(code: GateCode, status: number, error: string) {
+export async function chargeQuota(uid: string, kind: QuotaKind): Promise<Denial | null> {
+  try {
+    const result = await consumeQuota(uid, kind)
+    if (result === 'daily') {
+      return deny('limit', 429, 'You’ve reached today’s fair-use limit. It resets at midnight UTC.')
+    }
+    if (result === 'monthly') {
+      return deny('limit', 429, 'You’ve reached this month’s fair-use limit. It resets on the 1st.')
+    }
+    return null
+  } catch (err) {
+    console.error('[gate] quota check failed:', err)
+    return deny('unavailable', 503, 'Could not check your usage. Please try again in a moment.')
+  }
+}
+
+function deny(code: GateCode, status: number, error: string): Denial {
   return { code, denied: NextResponse.json({ error, code }, { status }) }
 }
