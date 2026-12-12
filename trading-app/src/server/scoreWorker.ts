@@ -8,6 +8,10 @@ import { scoreTrades, type ScorableTrade } from '@/lib/scoring'
 // trades, scores them against fresh hourly candles, writes settled outcomes
 // back to Firestore, and pushes a notification to each of the user's devices.
 //
+// On Firebase App Hosting this stays idle (no FIREBASE_SERVICE_ACCOUNT): the
+// same job runs there as the scheduled function functions-side/apexfx.js.
+// Keep that file's scoring in step with src/lib/scoring.ts.
+//
 // Requires two server secrets (silently idle without them):
 //   FIREBASE_SERVICE_ACCOUNT — service-account JSON (Firestore admin access)
 //   VAPID_PRIVATE_KEY + VAPID_PUBLIC_KEY — web-push signing keys

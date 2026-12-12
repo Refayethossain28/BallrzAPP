@@ -7,8 +7,13 @@ export const dynamic = 'force-dynamic'
 
 export async function GET() {
   const publicKey = process.env.VAPID_PUBLIC_KEY ?? null
+  // Alerts are sent either by the scheduled Cloud Function apexfxScoreTrades
+  // (Firebase App Hosting sets APEXFX_SCHEDULED_SCORING=1) or by the
+  // in-process worker when this server holds the admin + push secrets.
+  const scheduled = process.env.APEXFX_SCHEDULED_SCORING === '1'
+  const inProcess = Boolean(process.env.VAPID_PRIVATE_KEY && process.env.FIREBASE_SERVICE_ACCOUNT)
   return NextResponse.json({
-    enabled: Boolean(publicKey && process.env.VAPID_PRIVATE_KEY && process.env.FIREBASE_SERVICE_ACCOUNT),
+    enabled: Boolean(publicKey && (scheduled || inProcess)),
     publicKey,
   })
 }
