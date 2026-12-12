@@ -81,7 +81,7 @@ export default function ProPanel() {
         <h2 className="text-white font-bold text-lg">ApexFX Pro</h2>
         {pro.pro && (
           <span className="ml-auto text-[11px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-buy/15 text-buy border border-buy/30">
-            {pro.comp ? 'Complimentary' : trialing ? 'Free trial' : 'Active'}
+            {pro.owner ? 'Owner' : pro.comp ? 'Complimentary' : trialing ? 'Free trial' : 'Active'}
           </span>
         )}
       </div>
@@ -91,7 +91,9 @@ export default function ProPanel() {
       {pro.pro ? (
         <>
           <p className="text-gray-300 text-sm">
-            {pro.comp
+            {pro.owner
+              ? 'Owner access: every Pro feature, no daily or monthly limits.'
+              : pro.comp
               ? 'You have complimentary Pro. No billing.'
               : trialing && pro.trialEnd
               ? `Your free trial runs until ${fmtDate(pro.trialEnd)}, then ${myPlanLabel}.`
@@ -104,7 +106,7 @@ export default function ProPanel() {
               Your last payment didn’t go through. Update your card to keep Pro.
             </p>
           )}
-          {(!pro.comp || pro.hasBillingAccount) && <button
+          {((!pro.comp && !pro.owner) || pro.hasBillingAccount) && <button
             onClick={() => void go('portal')}
             disabled={busy !== null}
             className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-surface-border text-sm text-gray-300 hover:text-white hover:border-gray-500 transition-colors disabled:opacity-50"
@@ -166,10 +168,10 @@ export default function ProPanel() {
       )}
 
       {error && <p className="text-sell text-xs">{error}</p>}
-      <p className="text-gray-500 text-[11px] leading-relaxed">
+      {!pro.owner && <p className="text-gray-500 text-[11px] leading-relaxed">
         Fair use: up to {pro.limits.daily.ai} Claude pair verdicts and {pro.limits.daily.vision} screenshot
         analyses a day ({pro.limits.monthly.ai} and {pro.limits.monthly.vision} a month).
-      </p>
+      </p>}
       <p className="text-gray-500 text-[11px] leading-relaxed">{RISK_NOTICE}</p>
     </div>
   )

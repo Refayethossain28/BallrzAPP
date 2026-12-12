@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
     const cached = await getCached(key)
     if (cached) return NextResponse.json(cached)
 
-    const overQuota = await chargeQuota(gate.uid, 'ai')
+    const overQuota = await chargeQuota(gate, 'ai')
     if (overQuota) {
       return NextResponse.json({ ...heuristicInsight(input), locked: overQuota.code })
     }

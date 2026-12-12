@@ -24,7 +24,7 @@ export function adminDb(): Firestore {
   return getFirestore(adminApp())
 }
 
-export interface SignedInUser { uid: string; email: string | null }
+export interface SignedInUser { uid: string; email: string | null; emailVerified: boolean }
 
 // Reads "Authorization: Bearer <Firebase ID token>" and verifies it.
 // Returns null for a missing, expired or forged token.
@@ -34,7 +34,7 @@ export async function signedInUser(request: Request): Promise<SignedInUser | nul
   if (!m) return null
   try {
     const decoded = await getAuth(adminApp()).verifyIdToken(m[1])
-    return { uid: decoded.uid, email: decoded.email ?? null }
+    return { uid: decoded.uid, email: decoded.email ?? null, emailVerified: decoded.email_verified === true }
   } catch {
     return null
   }

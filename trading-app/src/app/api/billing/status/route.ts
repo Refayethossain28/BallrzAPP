@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { signedInUser } from '@/server/admin'
-import { getEntitlement, stripe, PLANS, PRO_TRIAL_DAYS, DAILY_LIMITS, MONTHLY_LIMITS } from '@/server/billing'
+import { entitlementFor, stripe, PLANS, PRO_TRIAL_DAYS, DAILY_LIMITS, MONTHLY_LIMITS } from '@/server/billing'
 
 // The signed-in user's ApexFX Pro status. ?fresh=1 re-checks Stripe now
 // (used straight after checkout); otherwise a short-lived cache answers.
@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
   if (!user) return NextResponse.json({ signedIn: false, pro: false, ...plan })
   try {
     const fresh = request.nextUrl.searchParams.get('fresh') === '1'
-    const ent = await getEntitlement(user.uid, { fresh })
+    const ent = await entitlementFor(user, { fresh })
     return NextResponse.json({ signedIn: true, ...ent, ...plan })
   } catch (err) {
     console.error('billing status error:', err)

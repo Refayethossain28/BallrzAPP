@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
     // Validate first so a malformed upload doesn't burn a day's quota.
     const gate = await requirePro(request)
     if ('denied' in gate) return gate.denied
-    const overQuota = await chargeQuota(gate.uid, 'vision')
+    const overQuota = await chargeQuota(gate, 'vision')
     if (overQuota) return overQuota.denied
 
     const result = await analyzeScreenshot(images)

@@ -33,6 +33,14 @@ env:
     secret: ANTHROPIC_API_KEY
     availability: [RUNTIME]
 
+  # Owner (master) access: comma-separated email(s) that are always Pro with
+  # no fair-use caps. A secret so the address isn't in this public repo.
+  # Create it and grant this backend access BEFORE merging — a missing
+  # secret fails the build.
+  - variable: APEXFX_OWNER_EMAILS
+    secret: APEXFX_OWNER_EMAILS
+    availability: [RUNTIME]
+
   # ApexFX Pro billing — the Stripe secret key (sk_test_… / sk_live_…).
   # Until it's set, the app runs with subscriptions "coming soon": Claude
   # features are Pro-only, and Pro comes only from `comp: true` on a member

@@ -1,3 +1,4 @@
+import type { SignedInUser } from './admin'
 import Stripe from 'stripe'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from './admin'
@@ -45,6 +46,7 @@ export function stripe(): Stripe | null {
 
 export interface Entitlement {
   pro: boolean
+  owner: boolean                 // master access: always Pro, no fair-use caps
   plan: PlanId | null
   status: string | null          // Stripe subscription status, or null if never subscribed
   periodEnd: number | null       // ms — when the current paid/trial period ends
@@ -86,6 +88,7 @@ function toEntitlement(m: MemberDoc): Entitlement {
     cancelAtPeriodEnd: !!m.cancelAtPeriodEnd,
     hasBillingAccount: !!m.stripeCustomerId,
     comp: m.comp === true && !paid,
+    owner: false,
   }
 }
 
@@ -122,6 +125,29 @@ async function refreshFromStripe(uid: string, m: MemberDoc): Promise<MemberDoc> 
   }
   await memberRef(uid).set({ ...next, updatedAt: FieldValue.serverTimestamp() }, { merge: true })
   return next
+}
+
+// ── Owner (master) access ───────────────────────────────────────────────
+// APEXFX_OWNER_EMAILS (comma-separated; from Secret Manager, so the address
+// never sits in this public repo). A signed-in account whose VERIFIED email
+// is listed is always Pro, with no fair-use caps, and needs no Stripe.
+export function isOwner(user: SignedInUser): boolean {
+  if (!user.emailVerified || !user.email) return false
+  const owners = (process.env.APEXFX_OWNER_EMAILS ?? '')
+    .split(',').map(e => e.trim().toLowerCase()).filter(Boolean)
+  return owners.includes(user.email.toLowerCase())
+}
+
+// getEntitlement for a signed-in user, with owner access applied. An owner's
+// member doc is marked comp so the scheduled push-alert function (which has
+// no email list) treats them as Pro too.
+export async function entitlementFor(user: SignedInUser, opts: { fresh?: boolean } = {}): Promise<Entitlement> {
+  const ent = await getEntitlement(user.uid, opts)
+  if (!isOwner(user)) return ent
+  if (!ent.pro || !ent.comp) {
+    await memberRef(user.uid).set({ comp: true, owner: true, updatedAt: FieldValue.serverTimestamp() }, { merge: true })
+  }
+  return { ...ent, pro: true, owner: true }
 }
 
 export async function getEntitlement(uid: string, opts: { fresh?: boolean } = {}): Promise<Entitlement> {
