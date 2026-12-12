@@ -17,7 +17,7 @@ env:
   # Public half of the web-push keypair (safe to inline). The private half
   # lives only in the function's APEXFX_VAPID_PRIVATE_KEY secret.
   - variable: VAPID_PUBLIC_KEY
-    value: BEq6_PKG0Y7XvZBFGGjslR0gIWX0SYU0RSuLy0naj6bbFaZSwsyp_qRnw85AWJXhDkwFMPmKh-C10zcUVs34SpM
+    value: BAE3maqNLtwgIOPP-s1v1zz7YQlLrG4OFc4KZwfVW2hfjnBeolv7TYdFQRmwGBbajACtMAegZcQT_5hSWzgA2L0
     availability: [RUNTIME]
 
   # Tells /api/push/config that the scheduled function sends the alerts, so

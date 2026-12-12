@@ -26,7 +26,7 @@ if (!admin.apps.length) admin.initializeApp();
 
 const APEXFX_VAPID_PRIVATE_KEY = defineSecret('APEXFX_VAPID_PRIVATE_KEY');
 const APEXFX_VAPID_PUBLIC_KEY =
-  'BEq6_PKG0Y7XvZBFGGjslR0gIWX0SYU0RSuLy0naj6bbFaZSwsyp_qRnw85AWJXhDkwFMPmKh-C10zcUVs34SpM';
+  'BAE3maqNLtwgIOPP-s1v1zz7YQlLrG4OFc4KZwfVW2hfjnBeolv7TYdFQRmwGBbajACtMAegZcQT_5hSWzgA2L0';
 // VAPID "subject": a contact URL for push services. The public hub page.
 const APEXFX_VAPID_SUBJECT = 'https://refayethossain28.github.io/BallrzAPP/hub/';
 
