@@ -796,3 +796,9 @@ exports.glimpsePushOnReaction = onDocumentWritten(
     logger.info('glimpsePush', { momentId: event.params.momentId, sent: res.successCount, failed: res.failureCount });
   }
 );
+
+/* ===========================================================================
+ * ApexFX (trading-app/) — scores open journal trades every 5 minutes and
+ * pushes TP/SL alerts. See ./apexfx.js.
+ * ======================================================================== */
+exports.apexfxScoreTrades = require('./apexfx').apexfxScoreTrades;

@@ -1,0 +1,47 @@
+# Firebase App Hosting config for ApexFX (backend "apexfx" in apexvip-1b4a9).
+# App Hosting builds this folder (root directory: trading-app) from main on
+# every push and serves it on Cloud Run, scaled to zero when idle.
+#
+# The every-5-minutes trade scoring + TP/SL push alerts do NOT run in here
+# (Cloud Run sleeps when idle): they run as the scheduled Cloud Function
+# apexfxScoreTrades in functions-side/apexfx.js.
+
+runConfig:
+  minInstances: 0   # scale to zero — the free tier covers a personal app
+  maxInstances: 2
+  concurrency: 80
+  cpu: 1
+  memoryMiB: 512
+
+env:
+  # Public half of the web-push keypair (safe to inline). The private half
+  # lives only in the function's APEXFX_VAPID_PRIVATE_KEY secret.
+  - variable: VAPID_PUBLIC_KEY
+    value: BEq6_PKG0Y7XvZBFGGjslR0gIWX0SYU0RSuLy0naj6bbFaZSwsyp_qRnw85AWJXhDkwFMPmKh-C10zcUVs34SpM
+    availability: [RUNTIME]
+
+  # Tells /api/push/config that the scheduled function sends the alerts, so
+  # the app offers the notifications toggle without holding the private key.
+  - variable: APEXFX_SCHEDULED_SCORING
+    value: "1"
+    availability: [RUNTIME]
+
+  # Claude — the same Secret Manager secret the Lingua/ApexVIP functions use.
+  # Grant this backend access once:
+  #   firebase apphosting:secrets:grantaccess ANTHROPIC_API_KEY --backend apexfx
+  - variable: ANTHROPIC_API_KEY
+    secret: ANTHROPIC_API_KEY
+    availability: [RUNTIME]
+
+  # Optional market-data keys. Uncomment ONLY after creating each secret
+  # (firebase apphosting:secrets:set NAME) — a missing secret fails the build.
+  # Without them the app uses Alpha Vantage's demo key and skips NewsAPI.
+  # - variable: ALPHA_VANTAGE_API_KEY
+  #   secret: ALPHA_VANTAGE_API_KEY
+  #   availability: [RUNTIME]
+  # - variable: FINNHUB_API_KEY
+  #   secret: FINNHUB_API_KEY
+  #   availability: [RUNTIME]
+  # - variable: NEWS_API_KEY
+  #   secret: NEWS_API_KEY
+  #   availability: [RUNTIME]
