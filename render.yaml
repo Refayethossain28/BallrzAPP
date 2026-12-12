@@ -31,29 +31,7 @@ services:
       - key: FLIGHT_API_KEY      # real AviationStack flight tracking
         sync: false
 
-  # ApexFX — Next.js trading app with the AI screenshot analyzer.
-  # After the first deploy, open the service's Environment tab and paste the
-  # same ANTHROPIC_API_KEY used by fixr / the ApexVIP Firebase functions.
-  - type: web
-    name: fx-signal-pro
-    runtime: node
-    rootDir: trading-app
-    plan: free
-    buildCommand: npm install && npm run build
-    startCommand: npm start -- -p $PORT
-    healthCheckPath: /
-    autoDeploy: true
-    envVars:
-      - key: NODE_VERSION
-        value: "22.11.0"
-      - key: ANTHROPIC_API_KEY   # powers the screenshot Buy/Sell analysis
-        sync: false
-      - key: FIREBASE_SERVICE_ACCOUNT  # service-account JSON — enables real-time scoring
-        sync: false
-      - key: VAPID_PUBLIC_KEY          # web-push signing (public half; safe to inline)
-        value: BEq6_PKG0Y7XvZBFGGjslR0gIWX0SYU0RSuLy0naj6bbFaZSwsyp_qRnw85AWJXhDkwFMPmKh-C10zcUVs34SpM
-      - key: VAPID_PRIVATE_KEY         # web-push signing (secret half)
-        sync: false
+  # ApexFX now runs on Firebase App Hosting (trading-app/apphosting.yaml).
 
   # Voyager proxy — the full-browser proxy that lets the hosted Voyager open
   # sites which refuse to be framed (Google, most logins). Zero-dependency,
