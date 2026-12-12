@@ -8,6 +8,7 @@ import {
 import { firebaseAuth } from '@/lib/firebase'
 import { useAuth } from '@/lib/useAuth'
 import { UserRound, LogOut, Loader2, CloudUpload } from 'lucide-react'
+import ProPanel from '@/components/ProPanel'
 
 // Sign in / sign up. Accounts sync the trade journal to the cloud so it
 // follows the trader across devices.
@@ -90,6 +91,8 @@ export default function AccountPage() {
         {!ready ? (
           <div className="text-center py-16"><Loader2 className="w-6 h-6 text-blue-400 animate-spin mx-auto" /></div>
         ) : user ? (
+          <div className="space-y-6">
+          <ProPanel />
           <div className="card p-6 text-center space-y-4">
             <div className="w-14 h-14 rounded-full bg-blue-600/20 border border-blue-500/40 flex items-center justify-center mx-auto text-blue-300 text-xl font-bold">
               {(user.email ?? 'U')[0].toUpperCase()}
@@ -113,6 +116,7 @@ export default function AccountPage() {
               <LogOut className="w-4 h-4" /> Sign out
             </button>
           </div>
+          </div>
         ) : (
           <div className="card p-6 space-y-4">
             <div className="text-center mb-2">
@@ -123,7 +127,8 @@ export default function AccountPage() {
                 {mode === 'signin' ? 'Sign in to ApexFX' : 'Create your ApexFX account'}
               </h2>
               <p className="text-gray-500 text-xs mt-1">
-                Your trade journal and scoreboard will sync across all your devices.
+                Your trade journal and scoreboard will sync across all your devices,
+                and you can start ApexFX Pro for Claude’s AI analysis.
               </p>
             </div>
 

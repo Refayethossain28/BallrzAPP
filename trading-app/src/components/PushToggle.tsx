@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import { doc, setDoc, deleteDoc } from 'firebase/firestore'
 import { firestore } from '@/lib/firebase'
 import { useAuth } from '@/lib/useAuth'
+import { usePro } from '@/lib/usePro'
+import Link from 'next/link'
 import { Bell, BellOff, BellRing, Loader2 } from 'lucide-react'
 
 // Per-device push-alert toggle. Subscribes this browser/PWA to web push and
@@ -29,6 +31,7 @@ function subDocId(endpoint: string): string {
 
 export default function PushToggle() {
   const { user } = useAuth()
+  const { pro } = usePro()
   const [state, setState] = useState<PushState>('checking')
 
   useEffect(() => {
@@ -52,7 +55,18 @@ export default function PushToggle() {
     })()
   }, [user])
 
-  if (!user || state === 'checking') return null
+  if (!user || state === 'checking' || !pro) return null
+
+  const pill = 'inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border transition-colors'
+
+  // TP/SL alerts are an ApexFX Pro feature (the scheduled sender skips others).
+  if (!pro.pro && state !== 'on') {
+    return (
+      <Link href="/account" className={`${pill} text-blue-300 bg-blue-500/10 border-blue-500/30 hover:border-blue-500/60`} title="Real-time TP/SL alerts come with ApexFX Pro">
+        <Bell className="w-3.5 h-3.5" /> Alerts · Pro
+      </Link>
+    )
+  }
 
   const enable = async () => {
     setState('busy')
@@ -100,8 +114,6 @@ export default function PushToggle() {
       setState('off')
     }
   }
-
-  const pill = 'inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border transition-colors'
 
   switch (state) {
     case 'on':

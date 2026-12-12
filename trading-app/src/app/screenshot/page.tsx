@@ -4,6 +4,8 @@ import Link from 'next/link'
 import type { ScreenshotAnalysis } from '@/lib/types'
 import ScreenshotVerdict from '@/components/ScreenshotVerdict'
 import AIStatusBadge from '@/components/AIStatusBadge'
+import ProUpsell, { type LockReason } from '@/components/ProUpsell'
+import { authedFetch } from '@/lib/apiFetch'
 import { makeThumb } from '@/lib/journal'
 import { saveEntry } from '@/lib/journalStore'
 import { ImagePlus, ClipboardPaste, Loader2, RotateCcw, Plus, Sparkles, X } from 'lucide-react'
@@ -49,6 +51,7 @@ export default function ScreenshotAnalyzer() {
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<ScreenshotAnalysis | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [locked, setLocked] = useState<LockReason | null>(null)
   const [dragging, setDragging] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -70,17 +73,20 @@ export default function ScreenshotAnalyzer() {
     if (toAnalyze.length === 0) return
     setLoading(true)
     setError(null)
+    setLocked(null)
     setResult(null)
     try {
-      const res = await fetch('/api/vision', {
+      const res = await authedFetch('/api/vision', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           images: toAnalyze.map(i => ({ image: i.base64, mediaType: i.mediaType })),
         }),
       })
-      const data = await res.json() as ScreenshotAnalysis & { error?: string }
-      if (!res.ok || data.error) {
+      const data = await res.json() as ScreenshotAnalysis & { error?: string; code?: LockReason }
+      if (data.code) {
+        setLocked(data.code)
+      } else if (!res.ok || data.error) {
         setError(data.error ?? 'Analysis failed. Please try again.')
       } else if (!data.isChart) {
         setError(data.summary || 'This image does not look like a trading chart. Paste a screenshot of a price chart.')
@@ -247,11 +253,12 @@ export default function ScreenshotAnalyzer() {
                   <p className="text-gray-500 text-sm mt-1">The AI is identifying the instrument and key levels, and checking live prices &amp; news on the web</p>
                 </div>
               )}
+              {locked && !loading && <ProUpsell reason={locked} />}
               {error && !loading && (
                 <div className="p-4 bg-red-500/10 border border-red-500/30 rounded-xl text-red-400 text-sm">{error}</div>
               )}
               {result && !loading && <ScreenshotVerdict result={result} />}
-              {!result && !loading && !error && (
+              {!result && !loading && !error && !locked && (
                 <div className="card p-8 text-center text-sm text-gray-500">
                   {images.length < MAX_IMAGES
                     ? 'Tip: add a 4h or daily chart of the same pair — the AI will check the higher-timeframe trend before calling the trade.'

@@ -11,6 +11,8 @@ import PriceChart from '@/components/PriceChart'
 import NewsSection from '@/components/NewsSection'
 import MarketOverview from '@/components/MarketOverview'
 import AIStatusBadge from '@/components/AIStatusBadge'
+import ProUpsell from '@/components/ProUpsell'
+import { authedFetch } from '@/lib/apiFetch'
 
 const DISCLAIMER = 'This tool is for educational purposes only. Trading forex involves significant risk. Never trade with money you cannot afford to lose.'
 
@@ -58,7 +60,7 @@ export default function TradingApp() {
       // Run the AI model once we have the technical analysis to reason over.
       if (forexData) {
         try {
-          const aiRes = await fetch('/api/ai', {
+          const aiRes = await authedFetch('/api/ai', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -207,6 +209,7 @@ export default function TradingApp() {
 
             {/* AI analyst verdict (full width) */}
             <AIInsightCard insight={aiInsight} loading={aiLoading} />
+            {aiInsight?.locked && <ProUpsell reason={aiInsight.locked} />}
 
             {/* Bottom: Indicators + News */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

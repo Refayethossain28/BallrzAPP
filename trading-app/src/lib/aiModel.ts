@@ -75,6 +75,11 @@ a single actionable verdict. Be decisive but honest about uncertainty:
 - Never invent prices, levels, or data points that aren't provided.
 This is educational analysis, not financial advice.`
 
+// Identifies exactly what Claude would be asked, for the shared verdict cache.
+export function aiCacheInput(input: AIModelInput): { model: string; brief: string } {
+  return { model: MODEL, brief: `${input.pair}\n${buildMarketBrief(input)}` }
+}
+
 export async function runAIModel(input: AIModelInput): Promise<AIInsight> {
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) return heuristicInsight(input)
@@ -171,7 +176,7 @@ function clampConfidence(c: unknown): number {
 
 // Deterministic fallback used when no API key is set or the model call fails.
 // Blends the technical signal with news sentiment so the output is still useful.
-function heuristicInsight(input: AIModelInput): AIInsight {
+export function heuristicInsight(input: AIModelInput): AIInsight {
   const { signal, news, indicators: ind } = input
   const positive = news.filter(n => n.sentiment === 'positive').length
   const negative = news.filter(n => n.sentiment === 'negative').length

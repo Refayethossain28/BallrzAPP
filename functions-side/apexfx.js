@@ -11,8 +11,15 @@
  * to zero, so the schedule lives here instead. The scoring rules mirror
  * trading-app/src/lib/scoring.ts — keep the two in step.
  *
- * Secret (set once, BEFORE the first deploy of this file — a missing secret
- * fails the whole side-apps deploy):
+ * Push alerts are an ApexFX Pro feature: scoring runs for everyone (the
+ * journal is free), but a push is only sent to a user whose cached
+ * entitlement in apexfx_members/{uid} says Pro (or `comp: true`). The web
+ * app keeps that cache fresh from Stripe whenever the user opens it, and
+ * periodEnd bounds it, so this function needs no Stripe key of its own.
+ * Keep the rule in step with toEntitlement in trading-app/src/server/billing.ts.
+ *
+ * Secrets (set BEFORE deploying — a missing secret fails the whole
+ * side-apps deploy):
  *   APEXFX_VAPID_PRIVATE_KEY — private half of the web-push keypair whose
  *   public half is APEXFX_VAPID_PUBLIC_KEY below (and VAPID_PUBLIC_KEY in
  *   trading-app/apphosting.yaml).
@@ -108,6 +115,17 @@ async function scoreTrades(trades) {
   return results;
 }
 
+// ── Pro entitlement (mirror of trading-app/src/server/billing.ts) ──────────
+
+const PRO_STATUSES = new Set(['active', 'trialing', 'past_due']);
+
+async function isPro(db, uid) {
+  const snap = await db.collection('apexfx_members').doc(uid).get();
+  const m = snap.exists ? snap.data() : {};
+  if (m.comp === true) return true;
+  return !!m.status && PRO_STATUSES.has(m.status) && (m.periodEnd || 0) > Date.now();
+}
+
 // ── Per-user pass ──────────────────────────────────────────────────────────
 
 async function scoreUser(db, uid, canPush) {
@@ -127,6 +145,8 @@ async function scoreUser(db, uid, canPush) {
   if (!open.length) return 0;
 
   const settled = (await scoreTrades(open)).filter((r) => r.outcome !== null);
+  // Checked once per user, and only when something actually settled.
+  const pushThisUser = canPush && settled.length > 0 && await isPro(db, uid).catch(() => false);
   for (const hit of settled) {
     const trade = open.find((t) => t.id === hit.id);
     await tradesCol.doc(hit.id).update({
@@ -134,7 +154,7 @@ async function scoreUser(db, uid, canPush) {
       scoredAt: new Date().toISOString(),
       scoredBy: 'auto',
     });
-    if (canPush) await notifyUser(db, uid, trade, hit.outcome);
+    if (pushThisUser) await notifyUser(db, uid, trade, hit.outcome);
   }
   return settled.length;
 }
@@ -208,6 +228,20 @@ exports.apexfxScoreTrades = onSchedule(
       }
     }
     if (settled) logger.info('apexfxScoreTrades settled', { settled, users: userRefs.length });
+
+    // Sweep the shared Claude-verdict cache (trading-app/src/server/aiCache.ts):
+    // entries are only served for 10 minutes; drop anything over an hour old.
+    try {
+      const old = await db.collection('apexfx_ai_cache')
+        .where('createdAt', '<', Date.now() - 60 * 60 * 1000).limit(400).get();
+      if (!old.empty) {
+        const batch = db.batch();
+        old.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
+    } catch (err) {
+      logger.warn('apexfxScoreTrades cache sweep failed', err.message);
+    }
   },
 );
 

@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { runAIModel, type AIModelInput } from '@/lib/aiModel'
+import { aiCacheInput, heuristicInsight, runAIModel, type AIModelInput } from '@/lib/aiModel'
+import { chargeQuota, requirePro } from '@/server/gate'
+import { cacheKey, getCached, putCached } from '@/server/aiCache'
 
 // Runs the AI model server-side so ANTHROPIC_API_KEY stays off the client.
+// Claude runs only for signed-in ApexFX Pro members; everyone else gets the
+// free rule-based insight, flagged with `locked` so the app can offer Pro.
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
@@ -16,15 +20,39 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const insight = await runAIModel({
+    const input: AIModelInput = {
       pair: body.pair,
       currentPrice: body.currentPrice ?? 0,
       priceChangePct24h: body.priceChangePct24h ?? 0,
       indicators: body.indicators,
       signal: body.signal,
-      news: body.news ?? [],
-    })
+      news: (body.news ?? []).slice(0, 15),
+    }
 
+    const gate = await requirePro(request)
+    if ('denied' in gate) {
+      return NextResponse.json({ ...heuristicInsight(input), locked: gate.code })
+    }
+
+    // Same market, same question: reuse the shared answer (free, no quota).
+    let key: string | null = null
+    try {
+      const { model, brief } = aiCacheInput(input)
+      key = cacheKey(model, brief)
+    } catch {
+      return NextResponse.json({ error: 'Malformed indicators' }, { status: 400 })
+    }
+    const cached = await getCached(key)
+    if (cached) return NextResponse.json(cached)
+
+    const overQuota = await chargeQuota(gate, 'ai')
+    if (overQuota) {
+      return NextResponse.json({ ...heuristicInsight(input), locked: overQuota.code })
+    }
+
+    const insight = await runAIModel(input)
+    // Only real Claude answers are shared — never a fallback after an error.
+    if (insight.source === 'ai') await putCached(key, insight)
     return NextResponse.json(insight)
   } catch (err) {
     console.error('AI route error:', err)
