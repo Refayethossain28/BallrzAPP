@@ -1394,6 +1394,13 @@ let state = {
     state._trackDriverId = p.get('driverId') || '';
     state._trackEta = 420 + Math.floor(Math.random()*300);
   }
+  // Voucher share link: ?voucher=CODE keeps the code until the client books
+  // (applied on the booking summary, checked by the server there).
+  if (p.has('voucher')) {
+    const vc = String(p.get('voucher') || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 24);
+    if (vc) { try { localStorage.setItem('apexvip_voucher', vc); } catch (e) {} state._voucherLanding = vc; }
+    try { p.delete('voucher'); history.replaceState(null, '', location.pathname + (p.toString() ? '?' + p : '') + location.hash); } catch (e) {}
+  }
   // QR onboarding: ?join=1 takes new clients straight to registration
   const standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
   if (p.has('join')) {
@@ -2359,7 +2366,7 @@ function submitRating(stars) {
 // ── Apple Pay / Google Pay ─────────────────────────────────────────────────
 async function runApplePay() {
   const _quote = apexPayQuote();
-  if (_quote.redeemed > 0 && _quote.cashDue === 0) { await confirmBooking(); return; } // fully covered by APEX
+  if (_quote.cashDue === 0) { await confirmBooking(); return; } // fully covered by APEX and/or a voucher
   if (!window.ApplePaySession || !ApplePaySession.canMakePayments()) {
     alert('Apple Pay is not available on this device. Please use the card form below.');
     return;
@@ -3933,10 +3940,10 @@ chauffeur: () => `
 
 'booking-summary': () => {
   const base = state.booking.price||185;
-  const ok = state._promoApplied;
-  // Same engine math as confirmBooking — the summary must show exactly what
-  // will be stored/charged, not a reimplementation that rounds differently.
-  const {discount:disc,total,vat}=(typeof ApexEngine!=='undefined')?ApexEngine.quoteFare(base,!!ok):(()=>{const d=ok?Math.round(base*0.20):0;const t=base-d;return{discount:d,total:t,vat:Math.round(t/6*100)/100};})();
+  const vch = state._voucher;
+  // Same maths as confirmBooking — the summary must show exactly what will
+  // be stored/charged, not a reimplementation that rounds differently.
+  const {discount:disc,total,vat}=fareWithVoucher(base);
   const svcLabel = {airport:'Airport Transfer',hourly:'By the Hour',day:'By the Day',point:'Point to Point'}[state.booking.serviceType]||'Airport Transfer';
   const eta = (state.booking.serviceType==='airport' && typeof ApexCore!=='undefined')
     ? ApexCore.apexETA({baseMinutes:45, tripType:'flight', hour:parseInt(state.booking.time)||10})
@@ -4035,18 +4042,21 @@ chauffeur: () => `
     </div>
 
     <div class="card" style="padding:20px;margin-bottom:10px">
-      <div class="section-label" style="margin-bottom:14px">Promo code</div>
-      ${ok?`<div style="color:#22c55e;font-size:14px;font-weight:600">&#x2713; APEX20 applied — 20% off</div>`:`
+      <div class="section-label" style="margin-bottom:14px">Voucher code</div>
+      ${vch?`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+        <div style="color:#22c55e;font-size:14px;font-weight:600">&#x2713; ${esc(vch.code)} applied · ${esc(vch.label)}</div>
+        <button onclick="removeVoucher()" style="background:none;border:none;color:var(--fg-3);font-size:12px;cursor:pointer;font-family:inherit;text-decoration:underline;padding:4px">Remove</button>
+      </div>`:`
       <div style="display:flex;gap:8px">
-        <input id="promo_in" placeholder="Enter code" style="flex:1;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:11px 14px;font-size:14px;color:#fff;outline:none"/>
-        <button onclick="applyPromo()" style="background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#ffffff;padding:0 18px;border-radius:12px;cursor:pointer;font-weight:700;font-size:14px;white-space:nowrap;font-family:inherit">Apply</button>
+        <input id="promo_in" placeholder="Enter code" value="${esc(pendingVoucher())}" autocapitalize="characters" autocomplete="off" onkeydown="if(event.key==='Enter')applyPromo()" style="flex:1;min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:11px 14px;font-size:14px;color:#fff;outline:none;text-transform:uppercase"/>
+        <button id="promo_btn" onclick="applyPromo()" ${_voucherBusy?'disabled':''} style="background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#ffffff;padding:0 18px;border-radius:12px;cursor:pointer;font-weight:700;font-size:14px;white-space:nowrap;font-family:inherit">${_voucherBusy?'Checking…':'Apply'}</button>
       </div>`}
     </div>
 
     <div class="card" style="padding:20px;margin-bottom:10px">
       <div class="section-label" style="margin-bottom:16px">Price</div>
       <div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:10px"><span style="color:var(--fg-3)">Base fare</span><span>£${base}</span></div>
-      ${ok?`<div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:10px"><span style="color:#22c55e">Discount 20%</span><span style="color:#22c55e">−£${disc}</span></div>`:''}
+      ${disc>0?`<div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:10px"><span style="color:#22c55e">Voucher ${esc(vch?.code||'')}</span><span style="color:#22c55e">−£${disc}</span></div>`:''}
       <div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:16px"><span style="color:var(--fg-3)">incl. VAT 20%</span><span>£${vat}</span></div>
       <div class="divider" style="margin-bottom:16px"></div>
       <div style="display:flex;justify-content:space-between;align-items:center">
@@ -4078,7 +4088,7 @@ chauffeur: () => `
   </div>
   <div style="height:90px"></div>
   <div style="position:fixed;bottom:0;left:0;right:0;padding:12px 22px calc(env(safe-area-inset-bottom,0px) + 16px);background:var(--bg);border-top:1px solid var(--border);z-index:100">
-    <button class="btn btn-gold" onclick="goPayment(${total})">Continue to payment · £${total}</button>
+    <button class="btn btn-gold" onclick="goPayment(${total})">${total>0?`Continue to payment · £${total}`:'Continue · covered by your voucher'}</button>
   </div>
 </div>`;
 },
@@ -4089,7 +4099,8 @@ payment: () => {
   // ApexCoin redemption (1 APEX = £1) — quote from the shared engine.
   const quote = apexPayQuote();
   const redeemable = ApexEngine.applyCoinRedemption(total, state.apexBalance).redeemed;
-  const fullyCovered = quote.redeemed>0 && quote.cashDue===0;
+  // Nothing left to pay (ApexCoin and/or a voucher cover it): no card needed.
+  const fullyCovered = quote.cashDue===0;
   return `
 <div style="height:100dvh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
   <div class="back-row">
@@ -4104,7 +4115,7 @@ payment: () => {
       <div>
         <div class="section-label" style="margin-bottom:8px">Amount due</div>
         <div class="tnum" style="font-size:44px;font-weight:800;color:#ffffff;line-height:1">£${quote.cashDue}</div>
-        <div style="font-size:13px;color:var(--fg-3);margin-top:6px">${svc}${quote.redeemed>0?` · <span style="color:var(--gold)">−${quote.redeemed} APEX applied</span>`:''}</div>
+        <div style="font-size:13px;color:var(--fg-3);margin-top:6px">${svc}${state._voucher?` · <span style="color:#22c55e">${esc(state._voucher.code)} applied</span>`:''}${quote.redeemed>0?` · <span style="color:var(--gold)">−${quote.redeemed} APEX applied</span>`:''}</div>
       </div>
       <svg width="32" height="32" fill="none" viewBox="0 0 24 24" stroke="rgba(255,255,255,.35)" stroke-width="1.5"><rect x="2" y="5" width="20" height="14" rx="2"/><path stroke-linecap="round" d="M2 10h20"/></svg>
     </div>
@@ -4124,7 +4135,7 @@ payment: () => {
     ${fullyCovered?`
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:18px;margin-bottom:32px;text-align:center">
       <div style="font-size:14px;font-weight:600;margin-bottom:4px">No card needed</div>
-      <div style="font-size:12px;color:var(--fg-3);line-height:1.6">Your APEX balance covers this journey in full.<br/>Tap confirm below to complete your booking.</div>
+      <div style="font-size:12px;color:var(--fg-3);line-height:1.6">${quote.redeemed>0?'Your APEX balance covers this journey in full.':'Your voucher covers this journey in full.'}<br/>Tap confirm below to complete your booking.</div>
     </div>`:`
     ${PAYMENTS.provider==='stripe'?`
     <div class="section-label" style="margin-bottom:14px">Card details</div>
@@ -4177,7 +4188,7 @@ payment: () => {
 
   <div style="height:90px"></div>
   <div style="position:fixed;bottom:0;left:0;right:0;padding:12px 22px calc(env(safe-area-inset-bottom,0px) + 16px);background:var(--bg);border-top:1px solid var(--border);z-index:100">
-    <button id="sq-pay-btn" class="btn btn-gold" onclick="runCardPayment()" ${_payInFlight?'disabled':''}>${fullyCovered?`Confirm · ${quote.redeemed} APEX`:`Pay £${quote.cashDue}`}</button>
+    <button id="sq-pay-btn" class="btn btn-gold" onclick="runCardPayment()" ${_payInFlight?'disabled':''}>${fullyCovered?(quote.redeemed>0?`Confirm · ${quote.redeemed} APEX`:'Confirm booking'):`Pay £${quote.cashDue}`}</button>
   </div>
 </div>`;
 },
@@ -4268,7 +4279,7 @@ payment: () => {
       Share my ride
     </button>
     <button class="btn btn-glass" style="margin-top:0" onclick="go('trips')">View all trips</button>
-    <button class="btn btn-ghost" onclick="state.booking={};state._promoApplied=false;go('home')">Return home</button>
+    <button class="btn btn-ghost" onclick="state.booking={};go('home')">Return home</button>
   </div>
   <div class="card" style="width:100%;padding:18px 20px;margin-top:10px;text-align:left">
     <div class="section-label" style="margin-bottom:10px">Cost Code</div>
@@ -6513,10 +6524,74 @@ function saveConciergeInstructions(){
   state.booking.concierge.instructions=v;
 }
 function setConciergeComms(p){ state.booking.concierge.commsPref=p; render(); }
-function applyPromo(){
-  const v=$('promo_in')?.value||'';
-  if(v.toUpperCase()==='APEX20'){state._promoApplied=true;track('promo_applied',{code:'APEX20',src:'client'});haptic('success');showToast('20% discount applied ✦','success');render();}
-  else{haptic('error');showToast('Invalid promo code','error');}
+// ── Vouchers ─────────────────────────────────────────────────────────────────
+// Codes the ApexVIP team gives out (admin console → Vouchers): a percentage or
+// an amount off. The server checks a code (checkVoucher) and counts the use
+// when the booking is saved (onBookingCreated); a cancellation gives it back.
+// A share link (?voucher=CODE) keeps the code until the client books.
+const VOUCHER_KEY='apexvip_voucher';
+let _voucherBusy=false;
+function normVoucher(raw){return String(raw??'').toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,24);}
+function pendingVoucher(){try{return normVoucher(localStorage.getItem(VOUCHER_KEY));}catch(e){return'';}}
+function setPendingVoucher(code){try{if(code)localStorage.setItem(VOUCHER_KEY,code);else localStorage.removeItem(VOUCHER_KEY);}catch(e){}}
+// VAT is the 1/6 of a VAT-inclusive total (shared engine; same fallback).
+function vatOf(total){return (typeof ApexEngine!=='undefined')?ApexEngine.quoteFare(total,false).vat:Math.round(total/6*100)/100;}
+// Mirrors voucherDiscount in functions/src/logic.ts: a percentage rounds to
+// the nearest pound; an amount never exceeds the fare.
+function voucherOff(base){
+  const v=state._voucher;if(!v)return 0;
+  const b=Math.max(0,Number(base)||0), n=Math.max(0,Number(v.value)||0);
+  return v.kind==='percent'?Math.min(b,Math.round(b*Math.min(100,n)/100)):Math.min(b,Math.round(n*100)/100);
+}
+function fareWithVoucher(base){
+  const discount=voucherOff(base);
+  const total=Math.round((base-discount)*100)/100;
+  return{base,discount,total,vat:vatOf(total)};
+}
+async function applyVoucherCode(raw,{silent=false}={}){
+  const code=normVoucher(raw);
+  if(!code){if(!silent){haptic('error');showToast('Enter a voucher code','error');}return false;}
+  if(!FIREBASE_ENABLED){if(!silent)showToast("Vouchers can't be checked right now. Please try again shortly.",'error');return false;}
+  if(!auth.currentUser){
+    // Checking a code needs an account: sign in, then come back and apply it.
+    setPendingVoucher(code);
+    state._pendingScreen=state.screen;
+    if(!silent)showToast("Sign in and we'll apply your voucher",'info');
+    go('login');
+    return false;
+  }
+  if(_voucherBusy)return false;
+  _voucherBusy=true;render();
+  try{
+    const r=await fns.httpsCallable('checkVoucher')({code});
+    const d=(r&&r.data)||{};
+    if(d.ok){
+      state._voucher={code:normVoucher(d.code)||code,kind:d.kind==='amount'?'amount':'percent',value:Number(d.value)||0,label:String(d.label||'')};
+      setPendingVoucher(state._voucher.code);
+      track('voucher_applied',{code:state._voucher.code,src:'client'});
+      haptic('success');showToast(`${state._voucher.code} applied · ${esc(state._voucher.label)}`,'success');
+      return true;
+    }
+    state._voucher=null;
+    if(pendingVoucher()===code)setPendingVoucher('');
+    haptic('error');showToast(esc(String(d.message||"That code isn't valid")),'error');
+    return false;
+  }catch(e){
+    reportError(e,'check-voucher');
+    if(!silent)showToast("We couldn't check that code. Please try again.",'error');
+    return false;
+  }finally{_voucherBusy=false;render();}
+}
+function applyPromo(){applyVoucherCode($('promo_in')?.value||'');}
+function removeVoucher(){state._voucher=null;state._voucherTried=pendingVoucher()||null;setPendingVoucher('');render();}
+// A code saved from a share link is applied once the client reaches the
+// booking summary signed in (once per session; a refusal says why).
+function maybeAutoApplyVoucher(){
+  const code=pendingVoucher();
+  if(!code||state._voucher||state._voucherTried===code)return;
+  if(!FIREBASE_ENABLED||!auth.currentUser)return;
+  state._voucherTried=code;
+  applyVoucherCode(code,{silent:true});
 }
 function setPax(n,el){
   // Reset the buttons in whichever passenger picker was tapped (airport, point, …)
@@ -6718,9 +6793,10 @@ async function runStripePayment(){
   let pend = state._stPendingBooking;
   if (pend && pend.key !== key) pend = state._stPendingBooking = null;
   if (!pend) {
-    if (quote.redeemed > 0 && quote.cashDue === 0) {
-      // ApexCoin covers the whole fare — nothing to charge. The ref is fixed
-      // now so a retry redeems against the same booking, never twice.
+    if (quote.cashDue === 0) {
+      // ApexCoin and/or a voucher cover the whole fare — nothing to charge.
+      // The ref is fixed now so a retry redeems against the same booking,
+      // never twice.
       pend = { key, ref: 'APX-' + (Math.floor(1000 + Math.random() * 9000)), intent: null };
     } else {
       const co = state._stCheckout;
@@ -6875,7 +6951,7 @@ async function _runSquarePayment(){
   // APEX covers the whole fare — nothing to charge, no card needed.
   // The balance is deducted inside confirmBooking.
   const _quote = apexPayQuote();
-  if(_quote.redeemed>0 && _quote.cashDue===0){
+  if(_quote.cashDue===0){
     if(btn){btn.disabled=true;btn.textContent='Confirming…';}
     state._squarePaymentId=null;
     try{ await confirmBooking(); }
@@ -6959,9 +7035,9 @@ async function confirmBooking(overrideRef, opts){
   }
   const ref = overrideRef || state._confirmedRef || ('APX-'+(Math.floor(1000+Math.random()*9000)));
   const base=state.booking.price||185;
-  // Fare math (discount + VAT-inclusive total) — shared, unit-tested engine.
-  // quoteFare fallback mirrors payments/pricing.ts (20% promo, VAT is 1/6 of total)
-  const {discount:disc,total,vat}=(typeof ApexEngine!=='undefined')?ApexEngine.quoteFare(base,!!state._promoApplied):(()=>{const d=state._promoApplied?Math.round(base*0.20):0;const t=base-d;return{discount:d,total:t,vat:Math.round(t/6*100)/100};})();
+  // Fare maths (voucher discount + VAT-inclusive total), as on the summary.
+  const _vch=state._voucher;
+  const {discount:disc,total,vat}=fareWithVoucher(base);
   const svcLabel={airport:'Airport Transfer',hourly:'By the Hour',day:'By the Day'}[state.booking.serviceType]||'Airport Transfer';
   // Redeem APEX BEFORE the booking write: the server's earn trigger looks up
   // the redemption ledger row for this ref to award the tier's % of the cash
@@ -7020,7 +7096,11 @@ async function confirmBooking(overrideRef, opts){
       const _isConvoy = state.booking.vehicleId==='vClassMulti';
       const _vans = _isConvoy ? Math.max(2, Math.ceil((state.booking.passengers||8)/7)) : 1;
       const _perBase = Math.round((base/_vans)*100)/100;
-      const _perFare = (typeof ApexEngine!=='undefined')?ApexEngine.quoteFare(_perBase,!!state._promoApplied):(()=>{const d=state._promoApplied?Math.round(_perBase*0.20):0;const t=_perBase-d;return{discount:d,total:t,vat:Math.round(t/6*100)/100};})();
+      // A voucher is taken off the party's fare, then shared across the vans
+      // (the server checks the party's total against the voucher).
+      const _perDisc = Math.round((disc/_vans)*100)/100;
+      const _perTotal = Math.round((_perBase-_perDisc)*100)/100;
+      const _perFare = { total:_perTotal, discount:_perDisc, vat:vatOf(_perTotal) };
       const _batch = db.batch();
       let _bookingDoc = null;
       for(let _v=1; _v<=_vans; _v++){
@@ -7034,12 +7114,13 @@ async function confirmBooking(overrideRef, opts){
             booking: _isConvoy ? {...state.booking, vehicle:'Mercedes V-Class', vehicleId:'vClass', price:_perBase} : state.booking,
             fare: _isConvoy ? { total:_perFare.total, base:_perBase, discount:_perFare.discount, vat:_perFare.vat } : { total, base, discount: disc, vat },
             apexRedeemed: _v===1 ? _redeemed : 0, // redemption anchors on van 1, like the payment
-            promoApplied: state._promoApplied,
+            promoApplied: !!_vch,
             squarePaymentId: _v===1 ? state._squarePaymentId : null,
             stripePaymentIntentId: _v===1 ? (state._stripeIntent?.payment || null) : null,
             stripeSetupIntentId: _v===1 ? (state._stripeIntent?.setup || null) : null,
             paMode: state.paMode, paPassenger: state.paPassenger,
           }),
+          ...(_vch ? { voucherCode: _vch.code } : {}),
           ...(_isConvoy ? {
             convoyId: ref, convoyVan: _v, convoySize: _vans, convoyTotal: total,
             ...(_v>1 ? { paymentStatus: state._squarePaymentId ? 'paid' : 'pending' } : {}),
@@ -7059,7 +7140,9 @@ async function confirmBooking(overrideRef, opts){
   // Coins asked for but not applied (the wallet call failed or the balance
   // moved): the fare was priced as if they had been, so say so plainly.
   const _coinShort=(FIREBASE_ENABLED&&_coinWant>_redeemed)?(_coinWant-_redeemed):0;
-  state._confirmedRef=ref;state._promoApplied=false;state._squarePaymentId=null;state._stripeIntent=null;
+  state._confirmedRef=ref;state._squarePaymentId=null;state._stripeIntent=null;
+  // The voucher is spent on this booking (the server counts it).
+  if(_vch){ if(pendingVoucher()===_vch.code) setPendingVoucher(''); state._voucher=null; state._voucherTried=null; }
   pushBookingHistory();
   // Earn the tier's % on the cash portion only (shared engine maths; in live
   // mode the server awards and earnApex is banner + telemetry only).
@@ -7535,6 +7618,7 @@ function renderNow(){
     renderAirportPickerPortal();
     if(state.screen==='home') setTimeout(initMap,60);
     if(state.screen==='payment') setTimeout(PAYMENTS.provider==='stripe'?initStripe:initSquare,60);
+    if(state.screen==='booking-summary') setTimeout(maybeAutoApplyVoucher,0);
     if(state.screen==='active-trip') setTimeout(initTrackingMap,60);
     if(state.screen==='active-trip') setTimeout(startEtaCountdown,80);
     if(state.screen==='track') setTimeout(initTrackScreen,60);
@@ -7563,6 +7647,8 @@ function renderNow(){
 generateMemberNumber();
 renderNow();
 maybeShowConsent();
+// Arrived from a voucher share link: say the code is saved for checkout.
+if(state._voucherLanding) setTimeout(()=>showToast(`Voucher ${state._voucherLanding} saved. It's applied when you book.`,'success',5000),1800);
 
 // Auto-check flight for an upcoming trip with a flight number. TRIPS is filled
 // asynchronously by the Firestore listener, which can take longer than any

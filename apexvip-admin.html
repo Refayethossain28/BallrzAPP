@@ -333,6 +333,7 @@ const NAVITEMS=[
   {id:'crm',icon:lineIcon('chat',16),label:'CRM'},
   {id:'fleet',icon:lineIcon('car',16),label:'Fleet'},
   {id:'pricing',icon:'£',label:'Pricing'},
+  {id:'vouchers',icon:lineIcon('ticket',16),label:'Vouchers'},
   {id:'analytics',icon:lineIcon('search',16),label:'Analytics'},
   {id:'flights',icon:lineIcon('ticket',16),label:'Flights'},
   {id:'settings',icon:lineIcon('sliders',16),label:'Settings'},
@@ -508,6 +509,7 @@ function startAdminListeners(){
         // The money buttons follow the Stripe ids, not paymentProvider: the
         // server verifies any booking that names an intent.
         hasStripe:!!(x.stripePaymentIntentId||x.stripeSetupIntentId),convoyId:esc(x.convoyId||''),
+        voucher:esc(x.voucherCode||''),voucherOff:Number(x.discount)||0,
         payFail:esc(String(x.paymentFailReason||x.fareFlagReason||'').slice(0,200)),
         _sourceText:esc(String(x.sourceText||'').slice(0,1500)),
         price:esc(priceStr),ref:esc(x.ref||d.id),location:esc(x.location||''),currency:x.currency||'GBP',
@@ -727,6 +729,7 @@ function payBadge(s){
     cancel_fee_captured:'tag-gold Late fee charged',refund_review:'tag-amber Cancelled after charge',
     refunded:'tag-gray Refunded',partially_refunded:'tag-gray Part refunded',review:'tag-red Review',
     unverified:'tag-amber Payment unverified',covered_by_lead:'tag-green Paid with lead van',
+    voucher:'tag-green Covered by voucher',
   };
   const v=m[s]||('tag-gray '+safeToken(s,'unknown'));const[c,...r]=v.split(' ');
   return`<span class="tag ${c}">${esc(r.join(' '))}</span>`;
@@ -1712,6 +1715,29 @@ map: () => `<div class="screen" style="padding:0;height:calc(100vh - 60px);posit
   </div>
 </div>`,
 
+vouchers: () => {
+  const all=S._vouchers;
+  const f=S._vFilter||'all';
+  const rows=(all||[]).filter(v=>f==='all'||voucherState(v)===f);
+  const active=(all||[]).filter(v=>voucherState(v)==='active').length;
+  const uses=(all||[]).reduce((n,v)=>n+(Number(v.used)||0),0);
+  return `<div class="screen">
+  <div class="section-header"><div class="section-title">Vouchers</div>
+    <button class="btn btn-gold btn-sm" onclick="openVoucherForm()">+ Create vouchers</button>
+  </div>
+  <div style="font-size:12px;color:var(--fg-subtle);margin:-6px 0 14px;line-height:1.6">Codes you give people for money off a journey. They enter the code at checkout, or open your share link and it's applied for them. A use is counted when they book, and given back if they cancel.</div>
+  ${all?`<div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap">
+    ${[['Active codes',active,'var(--gold)'],['Bookings with a voucher',uses,'#22c55e']].map(([l,n,c])=>`<div style="flex:1;min-width:120px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;text-align:center"><div style="font-size:24px;font-weight:800;color:${c}">${n}</div><div style="font-size:11px;color:var(--fg-subtle);margin-top:3px">${l}</div></div>`).join('')}
+  </div>`:''}
+  <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+    ${[['all','All'],['active','Active'],['used','Used up'],['off','Paused or expired']].map(([k,l])=>`<button onclick="S._vFilter='${k}';render()" style="padding:7px 14px;border-radius:20px;font-size:12px;font-weight:600;border:1px solid ${f===k?'var(--gold)':'var(--border)'};background:${f===k?'rgba(200,169,126,.12)':'transparent'};color:${f===k?'var(--gold)':'var(--fg-dim)'};cursor:pointer;font-family:inherit">${l}</button>`).join('')}
+  </div>
+  <div id="vouchers-list">${!all?'<div style="text-align:center;padding:40px;color:var(--fg-4);font-size:13px">Loading…</div>'
+    :!rows.length?`<div class="card" style="text-align:center;padding:36px 20px;color:var(--fg-dim);font-size:13px">${all.length?'No vouchers match this filter.':'No vouchers yet. Create one to give someone money off their journey.'}</div>`
+    :rows.map(voucherCard).join('')}</div>
+</div>`;
+},
+
 errors: () => `<div class="screen">
   <div class="section-header"><div class="section-title">Errors</div>
     <button class="btn btn-glass btn-sm" onclick="clearErrors()">✕ Clear all</button>
@@ -2006,7 +2032,7 @@ function showBooking(id){const b=BOOKINGS.find(x=>x.id===id);if(!b)return;
   openModal(`<div>
     <div style="font-size:17px;font-weight:700;margin-bottom:18px">Booking ${b.id}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px">
-      ${[['Client',b.client],['Vehicle',b.vehicle],['Pickup',b.pickup],['Driver',b.driver],['Drop-off',b.dropoff],['Date & Time',b.date+' '+b.time],['Price',`<span style="color:var(--gold);font-weight:700">${b.price}</span>`],['Status',badge(b.status)],['Payment',payBadge(b.payStatus)+(b.hasStripe?' <span style="font-size:11px;color:var(--fg-subtle)">Stripe</span>':'')],b.location?['Market',b.location==='dubai'?'Dubai':'London']:null].filter(Boolean).map(([l,v])=>`<div><div style="font-size:10px;color:var(--fg-subtle);margin-bottom:4px;letter-spacing:.5px">${l.toUpperCase()}</div><div style="font-size:14px;font-weight:500">${v}</div></div>`).join('')}
+      ${[['Client',b.client],['Vehicle',b.vehicle],['Pickup',b.pickup],['Driver',b.driver],['Drop-off',b.dropoff],['Date & Time',b.date+' '+b.time],['Price',`<span style="color:var(--gold);font-weight:700">${b.price}</span>`],b.voucher?['Voucher',`<span style="font-family:ui-monospace,Menlo,monospace">${b.voucher}</span>${b.voucherOff?` <span style="font-size:12px;color:#22c55e">−£${b.voucherOff}</span>`:''}`]:null,['Status',badge(b.status)],['Payment',payBadge(b.payStatus)+(b.hasStripe?' <span style="font-size:11px;color:var(--fg-subtle)">Stripe</span>':'')],b.location?['Market',b.location==='dubai'?'Dubai':'London']:null].filter(Boolean).map(([l,v])=>`<div><div style="font-size:10px;color:var(--fg-subtle);margin-bottom:4px;letter-spacing:.5px">${l.toUpperCase()}</div><div style="font-size:14px;font-weight:500">${v}</div></div>`).join('')}
     </div>
     ${b.source==='whatsapp'&&b._sourceText?`<div style="background:rgba(37,211,102,.06);border:1px solid rgba(37,211,102,.2);border-radius:12px;padding:12px 14px;margin-bottom:18px">
       <div style="font-size:10px;color:#25D366;font-weight:700;letter-spacing:.5px;margin-bottom:6px;display:flex;align-items:center;gap:5px">${lineIcon('chat',12)}ORIGINAL WHATSAPP MESSAGE</div>
@@ -2752,6 +2778,222 @@ function runCoinBonusesNow(){
 }
 
 // ── Error telemetry viewer ─────────────────────────────────────────────────
+// ── Vouchers ─────────────────────────────────────────────────────────────────
+// vouchers/{CODE}: kind 'percent'|'amount', value, maxUses (0 = no limit),
+// used (counted by Cloud Functions), expires (YYYY-MM-DD or ''), active,
+// oncePerClient, note. Clients check a code with the checkVoucher callable;
+// onBookingCreated counts the use. See functions/src/vouchers.ts.
+const VOUCHER_BOOK_URL='https://apexvip.uk/apexvip-client.html';
+const VOUCHER_ALPHABET='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O or 1/I
+function normVoucherCode(raw){return String(raw??'').toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,24);}
+function validVoucherCode(c){return /^[A-Z0-9][A-Z0-9-]{2,23}$/.test(c);}
+function makeVoucherCode(){
+  const b=new Uint8Array(8);crypto.getRandomValues(b);
+  const ch=[...b].map(x=>VOUCHER_ALPHABET[x&31]).join('');
+  return 'VIP-'+ch.slice(0,4)+'-'+ch.slice(4);
+}
+function londonTodayIso(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
+function voucherLabelOf(v){const n=Number(v.value)||0;return v.kind==='percent'?n+'% off':'£'+(Number.isInteger(n)?n:n.toFixed(2))+' off';}
+function voucherState(v){
+  if(v.active===false)return'off';
+  if(v.expires&&londonTodayIso()>v.expires)return'off';
+  const max=Number(v.maxUses)||0;
+  if(max>0&&(Number(v.used)||0)>=max)return'used';
+  return'active';
+}
+function voucherLink(code){return VOUCHER_BOOK_URL+'?voucher='+encodeURIComponent(code);}
+function voucherMessage(v){
+  return `Here's your ApexVIP voucher: ${v.code} (${voucherLabelOf(v)} your journey). Book here and it's applied for you: ${voucherLink(v.code)}`;
+}
+function fmtVoucherDate(iso){if(!iso)return'';const d=new Date(iso+'T12:00:00');return isNaN(d)?iso:d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});}
+function voucherCard(v){
+  const st=voucherState(v);
+  const tag=st==='active'?'<span class="tag tag-green">Active</span>':st==='used'?'<span class="tag tag-gray">Used up</span>'
+    :v.active===false?'<span class="tag tag-amber">Paused</span>':'<span class="tag tag-gray">Expired</span>';
+  const max=Number(v.maxUses)||0, used=Number(v.used)||0;
+  const code=esc(v.code);
+  const bits=[voucherLabelOf(v), max?`${used} of ${max} used`:`${used} used · no limit`,
+    v.expires?`Until ${fmtVoucherDate(v.expires)}`:'No expiry', v.oncePerClient===false?'':'Once per person'].filter(Boolean);
+  const btn='padding:6px 11px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;';
+  return `<div class="card" style="padding:14px 16px;margin-bottom:8px">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+      <span style="font-family:ui-monospace,Menlo,monospace;font-size:16px;font-weight:800;letter-spacing:1px">${code}</span>${tag}
+    </div>
+    <div style="font-size:12px;color:var(--fg-dim);margin-bottom:${v.note?'4px':'10px'}">${bits.map(esc).join(' · ')}</div>
+    ${v.note?`<div style="font-size:12px;color:var(--fg-subtle);margin-bottom:10px">${esc(v.note)}</div>`:''}
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button onclick="shareVoucher('${code}')" style="${btn}background:rgba(200,169,126,.12);border:1px solid rgba(200,169,126,.3);color:var(--gold)">Share</button>
+      <button onclick="copyText('${code}','Code copied')" style="${btn}background:var(--surface-c);border:1px solid var(--border);color:var(--fg)">Copy code</button>
+      ${used?`<button onclick="voucherHistory('${code}')" style="${btn}background:var(--surface-c);border:1px solid var(--border);color:var(--fg)">Who used it</button>`:''}
+      <button onclick="toggleVoucher('${code}')" style="${btn}background:var(--surface-c);border:1px solid var(--border);color:var(--fg-dim)">${v.active===false?'Resume':'Pause'}</button>
+      ${used?'':`<button onclick="deleteVoucher('${code}')" style="${btn}background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);color:#ef4444">Delete</button>`}
+    </div>
+  </div>`;
+}
+function loadVouchers(force){
+  if(S.screen!=='vouchers')return;
+  if(!FIREBASE_ENABLED){if(!S._vouchers){S._vouchers=[];render();}return;}
+  // Every repaint of the screen calls this: fetch at most every 20s unless asked.
+  if(!force&&S._vouchers&&Date.now()-(S._vLoadedAt||0)<20000)return;
+  S._vLoadedAt=Date.now();
+  db.collection('vouchers').orderBy('createdAt','desc').limit(500).get().then(snap=>{
+    const rows=snap.docs.map(d=>({...d.data(),code:d.id}));
+    const changed=JSON.stringify(rows)!==JSON.stringify(S._vouchers||null);
+    S._vouchers=rows;
+    if(changed&&S.screen==='vouchers')render();
+  }).catch(e=>{const el=document.getElementById('vouchers-list');if(el)el.innerHTML='<div style="color:#ef4444;padding:20px">Could not load vouchers</div>';reportError(e,'vouchers');});
+}
+async function copyText(text,okMsg){
+  try{await navigator.clipboard.writeText(text);showToast(okMsg||'Copied','success');}
+  catch(e){window.prompt('Copy this:',text);}
+}
+async function shareVoucher(code){
+  const v=(S._vouchers||[]).find(x=>x.code===code)||(S._newVouchers||[]).find(x=>x.code===code);
+  if(!v)return;
+  const text=voucherMessage(v);
+  if(navigator.share){
+    try{await navigator.share({title:'ApexVIP voucher',text});return;}
+    catch(e){if(e&&e.name==='AbortError')return;}
+  }
+  copyText(text,'Message copied. Paste it into WhatsApp, iMessage or email.');
+}
+async function toggleVoucher(code){
+  const v=(S._vouchers||[]).find(x=>x.code===code);if(!v||!FIREBASE_ENABLED)return;
+  const on=v.active===false;
+  try{
+    await db.collection('vouchers').doc(code).update({active:on});
+    v.active=on;logAudit(on?'voucher_resumed':'voucher_paused',code,voucherLabelOf(v));
+    showToast(on?`${code} is active again`:`${code} paused. It can't be used until you resume it.`,'success');render();
+  }catch(e){showToast('Could not update the voucher: '+e.message,'error');}
+}
+async function deleteVoucher(code){
+  if(!FIREBASE_ENABLED||!confirm(`Delete ${code}? Anyone you gave it to won't be able to use it.`))return;
+  try{
+    await db.collection('vouchers').doc(code).delete();
+    S._vouchers=(S._vouchers||[]).filter(x=>x.code!==code);logAudit('voucher_deleted',code,'');render();
+  }catch(e){showToast('Could not delete: '+e.message,'error');}
+}
+async function voucherHistory(code){
+  openModal(`<div style="font-size:16px;font-weight:700;margin-bottom:12px">Who used ${esc(code)}</div><div id="vh-list" style="font-size:13px;color:var(--fg-dim)">Loading…</div>
+    <button class="btn btn-glass" style="width:100%;margin-top:16px" onclick="closeModal()">Close</button>`);
+  try{
+    const snap=await db.collection('vouchers').doc(code).collection('redemptions').orderBy('at','desc').limit(200).get();
+    const el=document.getElementById('vh-list');if(!el)return;
+    if(snap.empty){el.innerHTML='Nobody yet.';return;}
+    el.innerHTML=snap.docs.map(d=>{const r=d.data();const t=r.at&&r.at.toDate?r.at.toDate():null;
+      return `<div style="padding:10px 0;border-bottom:1px solid var(--border)">
+        <div style="display:flex;justify-content:space-between;gap:10px"><span style="font-weight:600;color:var(--fg)">${esc(r.clientName||r.clientEmail||'Client')}</span><span style="color:#22c55e;font-weight:700">−£${esc(r.discount)}</span></div>
+        <div style="font-size:12px;margin-top:3px">${esc(r.bookingRef||'')}${t?' · '+t.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):''}${r.clientEmail&&r.clientName?' · '+esc(r.clientEmail):''}</div>
+        ${r.released?'<div style="font-size:11px;color:#f59e0b;margin-top:3px">Booking cancelled, so the use was given back</div>':''}
+      </div>`;}).join('');
+  }catch(e){const el=document.getElementById('vh-list');if(el)el.innerHTML='<span style="color:#ef4444">Could not load: '+esc(e.message)+'</span>';}
+}
+function openVoucherForm(){
+  const k=S._vfKind||'percent';
+  const lab='font-size:11px;color:var(--fg-subtle);display:block;margin-bottom:6px;letter-spacing:.5px';
+  const seg=(val,l)=>`<button type="button" data-vfkind="${val}" onclick="setVoucherKind('${val}')" style="flex:1;padding:10px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;border:1px solid var(--border);background:transparent;color:var(--fg-dim)">${l}</button>`;
+  openModal(`<div>
+    <div style="font-size:17px;font-weight:700;margin-bottom:16px">Create vouchers</div>
+    <label style="${lab}">DISCOUNT</label>
+    <div style="display:flex;gap:8px;margin-bottom:8px">${seg('percent','% off')}${seg('amount','£ off')}</div>
+    <input id="vf-value" type="number" inputmode="decimal" min="1" style="width:100%;margin-bottom:14px"/>
+    <div style="display:flex;gap:10px;margin-bottom:14px">
+      <div style="flex:1"><label style="${lab}">HOW MANY CODES</label><input id="vf-count" type="number" inputmode="numeric" min="1" max="200" value="1" oninput="document.getElementById('vf-code-wrap').style.display=(Number(this.value)||1)>1?'none':''" style="width:100%"/></div>
+      <div style="flex:1"><label style="${lab}">EACH CODE WORKS FOR</label><select id="vf-uses" style="width:100%">
+        ${[[1,'1 booking'],[2,'2 bookings'],[5,'5 bookings'],[10,'10 bookings'],[25,'25 bookings'],[100,'100 bookings'],[0,'Unlimited']].map(([n,l])=>`<option value="${n}">${l}</option>`).join('')}
+      </select></div>
+    </div>
+    <div id="vf-code-wrap" style="margin-bottom:14px"><label style="${lab}">CODE (OPTIONAL)</label><input id="vf-code" placeholder="Leave blank for a random code, or e.g. WELCOME10" autocapitalize="characters" style="width:100%;text-transform:uppercase"/></div>
+    <label style="${lab}">EXPIRES (OPTIONAL)</label>
+    <input id="vf-expires" type="date" min="${londonTodayIso()}" style="width:100%;margin-bottom:14px"/>
+    <label style="display:flex;align-items:center;gap:10px;font-size:13px;margin-bottom:14px;cursor:pointer"><input id="vf-once" type="checkbox" checked style="width:18px;height:18px;padding:0;-webkit-appearance:checkbox;appearance:auto;accent-color:var(--gold);flex-shrink:0"/> Each person can use it only once</label>
+    <label style="${lab}">NOTE (OPTIONAL)</label>
+    <input id="vf-note" maxlength="120" placeholder="Who it's for, e.g. Launch party guests" style="width:100%;margin-bottom:6px"/>
+    <div id="vf-error" style="color:#ef4444;font-size:12px;min-height:18px;margin-bottom:8px"></div>
+    <div style="display:flex;gap:8px">
+      <button id="vf-go" class="btn btn-gold" style="flex:1" onclick="createVouchers()">Create</button>
+      <button class="btn btn-glass" onclick="closeModal()">Cancel</button>
+    </div>
+  </div>`);
+  setVoucherKind(k);
+}
+function setVoucherKind(k){
+  S._vfKind=k;
+  document.querySelectorAll('[data-vfkind]').forEach(b=>{const on=b.dataset.vfkind===k;
+    b.style.borderColor=on?'var(--gold)':'var(--border)';b.style.background=on?'rgba(200,169,126,.14)':'transparent';b.style.color=on?'var(--gold)':'var(--fg-dim)';});
+  const i=document.getElementById('vf-value');
+  if(i){i.placeholder=k==='percent'?'Percent off, e.g. 20':'Pounds off, e.g. 25';if(k==='percent')i.max='100';else i.removeAttribute('max');}
+}
+async function createVouchers(){
+  const err=m=>{const e=document.getElementById('vf-error');if(e)e.textContent=m;};
+  const kind=S._vfKind==='amount'?'amount':'percent';
+  const value=Math.round(Number(document.getElementById('vf-value')?.value)*100)/100;
+  const count=Math.floor(Number(document.getElementById('vf-count')?.value)||1);
+  const maxUses=Math.max(0,Math.floor(Number(document.getElementById('vf-uses')?.value)||0));
+  const custom=normVoucherCode(document.getElementById('vf-code')?.value);
+  const expires=String(document.getElementById('vf-expires')?.value||'');
+  const once=!!document.getElementById('vf-once')?.checked;
+  const note=String(document.getElementById('vf-note')?.value||'').trim().slice(0,120);
+  if(!(value>0))return err(kind==='percent'?'Enter the percentage off, e.g. 20.':'Enter the amount off in pounds, e.g. 25.');
+  if(kind==='percent'&&value>100)return err('A percentage can be at most 100.');
+  if(kind==='amount'&&value>2000)return err('That amount is too large. The most is £2,000.');
+  if(count<1||count>200)return err('Create between 1 and 200 codes at a time.');
+  if(count===1&&document.getElementById('vf-code')?.value.trim()&&!validVoucherCode(custom))return err('A code needs 3 to 24 letters, numbers or dashes.');
+  if(expires&&expires<londonTodayIso())return err('The expiry date is in the past.');
+  if(!FIREBASE_ENABLED)return err('Creating vouchers needs the live backend.');
+  const go=document.getElementById('vf-go');if(go){go.disabled=true;go.textContent='Creating…';}
+  const batchId=count>1?('B'+Date.now().toString(36).toUpperCase()):'';
+  const by=(auth.currentUser&&(auth.currentUser.email||auth.currentUser.uid))||'';
+  const base={kind,value,maxUses,used:0,expires,active:true,oncePerClient:once,note,batch:batchId,createdBy:by};
+  const made=[];
+  // Never overwrite an existing code: check and create in one transaction.
+  const createOne=async(code)=>{
+    const ref=db.collection('vouchers').doc(code);
+    return db.runTransaction(async tx=>{
+      const cur=await tx.get(ref);
+      if(cur.exists)return false;
+      tx.set(ref,{...base,code,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+      return true;
+    });
+  };
+  try{
+    if(count===1&&custom){
+      if(!(await createOne(custom))){if(go){go.disabled=false;go.textContent='Create';}return err(`${custom} already exists. Choose another code.`);}
+      made.push(custom);
+    }else{
+      for(let i=0;i<count;i+=20){
+        const chunk=[...Array(Math.min(20,count-i))].map(()=>makeVoucherCode());
+        const ok=await Promise.all(chunk.map(c=>createOne(c).catch(()=>false)));
+        chunk.forEach((c,j)=>{if(ok[j])made.push(c);});
+      }
+    }
+  }catch(e){
+    if(go){go.disabled=false;go.textContent='Create';}
+    return err('Could not create vouchers: '+e.message);
+  }
+  if(!made.length){if(go){go.disabled=false;go.textContent='Create';}return err('No vouchers were created. Please try again.');}
+  logAudit('vouchers_created',made.length===1?made[0]:batchId,`${made.length} × ${voucherLabelOf(base)}${maxUses?`, ${maxUses} use${maxUses>1?'s':''} each`:', unlimited'}${note?' — '+note:''}`);
+  S._newVouchers=made.map(code=>({...base,code}));
+  S._vouchers=[...S._newVouchers,...(S._vouchers||[])];
+  showVoucherResult();
+  render();
+  setTimeout(()=>loadVouchers(true),800);
+}
+function showVoucherResult(){
+  const list=S._newVouchers||[];if(!list.length)return;
+  const one=list.length===1;
+  openModal(`<div>
+    <div style="font-size:17px;font-weight:700;margin-bottom:4px">${one?'Voucher ready':list.length+' vouchers ready'}</div>
+    <div style="font-size:13px;color:var(--fg-dim);margin-bottom:14px">${esc(voucherLabelOf(list[0]))}. Share ${one?'it':'each one'} with the person it's for.</div>
+    <div style="max-height:46vh;overflow:auto;margin-bottom:14px">${list.map(v=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--border)">
+      <span style="font-family:ui-monospace,Menlo,monospace;font-size:15px;font-weight:800;letter-spacing:1px">${esc(v.code)}</span>
+      <span style="display:flex;gap:6px"><button onclick="shareVoucher('${esc(v.code)}')" style="padding:6px 11px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;background:rgba(200,169,126,.12);border:1px solid rgba(200,169,126,.3);color:var(--gold)">Share</button>
+      <button onclick="copyText('${esc(v.code)}','Code copied')" style="padding:6px 11px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;background:var(--surface-c);border:1px solid var(--border);color:var(--fg)">Copy</button></span>
+    </div>`).join('')}</div>
+    ${one?'':`<button class="btn btn-glass" style="width:100%;margin-bottom:8px" onclick="copyText(S._newVouchers.map(v=>v.code+'  '+voucherLink(v.code)).join('\\n'),'All codes and links copied')">Copy all codes and links</button>`}
+    <button class="btn btn-gold" style="width:100%" onclick="closeModal()">Done</button>
+  </div>`);
+}
 function loadErrors(){
   const el=document.getElementById('errors-list');
   if(!el) return;
@@ -2985,6 +3227,7 @@ function renderNow(){
   if(S.screen==='payouts') setTimeout(loadPayouts, 50);
   if(S.screen==='audit') setTimeout(loadAudit, 50);
   if(S.screen==='errors') setTimeout(loadErrors, 50);
+  if(S.screen==='vouchers') setTimeout(loadVouchers, 50);
 }
 
 renderNow();

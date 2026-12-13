@@ -244,6 +244,20 @@ export interface WhatsAppBookingResult {
   [key: string]: unknown;
 }
 
+/** checkVoucher: whether the signed-in client may use a code, and what it gives. */
+export interface CheckVoucherResult {
+  ok: boolean;
+  /** The code as stored (upper case). */
+  code: string;
+  kind?: 'percent' | 'amount';
+  /** Percent off, or pounds off. */
+  value?: number;
+  /** "20% off" / "£25 off". */
+  label?: string;
+  /** Why the code can't be used, when ok is false. */
+  message?: string;
+}
+
 // ── The callable map ────────────────────────────────────────────────────────
 
 export interface CallableSpec<Data, Result> {
@@ -258,6 +272,7 @@ export interface ApexCallables {
   refundSquarePayment: CallableSpec<RefundSquarePaymentInput, SquareRefundResult>;
   createStripeCheckout: CallableSpec<CreateStripeCheckoutInput, StripeCheckoutResult>;
   manageBookingPayment: CallableSpec<ManageBookingPaymentInput, ManageBookingPaymentResult>;
+  checkVoucher: CallableSpec<{ code: string }, CheckVoucherResult>;
   parseBookingIntent: CallableSpec<ParseBookingInput, BookingIntentResult>;
   parseWhatsAppBooking: CallableSpec<ParseWhatsAppInput, WhatsAppBookingResult>;
   generateReferralCode: CallableSpec<void, ReferralCodeResult>;

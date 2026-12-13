@@ -180,6 +180,8 @@ test('a client cannot create a booking that arrives verified, captured or flagge
     { stripePickupAtMs: 1 }, { paymentCoveredBy: 'x' },
     // Planting 'ops' at creation would waive the late fee on a later cancel.
     { cancelledBy: 'ops' },
+    // Only the server marks a voucher as counted and checked.
+    { voucherCode: 'VIP-TEST', voucherVerified: true },
   ].entries()) {
     await assertFails(setDoc(doc(client('client-c'), `bookings/cc${i + 1}`), { ...base, ...extra }));
   }
@@ -295,6 +297,30 @@ test('a subscriber cannot re-stamp their own trial end date', async () => {
 test('corporates are ops-console-only', async () => {
   await assertFails(setDoc(doc(client('c1'), 'corporates/co1'), { name: 'Evil Corp' }));
   await assertSucceeds(setDoc(doc(admin(), 'corporates/co2'), { name: 'Real Corp' }));
+});
+
+test('vouchers: ops-console-only, clients cannot list, read, mint or count them', async () => {
+  await seed((db) => setDoc(doc(db, 'vouchers/VIP-AAAA-BBBB'), { kind: 'amount', value: 25, maxUses: 1, used: 0, active: true }));
+  await assertFails(getDoc(doc(client('c1'), 'vouchers/VIP-AAAA-BBBB')));
+  await assertFails(getDocs(collection(client('c1'), 'vouchers')));
+  await assertFails(setDoc(doc(client('c1'), 'vouchers/FREE100'), { kind: 'percent', value: 100, active: true }));
+  await assertFails(updateDoc(doc(client('c1'), 'vouchers/VIP-AAAA-BBBB'), { used: 0, maxUses: 99 }));
+  // Admins create, pause and read them, but only Cloud Functions count uses.
+  await assertSucceeds(setDoc(doc(admin(), 'vouchers/WELCOME10'), { kind: 'percent', value: 10, maxUses: 0, used: 0, active: true }));
+  await assertSucceeds(updateDoc(doc(admin(), 'vouchers/VIP-AAAA-BBBB'), { active: false, note: 'paused' }));
+  await assertFails(updateDoc(doc(admin(), 'vouchers/VIP-AAAA-BBBB'), { used: 5 }));
+  await assertSucceeds(getDocs(collection(admin(), 'vouchers')));
+  await seed((db) => setDoc(doc(db, 'vouchers/VIP-AAAA-BBBB/redemptions/c1_APX-1'), { clientId: 'c1' }));
+  await assertSucceeds(getDocs(collection(admin(), 'vouchers/VIP-AAAA-BBBB/redemptions')));
+  await assertFails(getDocs(collection(client('c1'), 'vouchers/VIP-AAAA-BBBB/redemptions')));
+  await assertFails(setDoc(doc(admin(), 'vouchers/VIP-AAAA-BBBB/redemptions/x'), { clientId: 'c2' }));
+});
+
+test('a client may book with a voucher code but cannot change it afterwards', async () => {
+  await assertSucceeds(setDoc(doc(client('client-v'), 'bookings/v1'),
+    { clientId: 'client-v', baseFare: 185, discount: 37, price: 148, voucherCode: 'VIP-AAAA-BBBB', status: 'confirmed', pickup: 'Mayfair' }));
+  await assertFails(updateDoc(doc(client('client-v'), 'bookings/v1'), { voucherCode: 'OTHER-CODE' }));
+  await assertFails(updateDoc(doc(client('client-v'), 'bookings/v1'), { voucherVerified: true }));
 });
 
 // ── Vault Online: the ledger is server-authoritative ────────────────────────

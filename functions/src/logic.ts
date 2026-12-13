@@ -449,3 +449,97 @@ export function configuredSecret(raw: unknown): string {
 export function secretValue(s: { value(): string }): string {
   return configuredSecret(s.value());
 }
+
+// ── Vouchers ────────────────────────────────────────────────────────────────
+// Codes the operations team creates in the admin console (vouchers/{CODE}) and
+// gives to people: a percentage or a fixed amount off one booking. The client
+// asks checkVoucher before applying one; onBookingCreated counts the use and
+// checks the booking's discount against the voucher.
+
+export type VoucherKind = 'percent' | 'amount';
+
+export interface VoucherDoc {
+  kind?: unknown;
+  value?: unknown;
+  /** How many bookings may use the code; 0 or absent means no limit. */
+  maxUses?: unknown;
+  used?: unknown;
+  /** Last day the code works (YYYY-MM-DD, Europe/London), or empty. */
+  expires?: unknown;
+  active?: unknown;
+  /** Each account may use the code once (default true). */
+  oncePerClient?: unknown;
+}
+
+/** Codes are upper case letters, digits and dashes, at most 24 long. */
+export function normalizeVoucherCode(raw: unknown): string {
+  return String(raw ?? '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 24);
+}
+
+/** A well-formed code: 3–24 characters, starting with a letter or digit. */
+export function validVoucherCode(code: string): boolean {
+  return /^[A-Z0-9][A-Z0-9-]{2,23}$/.test(code);
+}
+
+/** Today's date in London as YYYY-MM-DD. */
+export function londonToday(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+/** Why a voucher can't be used right now, or '' when it can. */
+export function voucherProblem(v: VoucherDoc | null | undefined, today: string): '' | 'not_found' | 'inactive' | 'invalid' | 'expired' | 'used_up' {
+  if (!v) return 'not_found';
+  if (v.active === false) return 'inactive';
+  const value = Number(v.value);
+  if ((v.kind !== 'percent' && v.kind !== 'amount') || !(value > 0)) return 'invalid';
+  if (v.kind === 'percent' && value > 100) return 'invalid';
+  const exp = typeof v.expires === 'string' ? v.expires : '';
+  if (exp && today > exp) return 'expired';
+  const max = Math.max(0, Math.floor(Number(v.maxUses) || 0));
+  if (max > 0 && (Number(v.used) || 0) >= max) return 'used_up';
+  return '';
+}
+
+/** What a client is told when a code can't be used. */
+export function voucherMessage(problem: string): string {
+  switch (problem) {
+    case 'expired': return 'This voucher has expired';
+    case 'used_up': return 'This voucher has already been used';
+    case 'already_used': return "You've already used this voucher";
+    case 'inactive': return 'This voucher is no longer active';
+    default: return "That code isn't valid";
+  }
+}
+
+/** The discount a voucher gives on a fare, in pounds: a percentage rounded to
+ *  the nearest pound, or a fixed amount; never more than the fare. */
+export function voucherDiscount(v: VoucherDoc, base: number): number {
+  const b = Math.max(0, Number(base) || 0);
+  const val = Math.max(0, Number(v.value) || 0);
+  if (v.kind === 'percent') return Math.min(b, Math.round((b * Math.min(100, val)) / 100));
+  if (v.kind === 'amount') return Math.min(b, round2(val));
+  return 0;
+}
+
+/** How a voucher reads to a client: "20% off" or "£25 off". */
+export function voucherLabel(v: VoucherDoc): string {
+  const val = Number(v.value) || 0;
+  if (v.kind === 'percent') return `${val}% off`;
+  return `£${Number.isInteger(val) ? val : val.toFixed(2)} off`;
+}
+
+/**
+ * Check a booking's fare against the voucher it names. `party` sums every van
+ * of a convoy (or is the one booking): base fare before the voucher, the
+ * discount taken, and the price left to pay. £1 of rounding is allowed.
+ * Returns '' when the fare is consistent with the voucher.
+ */
+export function voucherFareProblem(v: VoucherDoc, party: { base: number; discount: number; price: number }): string {
+  const base = Math.max(0, Number(party.base) || 0);
+  const discount = Math.max(0, Number(party.discount) || 0);
+  const price = Number(party.price) || 0;
+  const allowed = voucherDiscount(v, base);
+  if (discount > allowed + 1) return `discount £${round2(discount)} is more than the voucher allows (£${allowed})`;
+  if (price + 1 < base - discount) return `price £${round2(price)} is below the fare after the voucher (£${round2(base - discount)})`;
+  return '';
+}

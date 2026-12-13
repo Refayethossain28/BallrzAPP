@@ -74,7 +74,13 @@ export interface Booking {
 
   baseFare?: number;
   price?: number;
+  /** Amount taken off baseFare by a voucher (or the legacy promo), in pounds. */
+  discount?: number;
   currency?: string;
+  /** Voucher code the client applied (vouchers/{code}). */
+  voucherCode?: string;
+  /** Set only by Cloud Functions once the voucher use is counted and checked. */
+  voucherVerified?: boolean;
   /** APEX applied against this fare at checkout (set by the client for display;
    *  the authoritative deduction is the coin_ledger redeem row). */
   apexRedeemed?: number;
