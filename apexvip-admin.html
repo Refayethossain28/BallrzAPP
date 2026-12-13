@@ -134,6 +134,9 @@ td{padding:12px 14px;border-bottom:1px solid var(--divider);font-size:14px;verti
 tr:hover td{background:var(--surface-b)}
 input,select,textarea{background:var(--surface-c);border:1px solid var(--border);border-radius:8px;color:var(--fg);padding:10px 14px;font-size:14px;outline:none;font-family:inherit;-webkit-appearance:none}
 input:focus,select:focus,textarea:focus{border-color:var(--gold)}
+/* The input style above (appearance:none, padding, background) hides a checkbox's tick, worst on iPhone: keep them native. */
+input[type=checkbox],input[type=radio]{-webkit-appearance:checkbox;appearance:auto;width:18px;height:18px;padding:0;margin:0;border:none;background:none;accent-color:var(--gold);flex-shrink:0;cursor:pointer}
+input[type=radio]{-webkit-appearance:radio}
 select option{background:#111}
 body.light select option{background:#f5f0e8}
 
@@ -2134,7 +2137,8 @@ function computeCompliance(d){
     const a=verdict[t.key]||{};
     if(!a.approved){missing.push(t.label);return;}
     if(t.expiry){
-      if(!a.expiresAt||a.expiresAt<today)expired.push(t.label);
+      if(!a.expiresAt)missing.push(t.label+' expiry date');
+      else if(a.expiresAt<today)expired.push(t.label);
       else if(a.expiresAt<=soon)expiring.push(t.label);
     }
   });
@@ -2163,15 +2167,21 @@ function complianceChip(d){
 // recompute the compliant flag.
 async function saveCompliance(id){
   const d=DRIVERS.find(x=>x.id===id);if(!d){closeModal();return;}
-  const docs={};
+  const docs={},noDate=[],past=[];
+  const today=new Date().toISOString().slice(0,10);
   COMPLIANCE_DOCS.forEach(t=>{
     const approved=document.getElementById('cmp_ok_'+t.key)?.checked||false;
     const entry={approved};
-    if(t.expiry){const e=document.getElementById('cmp_exp_'+t.key)?.value||'';if(e)entry.expiresAt=e;}
+    if(t.expiry){
+      const e=document.getElementById('cmp_exp_'+t.key)?.value||'';if(e)entry.expiresAt=e;
+      if(approved&&!e)noDate.push(t.label);else if(approved&&e<today)past.push(t.label);
+    }
     const note=document.getElementById('cmp_note_'+t.key)?.value||'';
     if(!approved&&note)entry.note=note;
     docs[t.key]=entry;
   });
+  if(noDate.length){alert('Add the expiry date for '+noDate.join(', ')+' before approving '+(noDate.length>1?'them':'it')+'. It\'s printed on the document.');return;}
+  if(past.length&&!confirm(past.join(', ')+(past.length>1?' have':' has')+' already expired, so the driver stays off the road until a new one is approved. Save anyway?'))return;
   // Compute with the driver's id so vehicle MOT/road-tax is factored in too.
   const compliant=computeCompliance({id,compliance:{docs}}).ok;
   if(!FIREBASE_ENABLED){closeModal();return;}
@@ -2328,8 +2338,8 @@ function showDriver(id){const d=DRIVERS.find(x=>x.id===id);if(!d)return;
         <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;white-space:nowrap"><input type="checkbox" id="cmp_ok_${t.key}" ${a.approved?'checked':''}/> Approved</label>
       </div>
       <div style="display:flex;gap:8px;margin-top:8px">
-        ${t.expiry?`<input type="date" id="cmp_exp_${t.key}" value="${a.expiresAt||''}" style="flex:1;font-size:12px" title="Expiry date"/>`:''}
-        <input type="text" id="cmp_note_${t.key}" placeholder="Reject note (optional)" value="${(a.note||'').replace(/"/g,'&quot;')}" style="flex:2;font-size:12px"/>
+        ${t.expiry?`<input type="date" id="cmp_exp_${t.key}" value="${a.expiresAt||''}" style="flex:none;font-size:12px" title="Expiry date" aria-label="${t.label} expiry date"/>`:''}
+        <input type="text" id="cmp_note_${t.key}" placeholder="Reject note" value="${(a.note||'').replace(/"/g,'&quot;')}" style="flex:1;min-width:0;font-size:12px"/>
       </div>
     </div>`;}).join('');
   openModal(`<div>
@@ -2339,6 +2349,9 @@ function showDriver(id){const d=DRIVERS.find(x=>x.id===id);if(!d)return;
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">
       ${[['Vehicle',d.vehicle],['Total Trips',d.trips],['This Month',d.earnings],['Compliance',complianceChip(d)]].map(([l,v])=>`<div style="background:var(--surface-b);border-radius:10px;padding:12px;border:1px solid var(--border)"><div style="font-size:10px;color:var(--fg-subtle);margin-bottom:3px;letter-spacing:.5px">${l.toUpperCase()}</div><div style="font-size:14px;font-weight:600">${v}</div></div>`).join('')}
     </div>
+    ${(()=>{const c=computeCompliance(d);if(c.ok)return '';
+      const todo=[...c.expired.map(x=>x+' (expired)'),...c.missing];
+      return `<div id="cmp-todo" style="font-size:12px;color:var(--fg-dim);line-height:1.55;margin:-4px 0 16px"><b style="color:var(--fg)">Before they can go online:</b> ${esc(todo.join(' · '))}</div>`;})()}
     <div class="section-label" style="margin-bottom:8px">Compliance review</div>
     ${compRows}
     <div style="display:flex;gap:8px;margin:14px 0 18px">

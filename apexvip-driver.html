@@ -1140,7 +1140,9 @@ function driverComplianceState(){
   COMPLIANCE_DOCS.forEach(t=>{
     const a=verdict[t.key]||{};
     if(!a.approved){missing.push(t.label);return;}
-    if(t.expiry&&(!a.expiresAt||a.expiresAt<today))expired.push(t.label);
+    // Approved without an expiry date yet: still with the team, not expired.
+    if(t.expiry&&!a.expiresAt){missing.push(t.label+' (awaiting review)');return;}
+    if(t.expiry&&a.expiresAt<today)expired.push(t.label);
   });
   const docsOk=missing.length===0&&expired.length===0;
   // The admin-written `compliant` flag also factors vehicle MOT/road-tax (kept
