@@ -17,6 +17,27 @@ service firebase.storage {
                    && request.resource.contentType.matches('image/.*|audio/.*');
     }
 
+    // Driver documents (licence, DBS, insurance, V5C, PCO…) and in-car
+    // photos: driver-docs/<uid>/<kind>/<file>. Only that driver uploads into
+    // their own folder, and only once the team has made the account a driver:
+    // the `driver` sign-in claim, set by createDriverAccount / syncDriverAccess
+    // from users/<uid>.role. (Storage rules can't read Firestore here without
+    // an extra IAM grant, so the claim carries the role.) Images or PDFs under
+    // 10 MB; a file is never replaced or deleted from the app. The driver can
+    // read their own files to get the link the app saves for the team; the
+    // team reviews through that link.
+    match /driver-docs/{uid}/{kind}/{fileName} {
+      allow read: if request.auth != null
+                  && (request.auth.uid == uid || request.auth.token.admin == true);
+      // An upload over an existing file also counts as `create` in Storage
+      // rules, hence resource == null: a reviewed document can't be swapped.
+      allow create: if request.auth != null && request.auth.uid == uid
+                    && request.auth.token.driver == true
+                    && resource == null
+                    && request.resource.size < 10 * 1024 * 1024
+                    && request.resource.contentType.matches('image/.*|application/pdf');
+    }
+
     // Atlas dashcam submissions: a signed-in user may stage their own clip
     // (owner-only path, video only, 200MB cap) for the atlasClipPublish
     // Cloud Function, which pushes it to YouTube unlisted and deletes it.

@@ -24,6 +24,7 @@
   "emulators": {
     "firestore": { "host": "localhost", "port": 8080 },
     "functions": { "host": "localhost", "port": 5001 },
-    "auth": { "host": "localhost", "port": 9099 }
+    "auth": { "host": "localhost", "port": 9099 },
+    "storage": { "host": "localhost", "port": 9199 }
   }
 }

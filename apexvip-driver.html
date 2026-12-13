@@ -563,7 +563,27 @@ function mapOpenJob(d){
       flight:x.flight||'',notes:x.notes||'',vehicle:x.vehicle||'S-Class'}};
 }
 
+// Uploading documents needs the `driver` claim on the sign-in (the storage
+// rules can't read the driver profile). Drivers added before it existed, or
+// made by hand, get it here: the server copies it from users/{uid}.role, then
+// the token is refreshed so it takes effect straight away.
+let _claimOk=false,_claimP=null;
+function ensureDriverClaim(force){
+  if((_claimOk&&!force)||!FIREBASE_ENABLED||!auth||!auth.currentUser||!fns)return Promise.resolve(_claimOk);
+  if(_claimP)return _claimP;
+  _claimP=(async()=>{
+    const u=auth.currentUser;
+    const t=await u.getIdTokenResult(!!force);
+    if(t.claims&&t.claims.driver===true){_claimOk=true;return true;}
+    const r=await fns.httpsCallable('syncDriverAccess')({});
+    if(r&&r.data&&r.data.driver){await u.getIdToken(true);_claimOk=true;}
+    return _claimOk;
+  })().catch(e=>{reportError(e,'driver-claim');return false;}).finally(()=>{_claimP=null;});
+  return _claimP;
+}
+
 function setupDriverListeners(uid){
+  ensureDriverClaim();
   loadDriverFeedback();
   handlePayoutReturn();
   watchBusinessModel();
@@ -1049,12 +1069,22 @@ async function doUploadDoc(type, input){
   try{
     const path = `driver-docs/${_driverId}/${type}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g,'')}`;
     const ref = storage.ref(path);
-    const task = ref.put(file);
-    task.on('state_changed', snap=>{
-      S._docProgress[type] = Math.round(snap.bytesTransferred/snap.totalBytes*100);
-      renderDocsList();
-    });
-    await task;
+    const send = () => {
+      const task = ref.put(file);
+      task.on('state_changed', snap=>{
+        S._docProgress[type] = Math.round(snap.bytesTransferred/snap.totalBytes*100);
+        renderDocsList();
+      });
+      return task;
+    };
+    await ensureDriverClaim();
+    try{ await send(); }
+    catch(e){
+      // Refused: the sign-in may not carry the driver claim yet. Bring it in
+      // step once and try again.
+      if(e&&e.code==='storage/unauthorized'&&await ensureDriverClaim(true)) await send();
+      else throw e;
+    }
     const url = await ref.getDownloadURL();
     await db.collection('drivers').doc(_driverId).set({
       documents: { [type]: { url, status:'pending', uploadedAt: new Date().toISOString().slice(0,10), fileName: file.name } }
@@ -1064,7 +1094,8 @@ async function doUploadDoc(type, input){
   }catch(e){
     S._docProgress[type] = null;
     renderDocsList();
-    alert('Upload failed: ' + (e.message||e.code||JSON.stringify(e)));
+    if(e&&e.code==='storage/unauthorized') alert('Upload failed: your account isn\'t set up for uploads yet. Sign out, sign in again and retry. If it still fails, contact the ApexVIP team.');
+    else alert('Upload failed: ' + (e.message||e.code||JSON.stringify(e)));
     console.warn('Doc upload failed:', e);
   }
   input.value='';
@@ -1331,7 +1362,7 @@ function handleInteriorPhoto(input){
     const jobId=S.activeJob?.id||'nojob';
     const path=`driver-docs/${_driverId}/interior/${jobId}-${Date.now()}.jpg`;
     const ref=firebase.storage().ref(path);
-    ref.put(file).then(snap=>snap.ref.getDownloadURL()).then(url=>{
+    ensureDriverClaim().then(()=>ref.put(file)).then(snap=>snap.ref.getDownloadURL()).then(url=>{
       _interiorUploadURL=url;
       if(status)status.innerHTML='<span style="color:#22c55e">✓</span> Photo saved securely';
       // Store URL on the job document immediately

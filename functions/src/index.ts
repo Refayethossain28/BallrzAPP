@@ -2669,6 +2669,20 @@ async function driverPasswordLink(email: string): Promise<string> {
 }
 
 /**
+ * Keep the `driver` sign-in claim in step with users/{uid}.role. Storage rules
+ * can't read Firestore, so the claim is what lets a driver upload their
+ * documents. Other claims are left as they are. Returns true if it changed.
+ */
+async function syncDriverClaim(uid: string, isDriver: boolean): Promise<boolean> {
+  const u = await admin.auth().getUser(uid);
+  const claims = { ...(u.customClaims || {}) } as Record<string, unknown>;
+  if ((claims.driver === true) === isDriver) return false;
+  if (isDriver) claims.driver = true; else delete claims.driver;
+  await admin.auth().setCustomUserClaims(uid, claims);
+  return true;
+}
+
+/**
  * createDriverAccount({ name, email, phone?, vehicle?, reg?, convertExisting? })
  * — admin only. Makes the sign-in, marks it as a driver, adds them to the
  * Drivers list and emails them a link to choose their password.
@@ -2750,6 +2764,8 @@ export const createDriverAccount = onCall(
       }, { merge: true });
     });
 
+    await syncDriverClaim(uid, true);
+
     // Only a sign-in nobody has used gets a link from here, so the team may
     // hold the link too. An account in use keeps its password.
     let setupLink: string | null = null;
@@ -2783,3 +2799,20 @@ export const createDriverAccount = onCall(
     return { uid, outcome, emailed, setupLink, hasPassword, loginUrl: DRIVER_APP_URL };
   }
 );
+
+/**
+ * syncDriverAccess() — the signed-in user. Brings their `driver` sign-in claim
+ * in step with users/{uid}.role (which only the team can set), so drivers made
+ * before the claim existed, or by hand in the Firebase console, can upload
+ * their documents. The driver app calls it after sign-in when the claim is
+ * missing, then refreshes its token.
+ */
+export const syncDriverAccess = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in required');
+  const uid = request.auth.uid;
+  const prof = (await admin.firestore().doc(`users/${uid}`).get()).data() as Record<string, unknown> | undefined;
+  const driver = prof?.role === 'driver';
+  const changed = await syncDriverClaim(uid, driver);
+  if (changed) logger.info('syncDriverAccess', { uid, driver });
+  return { driver, changed };
+});
