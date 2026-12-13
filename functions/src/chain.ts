@@ -31,7 +31,7 @@ import {
   getAddress, isAddress, verifyMessage, id as topicId,
 } from 'ethers';
 
-import { round2 } from './logic.js';
+import { round2, secretValue } from './logic.js';
 import type { CoinLedgerEntry, User } from './types.js';
 
 export const CHAIN_TREASURY_KEY = defineSecret('CHAIN_TREASURY_KEY');
@@ -74,7 +74,7 @@ async function chainConfig(): Promise<ChainConfig | null> {
     const snap = await admin.firestore().doc('settings/chain').get();
     if (snap.exists) s = (snap.data() as ChainSettings) || {};
   } catch { /* unreadable settings → treated as unconfigured */ }
-  const key = CHAIN_TREASURY_KEY.value() || process.env.CHAIN_TREASURY_KEY || '';
+  const key = secretValue(CHAIN_TREASURY_KEY) || process.env.CHAIN_TREASURY_KEY || '';
   if (!s.enabled || !s.rpcUrl || !s.contractAddress || !key || !isAddress(s.contractAddress)) return null;
   const provider = new JsonRpcProvider(s.rpcUrl);
   const treasury = new Wallet(key, provider);

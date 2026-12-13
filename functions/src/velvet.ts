@@ -24,6 +24,7 @@ import * as logger from 'firebase-functions/logger';
 import * as admin from 'firebase-admin';
 import type Stripe from 'stripe';
 import { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, stripeClient } from './stripe.js';
+import { secretValue } from './logic.js';
 
 const REGION = 'us-central1';
 const DAY_MS = 86400000;
@@ -230,7 +231,7 @@ export const velvetStripeWebhook = onRequest(
   { secrets: [STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET], region: REGION },
   async (req, res) => {
     const stripe = stripeClient();
-    const whsec = STRIPE_WEBHOOK_SECRET.value();
+    const whsec = secretValue(STRIPE_WEBHOOK_SECRET);
     if (!stripe || !whsec) { res.status(503).send('Stripe not configured'); return; }
 
     let event: Stripe.Event;

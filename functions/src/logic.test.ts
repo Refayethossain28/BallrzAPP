@@ -14,6 +14,7 @@ import {
   clampCoinRedemption, round2, coinEarnRates, apexTierForBalance,
   bonusMonthKey, monthlyBonusForBalance, qualifiesForRatingBonus, milestoneBonusAt,
   makeProCode, validProCode, atlasProEmail, guardianEmail, validateClipSubmission, ytClipMeta,
+  configuredSecret, secretValue,
   pickupAt, stripeCheckoutMode, dueForAuthorization, expectedCashMinor,
   cancellationOutcome, lateCancelFeeMinor, trustedPickupAt,
 } from './logic.ts';
@@ -299,4 +300,14 @@ test('cancellation: free outside 24h, fee review inside, only the ops team skips
   assert.equal(cancellationOutcome(null, new Date('2026-12-13T09:00:00Z'), 'client'), 'release');
   assert.equal(lateCancelFeeMinor(18500), 9250);
   assert.equal(lateCancelFeeMinor(18501), 9251);
+});
+
+test('configuredSecret: the `unset` placeholder and blanks read as not configured', () => {
+  assert.equal(configuredSecret('unset'), '');
+  assert.equal(configuredSecret(' UNSET \n'), '');
+  assert.equal(configuredSecret(''), '');
+  assert.equal(configuredSecret(undefined), '');
+  assert.equal(configuredSecret('  rk_live_abc \n'), 'rk_live_abc');
+  assert.equal(secretValue({ value: () => 'unset' }), '');
+  assert.equal(secretValue({ value: () => 'sk_test_x' }), 'sk_test_x');
 });

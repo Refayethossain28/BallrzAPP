@@ -22,7 +22,7 @@ import { randomBytes } from 'node:crypto';
 import type Stripe from 'stripe';
 import { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, stripeClient } from './stripe.js';
 import { SENDGRID_API_KEY } from './email.js';
-import { makeProCode, validProCode, atlasProEmail, guardianEmail, ytClipMeta, validateClipSubmission as logicValidateClip } from './logic.js';
+import { makeProCode, validProCode, atlasProEmail, guardianEmail, ytClipMeta, validateClipSubmission as logicValidateClip, secretValue } from './logic.js';
 
 const REGION = 'us-central1';
 const ATLAS_FROM_EMAIL = process.env.ATLAS_FROM_EMAIL || 'atlas@apexvip.uk';
@@ -30,7 +30,7 @@ const ATLAS_FROM_EMAIL = process.env.ATLAS_FROM_EMAIL || 'atlas@apexvip.uk';
 const cryptoRand = () => randomBytes(4).readUInt32BE(0) / 2 ** 32;
 
 async function emailCode(to: string, code: string): Promise<boolean> {
-  const key = SENDGRID_API_KEY.value();
+  const key = secretValue(SENDGRID_API_KEY);
   if (!key || !to) return false;
   const msg = atlasProEmail(code);
   const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
@@ -51,7 +51,7 @@ export const atlasProWebhook = onRequest(
   { secrets: [STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, SENDGRID_API_KEY], region: REGION },
   async (req, res) => {
     const stripe = stripeClient();
-    const whsec = STRIPE_WEBHOOK_SECRET.value();
+    const whsec = secretValue(STRIPE_WEBHOOK_SECRET);
     if (!stripe || !whsec) { res.status(503).send('Stripe not configured'); return; }
 
     let event: Stripe.Event;
@@ -145,9 +145,9 @@ async function ytAccessToken(): Promise<string> {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
-      client_id: YT_CLIENT_ID.value(),
-      client_secret: YT_CLIENT_SECRET.value(),
-      refresh_token: YT_REFRESH_TOKEN.value(),
+      client_id: secretValue(YT_CLIENT_ID),
+      client_secret: secretValue(YT_CLIENT_SECRET),
+      refresh_token: secretValue(YT_REFRESH_TOKEN),
       grant_type: 'refresh_token',
     }),
   });
@@ -171,7 +171,7 @@ export const atlasClipPublish = onRequest(
     }
     if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
     if (req.method !== 'POST') { res.status(405).send('POST only'); return; }
-    if (!YT_CLIENT_ID.value() || !YT_CLIENT_SECRET.value() || !YT_REFRESH_TOKEN.value()) {
+    if (!secretValue(YT_CLIENT_ID) || !secretValue(YT_CLIENT_SECRET) || !secretValue(YT_REFRESH_TOKEN)) {
       res.status(503).json({ error: 'channel uploads not configured' }); return;
     }
     try {
@@ -255,7 +255,7 @@ export const atlasGuardianAlert = onDocumentCreated(
     if (d.sent) return; // replayed event — already handled
     const to = String(d.email || '').trim();
     if (!to || !to.includes('@')) return;
-    const key = SENDGRID_API_KEY.value();
+    const key = secretValue(SENDGRID_API_KEY);
     if (!key) { logger.warn('guardian alert: SENDGRID_API_KEY not set — alert NOT emailed', { id: snap.id }); return; }
     const msg = guardianEmail(d);
     const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
