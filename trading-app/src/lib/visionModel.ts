@@ -137,15 +137,15 @@ export async function analyzeScreenshot(
       return { error: 'The AI declined to analyze this image. Try a different screenshot.' }
     }
 
-    const text = response.content
-      .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
-      .map(b => b.text)
-      .join('')
-      .trim()
-
-    if (!text) return { error: 'The AI returned an empty analysis. Please try again.' }
-
-    const parsed = JSON.parse(text) as Omit<ScreenshotAnalysis, 'model'>
+    const parsed = extractPlan(response.content) as Omit<ScreenshotAnalysis, 'model'> | null
+    if (!parsed) {
+      console.error('Vision model: no JSON plan in response', {
+        model: response.model,
+        stop_reason: response.stop_reason,
+        blocks: response.content.map(b => b.type),
+      })
+      return { error: 'The AI returned an unreadable analysis. Please try again.' }
+    }
     return {
       ...parsed,
       verdict: normalizeVerdict(parsed.verdict),
@@ -155,12 +155,18 @@ export async function analyzeScreenshot(
       model: response.model,
     }
   } catch (err) {
-    console.error('Vision model error:', err)
+    console.error('Vision model error:', describeError(err))
     if (err instanceof Anthropic.AuthenticationError) {
       return { error: 'The configured ANTHROPIC_API_KEY is invalid.' }
     }
     if (err instanceof Anthropic.RateLimitError) {
       return { error: 'The AI is rate-limited right now. Wait a moment and try again.' }
+    }
+    if (err instanceof Anthropic.NotFoundError || err instanceof Anthropic.PermissionDeniedError) {
+      return { error: `This API key can't use ${MODEL}. Check the model is enabled for the key's organization.` }
+    }
+    if (err instanceof Anthropic.APIConnectionTimeoutError) {
+      return { error: 'The analysis took too long. Please try again.' }
     }
     return { error: 'Failed to analyze the screenshot. Please try again.' }
   }
@@ -218,6 +224,41 @@ async function runModel(
   }
 
   return response
+}
+
+// The plan is the JSON in Claude's LAST text block. With web search on, Claude
+// usually writes a short note before searching ("Let me check the live
+// price…"), so joining every text block would not parse.
+export function extractPlan(content: ReadonlyArray<{ type: string; text?: string }>): Record<string, unknown> | null {
+  const texts = content.filter(b => b.type === 'text' && typeof b.text === 'string').map(b => b.text as string)
+  for (let i = texts.length - 1; i >= 0; i--) {
+    const plan = parseJsonObject(texts[i])
+    if (plan) return plan
+  }
+  return parseJsonObject(texts.join(''))
+}
+
+function parseJsonObject(text: string): Record<string, unknown> | null {
+  const t = text.trim()
+  const candidates = [t]
+  const start = t.indexOf('{')
+  const end = t.lastIndexOf('}')
+  if (start >= 0 && end > start) candidates.push(t.slice(start, end + 1))
+  for (const c of candidates) {
+    try {
+      const v: unknown = JSON.parse(c)
+      if (v && typeof v === 'object' && !Array.isArray(v) && 'verdict' in v) return v as Record<string, unknown>
+    } catch { /* try the next candidate */ }
+  }
+  return null
+}
+
+// One log line with what's needed to diagnose a failed call.
+function describeError(err: unknown): Record<string, unknown> {
+  if (err instanceof Anthropic.APIError) {
+    return { name: err.name, status: err.status, message: err.message, requestId: err.requestID }
+  }
+  return { name: (err as Error)?.name, message: (err as Error)?.message ?? String(err) }
 }
 
 function normalizeVerdict(v: unknown): SignalType {
