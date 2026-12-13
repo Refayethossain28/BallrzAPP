@@ -278,6 +278,7 @@ body.light .field:focus-within{border-color:rgba(180,140,50,.4);box-shadow:0 0 0
 }
 .inp-card:focus-within{border-color:rgba(255,255,255,.26)}
 .inp-row{display:flex;align-items:center;gap:14px;padding:14px 0}
+.field.field-err,.inp-card.field-err{border-color:rgba(239,68,68,.7);box-shadow:0 0 0 3px rgba(239,68,68,.12)}
 .inp-row+.inp-row{border-top:1px solid var(--divider)}
 
 /* ── Buttons ─────────────────────────────────────────────────────── */
@@ -3565,8 +3566,8 @@ chauffeur: () => `
     <div class="field" style="margin-bottom:4px"><input id="ba_fl" placeholder="Flight number (optional · e.g. BA0247)" onblur="lookupFlight(this.value)"/></div>
     <div id="fl-hint" style="font-size:11px;color:var(--fg-4);margin-bottom:12px;padding-left:4px"></div>
     <div style="display:flex;gap:10px;margin-bottom:24px">
-      <div class="field" style="flex:1"><input id="ba_dt" type="date"/></div>
-      <div class="field" style="flex:1"><input id="ba_tm" type="time"/></div>
+      <div class="field" style="flex:1"><input id="ba_dt" type="date" min="${_localISODate()}" aria-label="Date"/></div>
+      <div class="field" style="flex:1"><input id="ba_tm" type="time" aria-label="Pickup time"/></div>
     </div>
     <div class="section-label" style="margin-bottom:12px">Passengers</div>
     <div style="display:flex;gap:8px;margin-bottom:28px;flex-wrap:wrap" id="ba_pax">
@@ -3596,8 +3597,8 @@ chauffeur: () => `
         <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="#ffffff" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
       </button></div>
     <div style="display:flex;gap:10px;margin-bottom:26px">
-      <div class="field" style="flex:1"><input id="bh_dt" type="date"/></div>
-      <div class="field" style="flex:1"><input id="bh_tm" type="time"/></div>
+      <div class="field" style="flex:1"><input id="bh_dt" type="date" min="${_localISODate()}" aria-label="Date"/></div>
+      <div class="field" style="flex:1"><input id="bh_tm" type="time" aria-label="Pickup time"/></div>
     </div>
     <div class="section-label" style="margin-bottom:14px">Duration</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:32px" id="bh_dur">
@@ -3631,7 +3632,10 @@ chauffeur: () => `
       <button onclick="useMyLocation('bd_pu')" title="Use my location" style="background:none;border:none;cursor:pointer;padding:4px;flex-shrink:0;display:flex;align-items:center">
         <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="#ffffff" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
       </button></div>
-    <div class="field" style="margin-bottom:12px"><input id="bd_dt" type="date"/></div>
+    <div style="display:flex;gap:10px;margin-bottom:12px">
+      <div class="field" style="flex:1"><input id="bd_dt" type="date" min="${_localISODate()}" aria-label="Date"/></div>
+      <div class="field" style="flex:1"><input id="bd_tm" type="time" aria-label="Start time"/></div>
+    </div>
     <div class="field" style="margin-bottom:24px">
       <textarea id="bd_notes" rows="3" placeholder="Itinerary, special requests..." style="resize:none;line-height:1.5"></textarea>
     </div>
@@ -6448,7 +6452,29 @@ function savePoint(){
   go('vehicle-select');
 }
 function goBook(type){state.booking.serviceType=type;track('booking_started',{service:type,src:'client'});go('book-'+type);}
+// Every chauffeur booking needs a pickup, a date and a time before it moves
+// on — without them the trip shows no date and the driver can't plan it.
+function _localISODate(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function bookingWhenProblem(pickup,date,time,now){
+  if(!String(pickup||'').trim()) return ['Enter the pickup address.','pu'];
+  if(!date) return ['Choose the date of your journey.','dt'];
+  if(!time) return ['Choose the pickup time.','tm'];
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(date), t=/^(\d{1,2}):(\d{2})/.exec(time);
+  if(m&&t&&new Date(+m[1],+m[2]-1,+m[3],+t[1],+t[2]).getTime()<(now||Date.now())-5*60e3) return ['That pickup time has already passed. Choose a later one.','tm'];
+  return null;
+}
+function _bookingFormOk(prefix){
+  const pu=$(prefix+'_pu')?.value||state.booking.pickup||'';
+  const bad=bookingWhenProblem(pu,$(prefix+'_dt')?.value||'',$(prefix+'_tm')?.value||'');
+  if(!bad) return true;
+  showToast(bad[0],'error');
+  if(typeof haptic==='function') haptic('error');
+  const el=$(prefix+'_'+bad[1]);
+  if(el){el.focus&&el.focus();const f=el.closest('.field,.inp-card');if(f){f.classList.add('field-err');setTimeout(()=>f.classList.remove('field-err'),2400);}}
+  return false;
+}
 function saveAirport(){
+  if(!_bookingFormOk('ba'))return;
   state.booking={...state.booking,
     pickup:$('ba_pu')?.value||state.booking.pickup||'',
     airport:$('ba_ap')?.value||'Heathrow T5',
@@ -6458,6 +6484,7 @@ function saveAirport(){
   go('vehicle-select');
 }
 function saveHourly(){
+  if(!_bookingFormOk('bh'))return;
   state.booking={...state.booking,
     pickup:$('bh_pu')?.value||state.booking.pickup||'',
     date:$('bh_dt')?.value||'',
@@ -6466,9 +6493,11 @@ function saveHourly(){
   go('vehicle-select');
 }
 function saveDay(){
+  if(!_bookingFormOk('bd'))return;
   state.booking={...state.booking,
     pickup:$('bd_pu')?.value||state.booking.pickup||'',
     date:$('bd_dt')?.value||'',
+    time:$('bd_tm')?.value||'',
     notes:$('bd_notes')?.value||''};
   resetConcierge();
   go('vehicle-select');

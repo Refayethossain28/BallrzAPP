@@ -61,6 +61,9 @@ async function toPayment(page) {
   await page.locator(`[onclick="goBook('hourly')"]`).first().click();
   await page.locator('#bh_pu').waitFor({ timeout: 5000 });
   await page.locator('#bh_pu').fill('Mayfair, London W1');
+  // A booking needs a date and time before it moves on (tomorrow, 10:00).
+  await page.locator('#bh_dt').fill(new Date(Date.now() + 864e5).toISOString().slice(0, 10));
+  await page.locator('#bh_tm').fill('10:00');
   await page.getByText('4h · £', { exact: false }).click();
   await page.getByText('Select vehicle').click();
   await page.locator('.vcard').first().waitFor({ timeout: 5000 });

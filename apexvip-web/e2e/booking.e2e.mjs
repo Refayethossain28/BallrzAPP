@@ -74,6 +74,14 @@ try {
   await page.locator(`[onclick="goBook('hourly')"]`).first().click();
   await page.locator('#bh_pu').waitFor({ timeout: 5000 });
   await page.locator('#bh_pu').fill('Mayfair, London W1');
+  // No date or time yet: the form stays put and says what's missing.
+  await page.getByText('Select vehicle').click();
+  await page.getByText('Choose the date of your journey.').waitFor({ timeout: 5000 });
+  if (!(await page.locator('#bh_pu').isVisible())) throw new Error('booking moved on without a date');
+  pass('client: booking form asks for the date before choosing a vehicle');
+  // A booking needs a date and time before it moves on (tomorrow, 10:00).
+  await page.locator('#bh_dt').fill(new Date(Date.now() + 864e5).toISOString().slice(0, 10));
+  await page.locator('#bh_tm').fill('10:00');
   await page.getByText('4h · £', { exact: false }).click();  // pick the 4-hour block
   await page.getByText('Select vehicle').click();
   pass('client: hourly booking form accepts pickup + duration');
