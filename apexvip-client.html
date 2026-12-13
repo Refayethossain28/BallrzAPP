@@ -901,6 +901,10 @@ async function getRouteData(from, to) {
 // public by design and belongs in the page; the secret key stays server-side.
 // The publishable key is public by design; the secret key stays server-side.
 const PAYMENTS = { provider: 'stripe', stripePublishableKey: 'pk_live_51UlyO2IaRndbHCRziAwTUNgo63konm8H3hjOUG13syB2nT7zkeBOQKoVxHLKaMxCjroO3zSedbC85iZ8ggds4b7W00fDunmq7b' };
+// Social sign-in providers that are switched on in Firebase Authentication.
+// Apple stays off until a Services ID + key exist (needs the Apple Developer
+// membership); its button is hidden rather than left to fail.
+const AUTH_PROVIDERS = { google: true, apple: false };
 const SQUARE_JS = 'https://web.squarecdn.com/v1/square.js';
 const SQUARE_APP_ID = 'sq0idp-8Z5MqX7GA3M0Xnv-0utwMA';
 const SQUARE_LOCATION_ID = '1ZX0F29TX12HB';
@@ -3019,10 +3023,10 @@ login: () => {
       <svg width="17" height="17" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84z"/><path fill="#EA4335" d="M12 4.75c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 1.46 14.97.5 12 .5A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 6.68 9.14 4.75 12 4.75z"/></svg>
       Continue with Google
     </button>
-    <button class="btn btn-glass" onclick="socialSignIn('apple')" style="display:flex;align-items:center;justify-content:center;gap:10px">
+    ${AUTH_PROVIDERS.apple?`<button class="btn btn-glass" onclick="socialSignIn('apple')" style="display:flex;align-items:center;justify-content:center;gap:10px">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M17.05 12.04c-.03-2.6 2.12-3.85 2.22-3.91-1.21-1.77-3.09-2.01-3.76-2.04-1.6-.16-3.12.94-3.93.94-.81 0-2.06-.92-3.39-.89-1.74.03-3.35 1.01-4.25 2.57-1.81 3.15-.46 7.81 1.3 10.37.86 1.25 1.88 2.66 3.22 2.61 1.29-.05 1.78-.83 3.34-.83 1.56 0 2 .83 3.37.81 1.39-.03 2.27-1.28 3.12-2.54.98-1.46 1.39-2.87 1.41-2.94-.03-.01-2.71-1.04-2.74-4.11l.02-.01zM14.6 4.3c.71-.86 1.19-2.06 1.06-3.25-1.02.04-2.26.68-2.99 1.54-.66.76-1.23 1.97-1.08 3.13 1.14.09 2.3-.58 3.01-1.42z"/></svg>
       Continue with Apple
-    </button>
+    </button>`:''}
     <div style="text-align:center;margin-top:22px;color:var(--fg-3);font-size:14px">
       New here? <span style="color:#ffffff;cursor:pointer;font-weight:600" onclick="go('register')">Create account</span>
     </div>
@@ -6320,8 +6324,49 @@ async function _ensureSocialProfile(u){
       createdAt:firebase.firestore.FieldValue.serverTimestamp() }, {merge:true}).catch(reportError);
   }
 }
+// Inside the iOS app, web sign-in can't work: Firebase's sign-in page opens in
+// a separate browser sheet that can never hand the session back, and Google
+// refuses to sign in inside an app's web view. The app signs in natively
+// (the FirebaseAuthentication plugin shows the system Google sheet), then
+// hands the Google token to the web SDK, which owns the session as before.
+function _isNativeShell(){
+  const cap=window.Capacitor;
+  return !!(cap&&cap.isNativePlatform&&cap.isNativePlatform());
+}
+function _nativeAuthPlugin(){
+  const cap=window.Capacitor;
+  if(!_isNativeShell()) return null;
+  const available = cap.isPluginAvailable ? cap.isPluginAvailable('FirebaseAuthentication') : true;
+  return (available && cap.Plugins && cap.Plugins.FirebaseAuthentication) || null;
+}
+let _socialBusy=false;
+async function nativeSocialSignIn(which){
+  const FA=_nativeAuthPlugin();
+  if(!FA||which!=='google'){
+    state._loginErr='Google sign-in needs the latest version of the ApexVIP app. Please sign in with your email and password for now.';
+    haptic('error'); render(); return;
+  }
+  if(_socialBusy) return;
+  _socialBusy=true;
+  try{
+    const r=await FA.signInWithGoogle({ skipNativeAuth:true });
+    const c=r&&r.credential;
+    if(!c||!c.idToken) throw Object.assign(new Error('Google did not return a sign-in token.'),{code:'auth/internal-error'});
+    const cred=await auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(c.idToken, c.accessToken||null));
+    await _ensureSocialProfile(cred.user);
+    state._loginErr=null;
+    track('user_login',{method:'google',native:true,src:'client'}); haptic('success');
+  }catch(err){
+    // Closing the Google sheet is a choice, not an error.
+    if(/cancel/i.test(String((err&&(err.message||err.code))||''))){ state._loginErr=null; render(); return; }
+    reportError(err,'native-google-signin');
+    state._loginErr=_authErrorMsg(err); haptic('error'); render();
+  }finally{ _socialBusy=false; }
+}
 async function socialSignIn(which){
   if(!FIREBASE_ENABLED){ alert('Social sign-in is available once connected to the live service.'); return; }
+  if(which==='apple'&&!AUTH_PROVIDERS.apple){ state._loginErr='Sign in with Apple is coming soon. Please use Google or your email for now.'; render(); return; }
+  if(_isNativeShell()) return nativeSocialSignIn(which);
   const provider = which==='apple'
     ? new firebase.auth.OAuthProvider('apple.com')
     : new firebase.auth.GoogleAuthProvider();
@@ -7139,7 +7184,7 @@ function toggleTheme(){
       :'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:16}).addTo(mapInstance);
   }else{render();}
 }
-function signOut(){if(FIREBASE_ENABLED)auth.signOut();else{state.user=null;go('splash');}}
+function signOut(){try{const FA=_nativeAuthPlugin();if(FA)FA.signOut().catch(function(){});}catch(_){}if(FIREBASE_ENABLED)auth.signOut();else{state.user=null;go('splash');}}
 
 async function useMyLocation(inputId){
   const input=document.getElementById(inputId);

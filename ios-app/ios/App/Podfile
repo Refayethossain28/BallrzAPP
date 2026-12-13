@@ -24,6 +24,11 @@ target 'App' do
   # AppDelegate, so the backend can send with admin.messaging(). Needs
   # GoogleService-Info.plist in the App target (see docs/apexvip-ios-app.md).
   pod 'FirebaseMessaging'
+  # Native Google sign-in (the web flow can't complete inside the app). The
+  # Google subspec adds GoogleSignIn; the plugin itself is registered by
+  # `cap sync`. It needs FirebaseAuth 11, so Messaging resolves to 11 too: if
+  # `pod install` reports a version conflict, run `pod update` once.
+  pod 'CapacitorFirebaseAuthentication/Google', :path => '../../node_modules/@capacitor-firebase/authentication'
 end
 
 post_install do |installer|
