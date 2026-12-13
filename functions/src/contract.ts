@@ -129,6 +129,9 @@ export interface PayoutAccountResult {
 export interface PayoutStatusResult {
   onboarded: boolean;
   payoutsEnabled: boolean;
+  /** Money can be sent to the account (it reaches the bank once payoutsEnabled). */
+  transfersActive?: boolean;
+  status?: 'active' | 'restricted' | 'onboarding';
   mock?: boolean;
 }
 
@@ -138,6 +141,15 @@ export interface PayoutSettleResult {
   currency?: string;
   transferId?: string | null;
   mock?: boolean;
+  /** Trips paid from their own card payment, and the total of those. */
+  fromTrips?: number;
+  fromTripsAmount?: number;
+  /** Rows paid together from the Stripe balance, and the total of those. */
+  fromBalance?: number;
+  fromBalanceAmount?: number;
+  /** Rows still owed after this run (e.g. the balance was short), and why. */
+  left?: number;
+  note?: string;
 }
 
 /**

@@ -18,6 +18,7 @@ import {
   pickupAt, stripeCheckoutMode, dueForAuthorization, expectedCashMinor,
   cancellationOutcome, lateCancelFeeMinor, trustedPickupAt,
   normalizeVoucherCode, validVoucherCode, londonToday, voucherProblem, voucherMessage,
+  toMinor, autoPayoutsOn, connectAccountState, liveAccountId, planSettlement,
   voucherDiscount, voucherLabel, voucherFareProblem,
 } from './logic.ts';
 
@@ -365,4 +366,45 @@ test('vouchers: a booking may not take more off than its voucher allows', () => 
   assert.equal(voucherFareProblem(free, { base: 225, discount: 225, price: 0 }), '');
   // A convoy checks the whole party: per-van splits that sum to the discount pass.
   assert.equal(voucherFareProblem({ kind: 'amount', value: 50 }, { base: 600, discount: 49.98, price: 550.02 }), '');
+});
+
+test('driver payouts: pence, the auto-pay switch and Stripe account state', () => {
+  assert.equal(toMinor(80), 8000);
+  assert.equal(toMinor(148.07), 14807);
+  assert.equal(toMinor(0.1 + 0.2), 30);
+  assert.equal(toMinor('nope'), 0);
+  assert.equal(toMinor(-5), 0);
+  assert.equal(autoPayoutsOn(undefined), true);
+  assert.equal(autoPayoutsOn({}), true);
+  assert.equal(autoPayoutsOn({ autoDriverPayouts: true }), true);
+  assert.equal(autoPayoutsOn({ autoDriverPayouts: false }), false);
+  assert.deepEqual(connectAccountState({ details_submitted: false }),
+    { status: 'onboarding', detailsSubmitted: false, payoutsEnabled: false, transfersActive: false });
+  assert.deepEqual(connectAccountState({ details_submitted: true, payouts_enabled: false, capabilities: { transfers: 'active' } }),
+    { status: 'restricted', detailsSubmitted: true, payoutsEnabled: false, transfersActive: true });
+  assert.deepEqual(connectAccountState({ details_submitted: true, payouts_enabled: true, capabilities: { transfers: 'active' } }),
+    { status: 'active', detailsSubmitted: true, payoutsEnabled: true, transfersActive: true });
+  assert.equal(connectAccountState({ details_submitted: true, payouts_enabled: true, capabilities: { transfers: 'pending' } }).transfersActive, false);
+  assert.equal(connectAccountState(null).status, 'onboarding');
+  assert.equal(liveAccountId({ accountId: 'acct_1AbC' }), 'acct_1AbC');
+  assert.equal(liveAccountId({ accountId: 'acct_mock_driver1' }), '');
+  assert.equal(liveAccountId({ accountId: 'acct_1AbC', mock: true }), '');
+  assert.equal(liveAccountId(undefined), '');
+});
+
+test('driver payouts: each trip pays from its own charge, the rest from the balance', () => {
+  const plan = planSettlement([
+    { id: 'a', amountMinor: 8000, charge: 'ch_a', chargeLeftMinor: 10000 },
+    { id: 'b', amountMinor: 8000, charge: null },                            // cash / Square
+    { id: 'c', amountMinor: 9000, charge: 'ch_c', chargeLeftMinor: 5000 },  // share > what was charged
+    // A convoy: three vans share the lead's charge; the third doesn't fit.
+    { id: 'v1', amountMinor: 8000, charge: 'ch_lead', chargeLeftMinor: 20000 },
+    { id: 'v2', amountMinor: 8000, charge: 'ch_lead' },
+    { id: 'v3', amountMinor: 8000, charge: 'ch_lead' },
+    { id: 'zero', amountMinor: 0, charge: 'ch_z', chargeLeftMinor: 5000 },
+  ]);
+  assert.deepEqual(plan.fromCharge.map((x) => x.id), ['a', 'v1', 'v2']);
+  assert.deepEqual(plan.fromCharge[1], { id: 'v1', amountMinor: 8000, charge: 'ch_lead' });
+  assert.deepEqual(plan.fromBalance, { ids: ['b', 'c', 'v3'], amountMinor: 25000 });
+  assert.deepEqual(planSettlement([]), { fromCharge: [], fromBalance: { ids: [], amountMinor: 0 } });
 });

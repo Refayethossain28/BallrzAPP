@@ -48,5 +48,10 @@ export function aggregateOwedBalances(entries: PayoutLedgerEntry[]): DriverBalan
 /** The admin confirmation line after settling a driver's balance. */
 export function formatSettlement(r: PayoutSettleResult): string {
   const cur = r.currency || 'GBP';
-  return `Paid ${cur} ${r.paid || 0} across ${r.count || 0} trip(s)${r.mock ? ' (mock — no Stripe key set)' : ''}.`;
+  const head = `Paid ${cur} ${r.paid || 0} across ${r.count || 0} trip(s)${r.mock ? ' (mock — no Stripe key set)' : ''}.`;
+  const lines = [head];
+  if (r.fromTrips) lines.push(`• ${cur} ${r.fromTripsAmount || 0} from ${r.fromTrips} trip card payment(s)`);
+  if (r.fromBalance) lines.push(`• ${cur} ${r.fromBalanceAmount || 0} from the Stripe balance (${r.fromBalance} trip(s))`);
+  if (r.left) lines.push(`${r.left} trip(s) still owed${r.note ? ' — ' + r.note : ''}`);
+  return lines.join('\n');
 }

@@ -1767,7 +1767,15 @@ audit: () => `<div class="screen">
 
 payouts: () => `<div class="screen">
   <div class="section-header"><div class="section-title">Driver Earnings</div></div>
-  <div style="font-size:12px;color:var(--fg-subtle);margin:-6px 0 14px">${(()=>{const b=S._business||{};const keep=(typeof ApexEngine!=='undefined')?ApexEngine.keepPercent(b):(b.model==='subscription'?100-Math.min(50,Math.max(0,Math.round(b.commissionPct??20))):80);return keep+'% of each completed trip, owed per driver ('+(b.model==='subscription'?'subscription model — commission '+(100-keep)+'%':'commission model')+'). "Pay out" settles the full balance via Stripe Connect.';})()}</div>
+  <div style="font-size:12px;color:var(--fg-subtle);margin:-6px 0 14px">${(()=>{const b=S._business||{};const keep=(typeof ApexEngine!=='undefined')?ApexEngine.keepPercent(b):(b.model==='subscription'?100-Math.min(50,Math.max(0,Math.round(b.commissionPct??20))):80);return keep+'% of each completed trip goes to the driver ('+(b.model==='subscription'?'subscription model — commission '+(100-keep)+'%':'commission model')+'). "Pay out" sends what a driver is owed: each card trip from its own payment, everything else from your Stripe balance.';})()}</div>
+  ${(()=>{const on=!S._business||S._business.autoDriverPayouts!==false;
+    return `<div class="card" id="auto-payouts" style="padding:16px 18px;margin-bottom:14px;display:flex;align-items:center;gap:14px">
+      <div style="flex:1"><div style="font-size:14px;font-weight:700">Automatic payouts · <span style="color:${on?'#22c55e':'#e3b341'}">${on?'On':'Off'}</span></div>
+        <div style="font-size:12px;color:var(--fg-3);line-height:1.55;margin-top:3px">${on
+          ?'When a card trip ends, the driver\'s share is sent from that trip\'s payment straight away. Cash, voucher and other trips wait below for Pay out.'
+          :'Every trip waits below until you press Pay out.'}</div></div>
+      <button onclick="setAutoPayouts(${on?'false':'true'})" style="background:var(--surface);border:1px solid var(--border);color:var(--fg);padding:7px 14px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap">${on?'Turn off':'Turn on'}</button>
+    </div>`;})()}
   <div id="driver-balances"><div style="text-align:center;padding:24px;color:var(--fg-4);font-size:13px">Loading…</div></div>
   <div class="section-header" style="margin-top:24px"><div class="section-title">Payout Requests</div></div>
   <div id="payouts-list"><div style="text-align:center;padding:40px;color:var(--fg-4);font-size:13px">Loading…</div></div>
@@ -3080,14 +3088,21 @@ function loadDriverBalances() {
     if (typeof ApexEngine==='undefined') { el.innerHTML='<div style="text-align:center;padding:24px;color:var(--fg-4);font-size:13px">Loading…</div>'; return; }
     const balances = ApexEngine.aggregateOwedBalances(snap.docs.map(d => d.data()));
     const by = {}; balances.forEach(b => { by[b.driverId] = b; });
+    // Why trips are waiting (set when automatic payout couldn't send them).
+    const notes = {}; snap.docs.forEach(d => { const r = d.data(); if (r.autoPayNote && !notes[r.driverId]) notes[r.driverId] = r.autoPayNote; });
     const ids = balances.map(b => b.driverId);
     if (!ids.length) { el.innerHTML = '<div style="text-align:center;padding:24px;color:var(--fg-4);font-size:13px">No balances owed</div>'; return; }
     el.innerHTML = ids.map(id => {
       const b = by[id]; const drv = DRIVERS.find(d=>d.id===id); const nm = drv?drv.name:id.slice(0,8);
-      const ready = drv && drv.payout && drv.payout.payoutsEnabled;
+      const p = (drv && drv.payout) || {};
+      const live = p.accountId && !p.mock && !/^acct_mock_/.test(p.accountId);
+      const acct = live && (p.transfersActive || p.payoutsEnabled) ? 'payouts active'
+        : live ? '<span style="color:#e3b341">payout setup not finished</span>'
+        : '<span style="color:#e3b341">no payout account yet</span>';
       return `<div class="card" style="padding:16px 18px;margin-bottom:10px;display:flex;align-items:center;gap:14px">
-        <div style="flex:1"><div style="font-size:14px;font-weight:700">${nm}</div>
-          <div style="font-size:12px;color:var(--fg-3)">${b.count} trip${b.count===1?'':'s'} · ${ready?'payouts active':'<span style="color:#e3b341">onboarding incomplete</span>'}</div></div>
+        <div style="flex:1"><div style="font-size:14px;font-weight:700">${esc(nm)}</div>
+          <div style="font-size:12px;color:var(--fg-3)">${b.count} trip${b.count===1?'':'s'} · ${acct}</div>
+          ${notes[id]?`<div style="font-size:11px;color:var(--fg-4);margin-top:2px">${esc(notes[id])}</div>`:''}</div>
         <div style="font-weight:800;color:var(--gold);font-size:16px">£${b.amount}</div>
         <button onclick="payoutDriverNow('${id}')" style="background:rgba(34,197,94,.15);border:1px solid rgba(34,197,94,.3);color:#22c55e;padding:7px 14px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">Pay out</button>
       </div>`;
@@ -3096,14 +3111,28 @@ function loadDriverBalances() {
 }
 async function payoutDriverNow(driverId) {
   if (!fns) { alert('Functions unavailable'); return; }
-  if (!confirm('Pay out this driver\'s full owed balance now?')) return;
+  if (!confirm('Pay out everything this driver is owed now?\n\nCard trips are paid from their own payments; the rest comes from your Stripe balance.')) return;
   try {
     const r = await fns.httpsCallable('payoutDriver')({ driverId });
     const rd = (r && r.data) || {};
-    logAudit('payout', driverId, `${rd.currency||'GBP'} ${rd.paid||0} · ${rd.count||0} trip(s)${rd.mock?' (mock)':''}`);
-    alert((typeof ApexEngine!=='undefined')?ApexEngine.formatSettlement(rd):('Paid '+(rd.currency||'GBP')+' '+(rd.paid||0)+' across '+(rd.count||0)+' trip(s).'));
+    logAudit('payout', driverId, `${rd.currency||'GBP'} ${rd.paid||0} · ${rd.count||0} trip(s)${rd.mock?' (mock)':''}${rd.left?' · '+rd.left+' still owed':''}`);
+    alert(rd.count===0 && !rd.mock ? 'Nothing is owed to this driver right now.'
+      : (typeof ApexEngine!=='undefined')?ApexEngine.formatSettlement(rd):('Paid '+(rd.currency||'GBP')+' '+(rd.paid||0)+' across '+(rd.count||0)+' trip(s).'));
     loadDriverBalances();
-  } catch (e) { alert('Payout failed: ' + (e.message || e.code)); }
+  } catch (e) { alert('Payout failed: ' + (e.message || e.code)); loadDriverBalances(); }
+}
+
+// settings/business.autoDriverPayouts: pay card trips' drivers on completion.
+async function setAutoPayouts(on) {
+  if (!FIREBASE_ENABLED || !db) { showToast('Available in the live console.', 'info'); return; }
+  if (!on && !confirm('Turn off automatic payouts?\n\nDrivers will then be paid only when you press Pay out.')) return;
+  try {
+    await db.collection('settings').doc('business').set({ autoDriverPayouts: !!on, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+    S._business = { ...(S._business || {}), autoDriverPayouts: !!on };
+    logAudit('auto_payouts', 'settings/business', on ? 'automatic driver payouts on' : 'automatic driver payouts off');
+    showToast(on ? 'Automatic payouts are on' : 'Automatic payouts are off', 'success');
+    render();
+  } catch (e) { showToast('Could not save: ' + (e.message || e.code || ''), 'error'); }
 }
 
 function loadPayouts() {

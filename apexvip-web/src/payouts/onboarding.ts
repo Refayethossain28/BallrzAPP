@@ -17,7 +17,10 @@ export interface OnboardingDeps {
   backend: Pick<ApexClient, 'createDriverPayoutAccount' | 'getDriverPayoutStatus'> | null;
   /** Whether this driver's payouts are already enabled (S._payout.payoutsEnabled). */
   payoutsEnabled: boolean;
-  /** Open the hosted Stripe onboarding link (a new tab/window in the app). */
+  /**
+   * Open the hosted Stripe onboarding link. The page navigates in the same tab:
+   * a new window opened after waiting on the server is blocked on iPhone.
+   */
   openUrl: (url: string) => void;
   /**
    * Schedule the post-return status refresh. The page wires this to a
