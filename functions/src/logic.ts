@@ -435,3 +435,17 @@ export function cancellationOutcome(
 export function lateCancelFeeMinor(authorizedMinor: number): number {
   return Math.round((Math.max(0, authorizedMinor) * LATE_CANCEL_FEE_PCT) / 100);
 }
+
+/** A secret stored as the placeholder `unset` (or left blank) reads as not
+ *  configured. Firebase refuses to deploy while any secret a function names
+ *  is missing, so features not in use get a placeholder; this keeps their
+ *  "not configured" fallbacks working instead of calling out with junk. */
+export function configuredSecret(raw: unknown): string {
+  const v = typeof raw === 'string' ? raw.trim() : '';
+  return v.toLowerCase() === 'unset' ? '' : v;
+}
+
+/** Read a Firebase secret param through configuredSecret. */
+export function secretValue(s: { value(): string }): string {
+  return configuredSecret(s.value());
+}

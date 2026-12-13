@@ -51,6 +51,7 @@ import {
   pickupAt, stripeCheckoutMode, expectedCashMinor, trustedPickupAt,
   cancellationOutcome, lateCancelFeeMinor, STRIPE_AUTH_AHEAD_HOURS,
   type CoinEarnRates, type CoinRateSettings,
+  secretValue,
 } from './logic.js';
 
 /**
@@ -184,7 +185,7 @@ export const getHotelRates = onCall(
 
     let token: string;
     try {
-      token = await getToken(AMADEUS_CLIENT_ID.value(), AMADEUS_CLIENT_SECRET.value());
+      token = await getToken(secretValue(AMADEUS_CLIENT_ID), secretValue(AMADEUS_CLIENT_SECRET));
     } catch (err) {
       logger.error('Amadeus auth error', err);
       throw new HttpsError('unavailable', 'Hotel rate provider is unavailable');
@@ -377,7 +378,7 @@ export const processSquarePayment = onCall(
       location_id: SQUARE_LOCATION_ID || undefined,
     };
     try {
-      const out = await squareFetch('/payments', body, SQUARE_ACCESS_TOKEN.value());
+      const out = await squareFetch('/payments', body, secretValue(SQUARE_ACCESS_TOKEN));
       const p = out.payment || {};
       return { paymentId: p.id, status: p.status, receiptUrl: p.receipt_url || null };
     } catch (err) {
@@ -397,7 +398,7 @@ export const captureSquarePayment = onCall(
     if (!paymentId) throw new HttpsError('invalid-argument', 'paymentId is required');
     await assertPaymentOwnership(request.auth.uid, paymentId);
     try {
-      const out = await squareFetch(`/payments/${encodeURIComponent(paymentId)}/complete`, {}, SQUARE_ACCESS_TOKEN.value());
+      const out = await squareFetch(`/payments/${encodeURIComponent(paymentId)}/complete`, {}, secretValue(SQUARE_ACCESS_TOKEN));
       return { paymentId, status: (out.payment && out.payment.status) || 'COMPLETED' };
     } catch (err) {
       logger.error('captureSquarePayment', errMessage(err));
@@ -427,7 +428,7 @@ export const refundSquarePayment = onCall(
       reason: d.reason || 'Cancellation',
     };
     try {
-      const out = await squareFetch('/refunds', body, SQUARE_ACCESS_TOKEN.value());
+      const out = await squareFetch('/refunds', body, secretValue(SQUARE_ACCESS_TOKEN));
       const r = out.refund || {};
       return { refundId: r.id, status: r.status };
     } catch (err) {
@@ -479,7 +480,7 @@ function stripeId(v: unknown): string | null {
 }
 
 function stripeKeyMode(): 'live' | 'test' {
-  return /^(sk|rk)_live_/.test(STRIPE_SECRET_KEY.value()) ? 'live' : 'test'; // rk_: a restricted key
+  return /^(sk|rk)_live_/.test(secretValue(STRIPE_SECRET_KEY)) ? 'live' : 'test'; // rk_: a restricted key
 }
 
 // One Stripe customer per member and key mode, so a saved card can be charged
@@ -948,7 +949,7 @@ const TWILIO_FROM_NUMBER = process.env.TWILIO_FROM_NUMBER || '';
 const OPS_EMAIL = process.env.OPS_EMAIL || NOTIFY_FROM_EMAIL; // fleet/compliance inbox
 
 async function sendEmail(to: string, subject: string, text: string): Promise<void> {
-  const key = SENDGRID_API_KEY.value();
+  const key = secretValue(SENDGRID_API_KEY);
   if (!key || !to) return;
   const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
     method: 'POST',
@@ -964,7 +965,7 @@ async function sendEmail(to: string, subject: string, text: string): Promise<voi
 }
 
 async function sendSms(to: string, body: string): Promise<void> {
-  const sid = TWILIO_ACCOUNT_SID.value(), tok = TWILIO_AUTH_TOKEN.value();
+  const sid = secretValue(TWILIO_ACCOUNT_SID), tok = secretValue(TWILIO_AUTH_TOKEN);
   if (!sid || !tok || !TWILIO_FROM_NUMBER || !to) return;
   const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
     method: 'POST',
@@ -1025,7 +1026,7 @@ export const onBookingWrite = onDocumentWritten(
     // Idempotent: a payment already completed just errors and is ignored.
     if (kind === 'completed' && after && after.squarePaymentId && !(after as Record<string, unknown>).paymentCapturedAt) {
       try {
-        await squareFetch(`/payments/${encodeURIComponent(String(after.squarePaymentId))}/complete`, {}, SQUARE_ACCESS_TOKEN.value());
+        await squareFetch(`/payments/${encodeURIComponent(String(after.squarePaymentId))}/complete`, {}, secretValue(SQUARE_ACCESS_TOKEN));
         await event.data!.after.ref.set({ paymentStatus: 'captured', paymentCapturedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
         logger.info('payment captured on completion', { booking: event.params.bookingId });
       } catch (err) {
@@ -1347,7 +1348,7 @@ export const parseBookingIntent = onCall(
     }
     if (p.message.length > 1000) throw new HttpsError('invalid-argument', 'message too long (max 1000 chars)');
     await enforceRateLimit(request, 'apexai', request.auth ? 120 : 30);
-    const apiKey = ANTHROPIC_API_KEY.value();
+    const apiKey = secretValue(ANTHROPIC_API_KEY);
     if (!apiKey) throw new HttpsError('failed-precondition', 'ANTHROPIC_API_KEY not configured.');
     try {
       // Returned object IS the callable result, so the client reads it directly as
@@ -1414,7 +1415,7 @@ export const parseWhatsAppBooking = onCall(
     }
     if (p.message.length > 8000) throw new HttpsError('invalid-argument', 'message too long (max 8000 chars)');
     await enforceRateLimit(request, 'whatsapp', 120);
-    const apiKey = ANTHROPIC_API_KEY.value();
+    const apiKey = secretValue(ANTHROPIC_API_KEY);
     if (!apiKey) throw new HttpsError('failed-precondition', 'ANTHROPIC_API_KEY not configured.');
 
     const today = (typeof p.now === 'string' && p.now) || new Date().toISOString();
@@ -1659,7 +1660,7 @@ export const submitTripRating = onCall({ region: 'us-central1' }, async (request
 export const checkFlightStatus = onCall({ secrets: [FLIGHT_API_KEY], region: 'us-central1' }, async (request: CallableRequest<{ flight?: string }>) => {
   const flight = String((request.data || {}).flight || '').toUpperCase().replace(/\s+/g, '');
   if (!/^[A-Z0-9]{3,8}$/.test(flight)) throw new HttpsError('invalid-argument', 'invalid flight number');
-  const key = FLIGHT_API_KEY.value();
+  const key = secretValue(FLIGHT_API_KEY);
   if (!key) {
     // No provider configured yet — neutral result; client uses its own demo fallback.
     return { flight, delayed: false, delayMins: 0, available: false };
@@ -1713,8 +1714,8 @@ export const validateApplePayMerchant = onCall(
     if (!/^https:\/\/[a-z0-9.-]*apple\.com\//i.test(url)) {
       throw new HttpsError('invalid-argument', 'invalid validationURL');
     }
-    const cert = APPLE_PAY_CERT.value();
-    const key = APPLE_PAY_KEY.value();
+    const cert = secretValue(APPLE_PAY_CERT);
+    const key = secretValue(APPLE_PAY_KEY);
     if (!cert || !key) {
       throw new HttpsError('failed-precondition', 'Apple Pay merchant certificate not configured.');
     }
@@ -1765,7 +1766,7 @@ export const onBookingCreated = onDocumentCreated(
     // and compare the authorized amount to the booking price.
     let squareChecked = false;
     try {
-      const out = await squareGet(`/payments/${encodeURIComponent(String(b.squarePaymentId))}`, SQUARE_ACCESS_TOKEN.value());
+      const out = await squareGet(`/payments/${encodeURIComponent(String(b.squarePaymentId))}`, secretValue(SQUARE_ACCESS_TOKEN));
       const paidMinor = Number(out?.payment?.amount_money?.amount);
       squareChecked = Number.isFinite(paidMinor);
       if (squareChecked && Math.abs(paidMinor - Math.round(price * 100)) > 100) {

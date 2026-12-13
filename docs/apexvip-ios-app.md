@@ -59,6 +59,35 @@ In Xcode:
    The AppDelegate is guarded — the app runs fine before the plist exists,
    push just stays off.
 
+## Google sign-in in the app (native)
+
+Web sign-in can't work inside the app: Firebase's sign-in page opens in a
+separate browser sheet that can't hand the session back, and Google refuses to
+sign in inside an app's web view. The app therefore signs in natively with the
+`@capacitor-firebase/authentication` plugin. It shows the system Google sheet,
+and the client hands the Google token to the Firebase web SDK, which owns the
+session exactly as on the website. An app built before this change shows
+"Google sign-in needs the latest version of the app" instead of a broken flow.
+
+One-time setup on the Mac:
+
+1. `GoogleService-Info.plist` must contain `CLIENT_ID` and `REVERSED_CLIENT_ID`.
+   If it doesn't, download it again (Firebase console → Project settings → iOS
+   app `uk.apexvip.app`) now that Google sign-in is enabled, and replace the
+   one in `ios-app/ios/App/App/`.
+2. `cd ios-app && npm install && npx cap sync ios`. If CocoaPods reports a
+   Firebase version conflict, run `cd ios/App && pod update` once.
+3. In Xcode: App target → **Info** → **URL Types** → **+** → paste the
+   `REVERSED_CLIENT_ID` value (it starts `com.googleusercontent.apps.`) into
+   **URL Schemes**. Without it, GoogleSignIn stops the app the moment the
+   Google button is tapped.
+4. Build and run on the phone.
+
+Sign in with Apple stays hidden in the client (`AUTH_PROVIDERS.apple`) until
+the Apple provider is configured in Firebase, which needs the Apple Developer
+membership. It will then need the plugin's `apple.com` provider and the
+*Sign in with Apple* capability.
+
 ## App Store review notes (guideline 4.2 — "minimum functionality")
 
 Apple rejects thin website wrappers. This shell clears the bar because it
@@ -82,6 +111,7 @@ required. Word the listing around the service, not digital features.
 - **Live Activity / Dynamic Island** ("Your chauffeur is 4 minutes away"):
   add a WidgetKit extension target to this same Xcode project — Swift inside
   the Capacitor app, no rewrite.
-- **Sign in with Apple**: `@capacitor-community/apple-sign-in` plugin +
-  the Firebase console steps already listed in the go-live checklist.
+- **Sign in with Apple**: add `apple.com` to the FirebaseAuthentication
+  plugin's providers, the *Sign in with Apple* capability, and the Firebase
+  console steps already listed in the go-live checklist.
 - Home-screen widget with the membership card / next trip.

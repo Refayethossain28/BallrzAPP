@@ -13,6 +13,7 @@
  */
 import Stripe from 'stripe';
 import { defineSecret } from 'firebase-functions/params';
+import { secretValue } from './logic.js';
 
 export const STRIPE_SECRET_KEY = defineSecret('STRIPE_SECRET_KEY');
 export const STRIPE_WEBHOOK_SECRET = defineSecret('STRIPE_WEBHOOK_SECRET');
@@ -20,7 +21,7 @@ export const STRIPE_WEBHOOK_SECRET = defineSecret('STRIPE_WEBHOOK_SECRET');
 let _stripe: Stripe | null = null;
 let _stripeKey: string | null = null;
 export function stripeClient(): Stripe | null {
-  const k = STRIPE_SECRET_KEY.value();
+  const k = secretValue(STRIPE_SECRET_KEY);
   if (!k) return null;
   if (!_stripe || _stripeKey !== k) { _stripe = new Stripe(k); _stripeKey = k; }
   return _stripe;
