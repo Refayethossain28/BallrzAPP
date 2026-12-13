@@ -46,6 +46,31 @@ owner only.
 - **Going online:** blocked until the team approves their documents and adds an
   in-date vehicle (admin console → Drivers → open the driver).
 
+## Jobs you assign
+
+Assigning a driver to a booking (admin console → Dispatch) creates a `jobs`
+doc with `status: 'pending'`:
+
+- **Pop-up:** if the driver app is open and no trip is in progress, a 30-second
+  pop-up offers the job.
+- **Pop-up runs out:** the pop-up closes and nothing changes. This often happens
+  because the phone pauses the page in the background. The job stays assigned.
+- **Jobs → Upcoming:** lists every assigned job with its date and time.
+  - Pending jobs show **Accept** and **Decline**.
+  - Accepted jobs show **Start trip** and **Can't make it**.
+  - The home screen shows a card when any job is waiting.
+- **Decline or Can't make it:** hands the job back. The job becomes `declined`,
+  and the booking goes back to `confirmed` with no driver, ready to reassign.
+- **Accept:**
+  - A job due within two hours, or with no date, starts the trip straight away:
+    GPS runs and the client sees the chauffeur on the way.
+  - A later job is accepted for later (`acceptedAt`) and starts when the driver
+    taps **Start trip** (`startedAt`).
+  - Only a started trip is resumed after the app reloads.
+
+The client's booking forms (Airport, By the Hour, Full Day) need a pickup, date
+and time before a vehicle can be chosen.
+
 ## Document uploads
 
 Drivers upload their documents and in-car photos to Storage under
