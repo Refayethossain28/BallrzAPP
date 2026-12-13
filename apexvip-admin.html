@@ -1047,10 +1047,10 @@ bookings:()=>{const f=S.bFilter;const list=f==='all'?BOOKINGS:BOOKINGS.filter(b=
 </div>`},
 
 drivers:()=>{const f=S.dFilter;const list=f==='all'?DRIVERS:DRIVERS.filter(d=>d.status===f);return`<div class="screen">
-  <div class="section-header"><div class="section-title">Drivers</div><button class="btn btn-gold btn-sm">+ Add Driver</button></div>
+  <div class="section-header"><div class="section-title">Drivers</div><button class="btn btn-gold btn-sm" onclick="openAddDriver()">+ Add Driver</button></div>
   ${filterBar([['all','All'],['online','Online'],['ontrip','On Trip'],['offline','Offline']],f,'dFilter')}
   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px">
-    ${list.length===0?`<div style="text-align:center;padding:60px 20px;color:var(--fg-4);grid-column:1/-1"><div style="margin-bottom:12px;color:var(--gold)">${lineIcon('car',34)}</div><div style="font-size:15px;font-weight:600;color:var(--fg-2)">No drivers yet</div><div style="font-size:13px;margin-top:6px">Drivers appear here after signing up in the driver app.</div></div>`:''}
+    ${list.length===0?`<div style="text-align:center;padding:60px 20px;color:var(--fg-4);grid-column:1/-1"><div style="margin-bottom:12px;color:var(--gold)">${lineIcon('car',34)}</div><div style="font-size:15px;font-weight:600;color:var(--fg-2)">No drivers yet</div><div style="font-size:13px;margin-top:6px">Tap + Add Driver to give a chauffeur their sign-in.</div></div>`:''}
     ${list.map(d=>`<div class="card" style="cursor:pointer" onclick="showDriver('${d.id}')">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
         ${av(d.initials,d.color,46)}<div style="flex:1"><div style="font-size:15px;font-weight:700">${d.name}</div><div style="font-size:12px;color:var(--gold);margin-top:2px">★ ${d.rating}</div></div>${badge(d.status)}
@@ -2186,6 +2186,135 @@ async function saveCompliance(id){
   }catch(e){alert('Could not save compliance: '+(e.message||e.code));}
 }
 
+// ── Add Driver ──────────────────────────────────────────────────────────────
+// createDriverAccount (server) makes the sign-in, marks it as a driver and
+// emails a link to choose a password. If that email can't go out (SendGrid
+// not set up), Firebase's own password email is sent from here instead.
+// The driver app next to this page (apexvip.uk/apexvip-driver.html when live).
+function driverAppUrl(){try{return new URL('apexvip-driver.html',location.href).href;}catch(_){return 'https://apexvip.uk/apexvip-driver.html';}}
+function openAddDriver(){
+  const lab='font-size:11px;color:var(--fg-subtle);display:block;margin-bottom:6px;letter-spacing:.5px';
+  openModal(`<div>
+    <div style="font-size:17px;font-weight:700;margin-bottom:4px">Add a driver</div>
+    <div style="font-size:13px;color:var(--fg-dim);margin-bottom:16px">They get an email with a link to choose their password, then sign in to the driver app.</div>
+    <label style="${lab}">FULL NAME</label>
+    <input id="ad-name" maxlength="80" autocomplete="off" style="width:100%;margin-bottom:14px"/>
+    <label style="${lab}">EMAIL (THEY SIGN IN WITH THIS)</label>
+    <input id="ad-email" type="email" inputmode="email" autocapitalize="off" autocomplete="off" style="width:100%;margin-bottom:14px"/>
+    <label style="${lab}">PHONE (OPTIONAL)</label>
+    <input id="ad-phone" type="tel" inputmode="tel" autocomplete="off" placeholder="+44 7700 900123" style="width:100%;margin-bottom:14px"/>
+    <div style="display:flex;gap:10px;margin-bottom:6px">
+      <div style="flex:1"><label style="${lab}">VEHICLE (OPTIONAL)</label><input id="ad-vehicle" maxlength="40" placeholder="e.g. S-Class" style="width:100%"/></div>
+      <div style="flex:1"><label style="${lab}">NUMBER PLATE (OPTIONAL)</label><input id="ad-reg" maxlength="10" autocapitalize="characters" style="width:100%;text-transform:uppercase"/></div>
+    </div>
+    <div id="ad-error" style="color:#ef4444;font-size:12px;min-height:18px;margin:8px 0"></div>
+    <div style="display:flex;gap:8px">
+      <button id="ad-go" class="btn btn-gold" style="flex:1" onclick="addDriver()">Add driver</button>
+      <button class="btn btn-glass" onclick="closeModal()">Cancel</button>
+    </div>
+  </div>`);
+  setTimeout(()=>document.getElementById('ad-name')?.focus(),50);
+}
+// Firebase's own "set a new password" email, sent from the browser.
+async function sendDriverPasswordEmail(email){
+  try{await auth.sendPasswordResetEmail(email,{url:driverAppUrl()});}
+  catch(e){
+    // This site isn't on Firebase Auth's authorised domains: send it without the way back.
+    if(!/continue-uri/.test(String(e&&e.code||'')))throw e;
+    await auth.sendPasswordResetEmail(email);
+  }
+}
+async function addDriver(convertExisting){
+  const val=id=>String(document.getElementById(id)?.value||'').trim();
+  const err=m=>{const e=document.getElementById('ad-error');if(e)e.textContent=m;};
+  const input={name:val('ad-name'),email:val('ad-email').toLowerCase(),phone:val('ad-phone'),vehicle:val('ad-vehicle'),reg:val('ad-reg').toUpperCase()};
+  if(input.name.length<2)return err("Enter the driver's full name.");
+  if(!input.email)return err("Enter the driver's email address. It's what they sign in with.");
+  if(!FIREBASE_ENABLED||!fns)return err('Adding drivers needs the live backend.');
+  const go=document.getElementById('ad-go');
+  const busy=on=>{if(go){go.disabled=on;go.textContent=on?'Adding…':'Add driver';}};
+  busy(true);err('');
+  let res;
+  try{
+    res=(await fns.httpsCallable('createDriverAccount')({...input,...(convertExisting?{convertExisting:true}:{})})).data||{};
+  }catch(e){
+    busy(false);
+    const code=String(e&&e.code||'').replace(/^functions\//,'');
+    if(code==='already-exists'&&e.details&&e.details.existing==='client'){
+      const who=e.details.name?` (${e.details.name})`:'';
+      if(confirm(`${input.email} already has a client account${who}.\n\nMake it a driver account too? They'll sign in to the driver app with the same email and password they use to book.`))return addDriver(true);
+      return err('Not added. Use a different email for the driver sign-in, or add them again and confirm.');
+    }
+    return err((e&&e.message)||'Could not add the driver. Please try again.');
+  }
+  let mailed=!!res.emailed,mailError='';
+  if(res.setupLink&&!mailed){
+    try{await sendDriverPasswordEmail(input.email);mailed=true;}
+    catch(e){mailError=(e&&e.message)||'';reportError(e,'add-driver-email');}
+  }
+  S._newDriver={...input,...res,mailed,mailError};
+  showDriverAdded();
+}
+function driverInviteText(d){
+  const first=String(d.name||'').split(' ')[0]||'there';
+  return `Hi ${first}, you've been added as an ApexVIP chauffeur.\n\n1. Choose your password (the link works for one hour):\n${d.setupLink}\n\n2. Sign in to the driver app with ${d.email}:\n${d.loginUrl||driverAppUrl()}`;
+}
+async function shareDriverInvite(){
+  const d=S._newDriver;if(!d||!d.setupLink)return;
+  const text=driverInviteText(d);
+  if(navigator.share){
+    try{await navigator.share({title:'Your ApexVIP driver sign-in',text});return;}
+    catch(e){if(e&&e.name==='AbortError')return;}
+  }
+  copyText(text,'Message copied. Paste it into WhatsApp, iMessage or a text.');
+}
+async function emailDriverPasswordLink(){
+  const d=S._newDriver;if(!d)return;
+  const b=document.getElementById('ad-mail');if(b){b.disabled=true;b.textContent='Sending…';}
+  try{await sendDriverPasswordEmail(d.email);showToast('Password link emailed to '+esc(d.email),'success');if(b)b.textContent='Email sent';}
+  catch(e){showToast('Could not send the email: '+esc((e&&e.message)||''),'error');if(b){b.disabled=false;b.textContent='Email them a password link';}}
+}
+function showDriverAdded(){
+  const d=S._newDriver;if(!d)return;
+  const name=esc(d.name),email=esc(d.email),app=esc(d.loginUrl||driverAppUrl());
+  const btn='padding:12px;border-radius:12px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;width:100%;margin-bottom:8px';
+  const mailBtn=`<button id="ad-mail" onclick="emailDriverPasswordLink()" style="${btn};background:var(--surface-c);border:1px solid var(--border);color:var(--fg)">Email them a password link</button>`;
+  // A sign-in nobody has used yet comes back with a link to choose a password.
+  const linkBody=d.mailed
+    ?`We've emailed <b>${email}</b> a link to choose their password. It works for one hour. After that they can tap <b>Forgot password?</b> on the driver sign-in. If it hasn't arrived, ask them to check spam, or send the link yourself below.`
+    :`We couldn't email them${d.mailError?' ('+esc(d.mailError)+')':''}. Send them the link yourself by text or WhatsApp. It works for one hour.`;
+  const linkActions=`<button onclick="shareDriverInvite()" style="${btn};background:rgba(200,169,126,.14);border:1px solid rgba(200,169,126,.35);color:var(--gold)">Share sign-in details</button>
+      <button onclick="copyText(S._newDriver.setupLink,'Link copied')" style="${btn};background:var(--surface-c);border:1px solid var(--border);color:var(--fg)">Copy password link</button>`;
+  let title,body,actions='';
+  if(d.outcome==='created'){
+    title=`${name} is added`;
+    body=linkBody;actions=linkActions;
+  }else if(d.outcome==='already'&&d.setupLink){
+    title=`${name} is already a driver`;
+    body=`Their details are updated. They haven't signed in yet, so here's a new link. `+linkBody;
+    actions=linkActions;
+  }else if(d.outcome==='converted'){
+    title=`${name} is now a driver`;
+    body=d.hasPassword
+      ?`They sign in to the driver app with <b>${email}</b> and the password they already use.`
+      :`They sign in to the driver app with <b>${email}</b>. This account has no password yet, so email them a link to set one.`;
+    actions=mailBtn;
+  }else{
+    title=`${name} is already a driver`;
+    body=`Their details are updated. They sign in with <b>${email}</b>. If they've forgotten their password, email them a link to set a new one.`;
+    actions=mailBtn;
+  }
+  openModal(`<div>
+    <div style="font-size:17px;font-weight:700;margin-bottom:8px">${title}</div>
+    <div style="font-size:13px;color:var(--fg-dim);line-height:1.55;margin-bottom:16px">${body}</div>
+    ${actions}
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid var(--border);margin-top:6px">
+      <div style="min-width:0"><div style="font-size:11px;color:var(--fg-subtle);letter-spacing:.5px">DRIVER APP</div><div style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${app}</div></div>
+      <button onclick="copyText(S._newDriver.loginUrl||driverAppUrl(),'Link copied')" style="padding:6px 11px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;background:var(--surface-c);border:1px solid var(--border);color:var(--fg)">Copy</button>
+    </div>
+    <button class="btn btn-glass" style="width:100%;margin-top:6px" onclick="closeModal()">Done</button>
+  </div>`);
+}
 function showDriver(id){const d=DRIVERS.find(x=>x.id===id);if(!d)return;
   const verdict=(d.compliance&&d.compliance.docs)||{};const ev=d.documents||{};
   const compRows=COMPLIANCE_DOCS.map(t=>{

@@ -57,6 +57,7 @@ import {
   type CoinEarnRates, type CoinRateSettings,
   secretValue,
   toMinor, autoPayoutsOn, connectAccountState, liveAccountId, planSettlement,
+  cleanDriverInvite,
 } from './logic.js';
 
 /**
@@ -958,9 +959,10 @@ const NOTIFY_FROM_NAME  = process.env.NOTIFY_FROM_NAME  || 'ApexVIP';
 const TWILIO_FROM_NUMBER = process.env.TWILIO_FROM_NUMBER || '';
 const OPS_EMAIL = process.env.OPS_EMAIL || NOTIFY_FROM_EMAIL; // fleet/compliance inbox
 
-async function sendEmail(to: string, subject: string, text: string): Promise<void> {
+/** Sends a plain-text email. Resolves true only when SendGrid accepted it. */
+async function sendEmail(to: string, subject: string, text: string): Promise<boolean> {
   const key = secretValue(SENDGRID_API_KEY);
-  if (!key || !to) return;
+  if (!key || !to) return false;
   const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
     method: 'POST',
     headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
@@ -972,6 +974,7 @@ async function sendEmail(to: string, subject: string, text: string): Promise<voi
     }),
   });
   if (!res.ok) logger.warn('SendGrid', res.status, await res.text().catch(() => ''));
+  return res.ok;
 }
 
 async function sendSms(to: string, body: string): Promise<void> {
@@ -2644,3 +2647,139 @@ export const coinSupplyStats = onCall({ region: 'us-central1' }, async () => {
   _supplyCache = { stats, at: Date.now() };
   return stats;
 });
+
+// ── Driver accounts ─────────────────────────────────────────────────────────
+// The team adds a chauffeur from the admin console (Drivers → Add Driver).
+// Drivers can't sign themselves up: the security rules only treat an account
+// as a driver once users/{uid}.role is 'driver', which only an admin can set.
+const DRIVER_APP_URL = process.env.DRIVER_APP_URL || 'https://apexvip.uk/apexvip-driver.html';
+
+/** A link for the driver to choose a password, then go on to the driver app. */
+async function driverPasswordLink(email: string): Promise<string> {
+  try {
+    return await admin.auth().generatePasswordResetLink(email, { url: DRIVER_APP_URL });
+  } catch (e) {
+    // The driver app's domain isn't on Firebase Auth's authorised list. The
+    // link still works; it just doesn't lead back to the app afterwards.
+    const code = String((e as { code?: string }).code || '');
+    if (!/continue-uri/.test(code)) throw e;
+    logger.warn('driver password link: continue URL refused', { code });
+    return admin.auth().generatePasswordResetLink(email);
+  }
+}
+
+/**
+ * createDriverAccount({ name, email, phone?, vehicle?, reg?, convertExisting? })
+ * — admin only. Makes the sign-in, marks it as a driver, adds them to the
+ * Drivers list and emails them a link to choose their password.
+ *   created    a new sign-in (or one made earlier that was never used, e.g.
+ *              a request that stopped part-way).
+ *   converted  the email already had a sign-in (a client account, which needs
+ *              convertExisting: true). It keeps its password.
+ *   already    already a driver: the details are updated.
+ * A sign-in nobody has used yet gets a fresh choose-a-password link, emailed
+ * and returned so the team can text it (e.g. when the last one expired). An
+ * account in use keeps its password and is sent nothing.
+ * A team admin's account is never changed.
+ */
+export const createDriverAccount = onCall(
+  { secrets: [SENDGRID_API_KEY], region: 'us-central1' },
+  async (request: CallableRequest<Record<string, unknown>>) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in required');
+    const adminUid = request.auth.uid;
+    if (!(await isAdminUid(adminUid))) throw new HttpsError('permission-denied', 'Admin only');
+    const cleaned = cleanDriverInvite(request.data);
+    if (!cleaned.ok) throw new HttpsError('invalid-argument', cleaned.problem);
+    const { name, email, phone, vehicle, reg } = cleaned.invite;
+    const convertExisting = (request.data || {}).convertExisting === true;
+    const auth = admin.auth();
+    const db = admin.firestore();
+    const adminOnly = () => new HttpsError('failed-precondition', 'That email belongs to a team admin account. Use a different email for the driver sign-in.');
+
+    let user = await auth.getUserByEmail(email).catch((e) => {
+      if ((e as { code?: string }).code === 'auth/user-not-found') return null;
+      throw e;
+    });
+    // No password and no Google/Apple sign-in: nobody can have used this
+    // account. (Not lastSignInTime: some backends stamp it at creation.)
+    const unused = (u: admin.auth.UserRecord) => !(u.providerData || []).length;
+    let outcome: 'created' | 'converted' | 'already' = 'created';
+    if (user) {
+      const prof = (await db.doc(`users/${user.uid}`).get()).data() as Record<string, unknown> | undefined;
+      if (prof?.role === 'admin') throw adminOnly();
+      if (prof?.role === 'driver') outcome = 'already';
+      else if (!prof && unused(user)) outcome = 'created';
+      else if (prof && !convertExisting) {
+        // A sign-in with no profile was never used as a client: it becomes a
+        // driver without asking.
+        throw new HttpsError('already-exists', `${email} already has a client account.`,
+          { existing: 'client', name: String(prof.name || user.displayName || '') });
+      } else outcome = 'converted';
+    } else {
+      try {
+        user = await auth.createUser({ email, displayName: name });
+      } catch (e) {
+        if ((e as { code?: string }).code === 'auth/email-already-exists') {
+          throw new HttpsError('aborted', 'That email was registered a moment ago. Please try again.');
+        }
+        throw e;
+      }
+    }
+
+    const uid = user.uid;
+    const now = admin.firestore.FieldValue.serverTimestamp();
+    const userRef = db.doc(`users/${uid}`);
+    const driverRef = db.doc(`drivers/${uid}`);
+    await db.runTransaction(async (tx) => {
+      const [u, d] = await Promise.all([tx.get(userRef), tx.get(driverRef)]);
+      const cur = (u.data() || {}) as Record<string, unknown>;
+      if (cur.role === 'admin') throw adminOnly();
+      tx.set(userRef, {
+        role: 'driver', name, email,
+        ...(phone ? { phone } : {}),
+        ...(vehicle ? { vehicle } : {}),
+        ...(reg ? { reg } : {}),
+        ...(cur.market ? {} : { market: 'london' }),
+        ...(cur.role === 'driver' ? {} : { driverSince: now, addedBy: adminUid }),
+      }, { merge: true });
+      tx.set(driverRef, {
+        name, role: 'driver',
+        ...(vehicle ? { vehicle, model: vehicle } : {}),
+        ...(reg ? { reg } : {}),
+        ...(d.exists ? {} : { status: 'offline', createdAt: now }),
+      }, { merge: true });
+    });
+
+    // Only a sign-in nobody has used gets a link from here, so the team may
+    // hold the link too. An account in use keeps its password.
+    let setupLink: string | null = null;
+    let emailed = false;
+    if (unused(user)) {
+      setupLink = await driverPasswordLink(email);
+      const first = name.split(' ')[0];
+      emailed = await sendEmail(email, 'Your ApexVIP driver account', [
+        `Hello ${first},`,
+        '',
+        "You've been added as a chauffeur on ApexVIP.",
+        '',
+        'Choose your password here (the link works for one hour):',
+        setupLink,
+        '',
+        `Then sign in to the driver app with ${email}:`,
+        DRIVER_APP_URL,
+        '',
+        'If the link has expired, open the driver app and tap "Forgot password?".',
+        '',
+        'ApexVIP',
+      ].join('\n')).catch(() => false);
+    }
+    const hasPassword = (user.providerData || []).some((p) => p.providerId === 'password');
+    await db.collection('audit_log').add({
+      ts: now, actorUid: adminUid, actorName: 'Admin (server)',
+      action: outcome === 'already' ? 'driver_updated' : 'driver_added', target: uid,
+      detail: `${name} · ${outcome}${emailed ? ' · emailed' : ''}`,
+    }).catch(() => {});
+    logger.info('createDriverAccount', { uid, outcome, emailed });
+    return { uid, outcome, emailed, setupLink, hasPassword, loginUrl: DRIVER_APP_URL };
+  }
+);

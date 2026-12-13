@@ -76,6 +76,8 @@ jobs:
         run: npm --prefix functions run test:emulator
       - name: Emulator test — driver payouts against a fake Stripe
         run: npm --prefix functions run test:emulator:payout
+      - name: Emulator test — Add Driver (driver sign-ins)
+        run: npm --prefix functions run test:emulator:drivers
       - name: Security rules tests
         run: npm --prefix functions run test:rules
 

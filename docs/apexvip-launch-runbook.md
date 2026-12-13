@@ -124,8 +124,10 @@ firebase deploy --only functions:side-apps
       `APEXVIP_RECAPTCHA_KEY` in each app, **enforce** on Firestore + Functions.
 - [ ] Authentication → enable Email/Password (+ Google/Apple); add the production
       domain(s) to **Authorized domains**.
-- [ ] Set `role: 'admin'` / `role: 'driver'` on staff/driver user docs (custom
-      claims optional as a backup path).
+- [ ] Set `role: 'admin'` on staff user docs (custom claims optional as a
+      backup path). Drivers are added from the admin console (Drivers →
+      **+ Add Driver**), which sets `role: 'driver'` — see
+      `apexvip-driver-accounts.md`.
 
 ### B6. Reliability
 - [ ] Point `reportError()` at Sentry/Crashlytics (DSN).
