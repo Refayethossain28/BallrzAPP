@@ -36,7 +36,7 @@ After the hour, the driver opens the driver app, types their email and taps
 | a team admin | Refused. Admin accounts are never changed here. |
 
 The admin only ever sees a password link for a sign-in nobody has used yet
-(never signed in, no password). For an account in use, the email goes to the
+(no password and no Google/Apple sign-in). For an account in use, the email goes to the
 owner only.
 
 ## After they sign in

@@ -2700,8 +2700,9 @@ export const createDriverAccount = onCall(
       if ((e as { code?: string }).code === 'auth/user-not-found') return null;
       throw e;
     });
-    // Never signed in and no way to sign in: nobody has used this account.
-    const unused = (u: admin.auth.UserRecord) => !u.metadata?.lastSignInTime && !(u.providerData || []).length;
+    // No password and no Google/Apple sign-in: nobody can have used this
+    // account. (Not lastSignInTime: some backends stamp it at creation.)
+    const unused = (u: admin.auth.UserRecord) => !(u.providerData || []).length;
     let outcome: 'created' | 'converted' | 'already' = 'created';
     if (user) {
       const prof = (await db.doc(`users/${user.uid}`).get()).data() as Record<string, unknown> | undefined;
