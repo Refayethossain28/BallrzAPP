@@ -152,6 +152,38 @@ export interface PayoutSettleResult {
   note?: string;
 }
 
+/** createDriverAccount: the Add Driver form in the admin console. */
+export interface CreateDriverAccountInput {
+  name: string;
+  email: string;
+  phone?: string;
+  vehicle?: string;
+  reg?: string;
+  /** Make an email that already has a client account a driver too. */
+  convertExisting?: boolean;
+}
+
+/**
+ * createDriverAccount result.
+ *   created    a new sign-in (or an earlier one nobody used).
+ *   converted  an existing sign-in became a driver and keeps its password.
+ *   already    was already a driver; the details were updated.
+ * `setupLink` is set when nobody has used the sign-in yet.
+ * Refused with `already-exists` (details `{ existing: 'client', name }`) when
+ * the email has a client account and `convertExisting` isn't set.
+ */
+export interface DriverAccountResult {
+  uid: string;
+  outcome: 'created' | 'converted' | 'already';
+  /** The welcome email with the link went out (SendGrid). */
+  emailed: boolean;
+  /** Choose-a-password link for a sign-in nobody has used; it works for one hour. */
+  setupLink: string | null;
+  /** The account can already sign in with an email and password. */
+  hasPassword: boolean;
+  loginUrl: string;
+}
+
 /**
  * redeemApexCoins: the coins actually applied (server-clamped to the caller's
  * balance — may be less than requested) and the balance after deduction.
@@ -296,6 +328,7 @@ export interface ApexCallables {
   createDriverPayoutAccount: CallableSpec<void, PayoutAccountResult>;
   getDriverPayoutStatus: CallableSpec<void, PayoutStatusResult>;
   payoutDriver: CallableSpec<{ driverId: string }, PayoutSettleResult>;
+  createDriverAccount: CallableSpec<CreateDriverAccountInput, DriverAccountResult>;
   redeemApexCoins: CallableSpec<{ amount: number; bookingRef: string }, CoinRedeemResult>;
   redeemDriverCoins: CallableSpec<void, DriverCoinRedeemResult>;
   linkChainWallet: CallableSpec<{ address: string; signature: string }, LinkWalletResult>;

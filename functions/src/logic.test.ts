@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import * as vm from 'node:vm';
 import {
+  cleanDriverInvite,
   round5, isoPlusDays, computeFareBounds, driverEarning, dispatchPay,
   bookingEvent, bookingMessage, daysUntil, shouldRemind, flightHHMM,
   normalizeCommissionPct, clientCoinsEarned, driverCoinsEarned,
@@ -407,4 +408,26 @@ test('driver payouts: each trip pays from its own charge, the rest from the bala
   assert.deepEqual(plan.fromCharge[1], { id: 'v1', amountMinor: 8000, charge: 'ch_lead' });
   assert.deepEqual(plan.fromBalance, { ids: ['b', 'c', 'v3'], amountMinor: 25000 });
   assert.deepEqual(planSettlement([]), { fromCharge: [], fromBalance: { ids: [], amountMinor: 0 } });
+});
+
+test('cleanDriverInvite: tidies the Add Driver form and names the first problem', () => {
+  const r = cleanDriverInvite({ name: '  Ana   Silva ', email: ' Ana.Silva@Example.CO.UK ', phone: '+44 (0)7700 900-123', vehicle: ' S-Class ', reg: ' lb19 xyz ' });
+  assert.deepEqual(r, { ok: true, invite: { name: 'Ana Silva', email: 'ana.silva@example.co.uk', phone: '+4407700900123', vehicle: 'S-Class', reg: 'LB19 XYZ' } });
+  assert.deepEqual(cleanDriverInvite({ name: 'Bo Li', email: 'bo@x.io' }), { ok: true, invite: { name: 'Bo Li', email: 'bo@x.io', phone: '', vehicle: '', reg: '' } });
+  const problem = (o: unknown) => { const x = cleanDriverInvite(o); return x.ok ? '' : x.problem; };
+  assert.match(problem({}), /full name/);
+  assert.match(problem(null), /full name/);
+  assert.match(problem({ name: 'A' }), /full name/);
+  assert.match(problem({ name: 'x'.repeat(81), email: 'a@b.co' }), /too long/);
+  assert.match(problem({ name: 'Ana Silva' }), /email address/);
+  for (const email of ['ana', 'ana@', '@x.com', 'ana@x', 'a b@x.com', 'ana@x.c', 'ana@@x.com', 'ana@x..com']) {
+    assert.match(problem({ name: 'Ana Silva', email }), /doesn't look right/, email);
+  }
+  assert.match(problem({ name: 'Ana Silva', email: 'a@b.co', phone: '12' }), /phone/);
+  assert.match(problem({ name: 'Ana Silva', email: 'a@b.co', phone: 'call me' }), /phone/);
+  assert.match(problem({ name: 'Ana Silva', email: 'a@b.co', vehicle: 'v'.repeat(41) }), /vehicle/);
+  assert.match(problem({ name: 'Ana Silva', email: 'a@b.co', reg: 'LB19-XYZ!' }), /number plate/);
+  assert.equal(problem({ name: 'Ana Silva', email: 'a@b.co', name2: 1, role: 'admin' }), '');
+  // Non-strings are ignored, never coerced into the record.
+  assert.match(problem({ name: ['Ana', 'Silva'], email: 'a@b.co' }), /full name/);
 });

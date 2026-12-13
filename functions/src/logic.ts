@@ -628,3 +628,32 @@ export function planSettlement(rows: SettlementRow[]): {
   }
   return { fromCharge, fromBalance };
 }
+
+// ── Driver accounts ─────────────────────────────────────────────────────────
+// What the team enters in the admin console's Add Driver form, cleaned.
+export interface DriverInvite { name: string; email: string; phone: string; vehicle: string; reg: string }
+
+/**
+ * Check and tidy the Add Driver form. Returns the cleaned details, or the
+ * first problem in words the team can act on.
+ */
+export function cleanDriverInvite(input: unknown): { ok: true; invite: DriverInvite } | { ok: false; problem: string } {
+  const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const text = (v: unknown) => (typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim();
+  const name = text(o.name);
+  if (name.length < 2) return { ok: false, problem: "Enter the driver's full name." };
+  if (name.length > 80) return { ok: false, problem: 'That name is too long. The most is 80 characters.' };
+  const email = text(o.email).toLowerCase();
+  if (!email) return { ok: false, problem: "Enter the driver's email address. It's what they sign in with." };
+  if (email.length > 254 || !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)*\.[a-z]{2,}$/i.test(email)) {
+    return { ok: false, problem: "That email address doesn't look right." };
+  }
+  const rawPhone = text(o.phone);
+  const phone = rawPhone.replace(/[\s().-]/g, '');
+  if (phone && !/^\+?\d{7,15}$/.test(phone)) return { ok: false, problem: "That phone number doesn't look right." };
+  const vehicle = text(o.vehicle);
+  if (vehicle.length > 40) return { ok: false, problem: 'The vehicle name is too long. The most is 40 characters.' };
+  const reg = text(o.reg).toUpperCase();
+  if (reg && !/^[A-Z0-9 ]{2,10}$/.test(reg)) return { ok: false, problem: "That number plate doesn't look right." };
+  return { ok: true, invite: { name, email, phone, vehicle, reg } };
+}

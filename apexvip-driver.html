@@ -466,7 +466,47 @@ async function driverLogin(){
       alert('This account isn\'t set up as an ApexVIP chauffeur yet. Ask the operations team to provision your driver profile, then sign in again.');
     }else{auth.signOut();alert('Access denied. Driver accounts only.');}
   }catch(err){
-    alert('Invalid credentials');
+    const code=String(err&&err.code||'');
+    if(code==='auth/too-many-requests')alert('Too many attempts. Please wait a few minutes, or tap "Forgot password?" to set a new one.');
+    else if(code==='auth/network-request-failed')alert('No connection. Check your signal and try again.');
+    else alert('That email and password don\'t match. If you haven\'t set a password yet, or have forgotten it, tap "Forgot password?".');
+  }
+}
+
+// Emails a link to choose a new password (also how a new driver sets theirs
+// once the link from the team has expired). Says the same whether or not the
+// email has an account, so it can't be used to find out who drives for us.
+let _forgotBusy=false;
+async function driverForgotPassword(){
+  if(_forgotBusy||!FIREBASE_ENABLED)return;
+  const input=document.getElementById('drv-email');
+  const email=String(input?.value||'').trim();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+    showToast('Enter your email above, then tap "Forgot password?"','error');
+    input?.focus();
+    return;
+  }
+  _forgotBusy=true;
+  const btn=document.getElementById('drv-forgot');if(btn)btn.textContent='Sending…';
+  const sent=()=>showToast('If '+esc(email)+' has a driver account, we\'ve emailed a link to set a new password. Check spam if it doesn\'t arrive.','success',7000);
+  try{
+    try{await auth.sendPasswordResetEmail(email,{url:location.origin+location.pathname});}
+    catch(e){
+      // This address isn't on Firebase Auth's authorised list (e.g. inside the
+      // iOS app): send it without the way back.
+      if(!/continue-uri/.test(String(e&&e.code||'')))throw e;
+      await auth.sendPasswordResetEmail(email);
+    }
+    sent();
+  }catch(e){
+    const code=String(e&&e.code||'');
+    if(code==='auth/user-not-found')sent();
+    else if(code==='auth/invalid-email')showToast('That email address doesn\'t look right.','error');
+    else if(code==='auth/too-many-requests')showToast('Too many tries. Please wait a few minutes.','error');
+    else{showToast('Could not send the email. Check your connection and try again.','error');reportError(e,'forgot-password');}
+  }finally{
+    _forgotBusy=false;
+    const b=document.getElementById('drv-forgot');if(b)b.textContent='Forgot password?';
   }
 }
 
@@ -1431,6 +1471,7 @@ login:()=>`
       <input type="password" id="drv-pass" placeholder="Password" autocomplete="current-password" style="width:100%;padding:16px 18px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.15);border-radius:16px;color:#fff;font-size:15px;font-family:inherit;outline:none;-webkit-appearance:none;backdrop-filter:blur(8px)"/>
     </div>
     <button class="btn btn-gold" onclick="driverLogin()">Driver Sign In</button>
+    ${FIREBASE_ENABLED?`<button id="drv-forgot" onclick="driverForgotPassword()" style="background:none;border:none;color:rgba(255,255,255,.7);font-size:13px;font-family:inherit;padding:8px;cursor:pointer">Forgot password?</button>`:''}
     ${!FIREBASE_ENABLED?`<div style="text-align:center;margin-top:6px;font-size:11px;color:rgba(255,255,255,.3);letter-spacing:.4px">Demo mode — any credentials work</div>`:''}
   </div>
 </div>`,
