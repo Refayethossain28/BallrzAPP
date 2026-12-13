@@ -67,6 +67,18 @@ doc with `status: 'pending'`:
   - A later job is accepted for later (`acceptedAt`) and starts when the driver
     taps **Start trip** (`startedAt`).
   - Only a started trip is resumed after the app reloads.
+- **Open jobs** (Jobs → Available) follow the same rule: claiming one assigns
+  the driver, and the trip only starts now if it's due soon.
+
+**Booking statuses the client sees:**
+
+| Status | Set when | Client app | Message sent |
+| --- | --- | --- | --- |
+| `accepted` | A chauffeur is assigned | "Chauffeur assigned" and the pickup time. No ETA, and the driver's position stays private. | "Your chauffeur is assigned" |
+| `en_route` | The driver taps Start trip, or accepts a job that's due now | "Chauffeur en route to you", with live GPS | "Your chauffeur is on the way" |
+| `arrived` | The driver taps I Have Arrived | "Chauffeur arrived" | "Your chauffeur has arrived" |
+
+"Track driver" on a trip follows that booking, even when a newer one exists.
 
 The client's booking forms (Airport, By the Hour, Full Day) need a pickup, date
 and time before a vehicle can be chosen.

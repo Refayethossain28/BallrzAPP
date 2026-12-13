@@ -761,8 +761,10 @@ function ringOffer(job){
   startCountdown();haptic&&haptic('medium');render();
 }
 
-// First-to-accept claim — the transaction guarantees only one driver wins
-async function claimBroadcastJob(job){
+// First-to-accept claim — the transaction guarantees only one driver wins.
+// Claiming assigns the driver (booking 'accepted'); `startNow` also stamps
+// the job as started, for a job due now.
+async function claimBroadcastJob(job,startNow){
   try{
     await db.runTransaction(async tx=>{
       const ref=db.collection('open_jobs').doc(job._openId);
@@ -792,10 +794,10 @@ async function claimBroadcastJob(job){
       flight:raw.flight??job.flight??'',notes:raw.notes??job.notes??'',market:job.market||'london',
       status:'accepted',
       acceptedAt:firebase.firestore.FieldValue.serverTimestamp(),
-      startedAt:firebase.firestore.FieldValue.serverTimestamp(),
+      ...(startNow?{startedAt:firebase.firestore.FieldValue.serverTimestamp()}:{}),
       createdAt:firebase.firestore.FieldValue.serverTimestamp()
     });
-    return {...job,id:jobDoc.id};
+    return {...job,id:jobDoc.id,status:'accepted',acceptedAt:true,startedAt:!!startNow};
   }catch(e){
     // Only a lost race reads as 'taken'; anything else (rules, network) is a
     // real failure the driver + telemetry must hear about.
@@ -1285,18 +1287,7 @@ async function acceptJob(){
   const offered=S._offeredJob;
   if(!offered){S.jobOverlay=false;render();return;}
   // Broadcast job: race against other drivers — transaction decides the winner
-  if(FIREBASE_ENABLED&&offered?._broadcast){
-    const won=await claimBroadcastJob(offered);
-    S.jobOverlay=false;S._offeredJob=null;
-    if(!won){
-      showToast('That job was taken by another driver','error');haptic('error');
-      render();return;
-    }
-    S.activeJob=won;S.tripStep=2;S.tripTimer=0;
-    if(_driverId) db.collection('drivers').doc(_driverId).set({status:'ontrip'},{merge:true}).catch(reportError);
-    startGPSStream();
-    go('active');return;
-  }
+  if(FIREBASE_ENABLED&&offered?._broadcast){await takeBroadcastJob(offered);return;}
   S.jobOverlay=false;
   S._offeredJob=null;
   if(S.activeJob||!jobIsSoon(offered)){confirmAssignedJob(offered);return;}
@@ -1314,7 +1305,10 @@ function startAssignedTrip(job){
   if(FIREBASE_ENABLED&&job.id){
     const ts=firebase.firestore.FieldValue.serverTimestamp();
     db.collection('jobs').doc(job.id).update(firstAccept?{status:'accepted',acceptedAt:ts,startedAt:ts}:{status:'accepted',startedAt:ts}).catch(reportError);
-    syncBookingStatus(job,'accepted');
+    // 'en_route' is the client's cue that their chauffeur has set off: live
+    // tracking starts and they get the "on the way" message. 'accepted'
+    // (set when the driver was assigned) only means assigned.
+    syncBookingStatus(job,'en_route');
     if(_driverId) db.collection('drivers').doc(_driverId).set({status:'ontrip'},{merge:true}).catch(reportError);
   }
   startGPSStream();
@@ -1328,11 +1322,32 @@ function confirmAssignedJob(job){
   if(FIREBASE_ENABLED&&job.id){
     db.collection('jobs').doc(job.id).update({status:'accepted',acceptedAt:firebase.firestore.FieldValue.serverTimestamp()}).catch(reportError);
   }
+  acceptedForLater(job);
+}
+function acceptedForLater(job){
   track('job_accepted_for_later',{src:'driver'});
   showToast(`Accepted · ${jobWhen(job)}. It's in Jobs → Upcoming.`,'success',4500);
   haptic('success');
   S.jobsTab='upcoming';
   go('jobs');
+}
+
+// Claim an open (broadcast) job. Due now: set off straight away. Later: it's
+// ours and waits in Jobs → Upcoming like any assigned job.
+async function takeBroadcastJob(job){
+  const soon=!S.activeJob&&jobIsSoon(job);
+  const won=await claimBroadcastJob(job,soon);
+  clearInterval(S._cdTimer);S.jobOverlay=false;S._offeredJob=null;
+  if(!won){
+    showToast('That job was taken by another driver','error');haptic('error');
+    render();return;
+  }
+  if(!soon){acceptedForLater(won);return;}
+  S.activeJob=won;S.tripStep=2;S.tripTimer=0;
+  syncBookingStatus(won,'en_route');
+  if(_driverId) db.collection('drivers').doc(_driverId).set({status:'ontrip'},{merge:true}).catch(reportError);
+  startGPSStream();
+  go('active');
 }
 
 // Hand an assigned job back to the dispatcher: the job is declined and the
@@ -1429,15 +1444,7 @@ async function claimAndActivate(openJobId){
   const job=S._openJobs?.find(j=>j._openId===openJobId);
   if(!job)return;
   S._offeredJob=job;
-  const won=await claimBroadcastJob(job);
-  if(!won){showToast('Job already taken','error');haptic('error');render();return;}
-  S.activeJob=won;S.jobOverlay=false;S._offeredJob=null;S.tripStep=2;S.tripTimer=0;
-  if(FIREBASE_ENABLED&&won.id){
-    db.collection('jobs').doc(won.id).update({status:'accepted'}).catch(reportError);
-    syncBookingStatus(won,'accepted');
-    if(_driverId) db.collection('drivers').doc(_driverId).set({status:'ontrip'},{merge:true}).catch(reportError);
-  }
-  startGPSStream();go('active');
+  await takeBroadcastJob(job);
 }
 
 function nextStep(){
