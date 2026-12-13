@@ -543,3 +543,88 @@ export function voucherFareProblem(v: VoucherDoc, party: { base: number; discoun
   if (price + 1 < base - discount) return `price £${round2(price)} is below the fare after the voucher (£${round2(base - discount)})`;
   return '';
 }
+
+// ── Driver payouts from each trip's card payment ────────────────────────────
+// A completed card trip pays its driver straight from that trip's charge
+// (a Stripe transfer with source_transaction), so the money moves even while
+// the charge is still settling. Anything that can't be paid that way (cash,
+// Square, vouchers, ApexCoin cash-outs) is paid from the Stripe balance.
+
+/** Pounds to pence, whole and never negative; junk counts as 0. */
+export function toMinor(amount: unknown): number {
+  const n = Number(amount);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
+}
+
+/** settings/business.autoDriverPayouts: on unless the team turns it off. */
+export function autoPayoutsOn(settings: { autoDriverPayouts?: unknown } | null | undefined): boolean {
+  return !settings || settings.autoDriverPayouts !== false;
+}
+
+export interface ConnectAccountLike {
+  details_submitted?: boolean | null;
+  payouts_enabled?: boolean | null;
+  capabilities?: { transfers?: string | null } | null;
+}
+
+/**
+ * What a driver's Stripe Express account can do. Money can be sent to it once
+ * the transfers capability is active; it reaches their bank once payouts are
+ * enabled (until then it waits safely in their Stripe balance).
+ */
+export function connectAccountState(a: ConnectAccountLike | null | undefined): {
+  status: 'active' | 'restricted' | 'onboarding';
+  detailsSubmitted: boolean; payoutsEnabled: boolean; transfersActive: boolean;
+} {
+  const detailsSubmitted = !!(a && a.details_submitted);
+  const payoutsEnabled = detailsSubmitted && !!(a && a.payouts_enabled);
+  const transfersActive = detailsSubmitted && !!(a && a.capabilities && a.capabilities.transfers === 'active');
+  const status = payoutsEnabled && transfersActive ? 'active' : detailsSubmitted ? 'restricted' : 'onboarding';
+  return { status, detailsSubmitted, payoutsEnabled, transfersActive };
+}
+
+/** A payout account made while Stripe ran in mock mode is not a real account. */
+export function liveAccountId(p: { accountId?: unknown; mock?: unknown } | null | undefined): string {
+  const id = p && typeof p.accountId === 'string' ? p.accountId : '';
+  if (!id || (p && p.mock === true) || id.startsWith('acct_mock_')) return '';
+  return id;
+}
+
+export interface SettlementRow {
+  id: string;
+  amountMinor: number;
+  /** The trip's card charge, when it has one. */
+  charge?: string | null;
+  /** What is left of that charge to transfer from, in pence. */
+  chargeLeftMinor?: number;
+}
+
+/**
+ * Split owed rows into ones paid from their own trip's charge and the rest,
+ * paid together from the Stripe balance. Rows sharing a charge (a convoy's
+ * vans all draw on the lead van's payment) never take more than it holds.
+ */
+export function planSettlement(rows: SettlementRow[]): {
+  fromCharge: { id: string; amountMinor: number; charge: string }[];
+  fromBalance: { ids: string[]; amountMinor: number };
+} {
+  const left = new Map<string, number>();
+  const fromCharge: { id: string; amountMinor: number; charge: string }[] = [];
+  const fromBalance = { ids: [] as string[], amountMinor: 0 };
+  for (const r of rows) {
+    const amount = Math.max(0, Math.round(Number(r.amountMinor) || 0));
+    if (amount <= 0) continue;
+    if (r.charge) {
+      if (!left.has(r.charge)) left.set(r.charge, Math.max(0, Math.round(Number(r.chargeLeftMinor) || 0)));
+      const room = left.get(r.charge) as number;
+      if (amount <= room) {
+        left.set(r.charge, room - amount);
+        fromCharge.push({ id: r.id, amountMinor: amount, charge: r.charge });
+        continue;
+      }
+    }
+    fromBalance.ids.push(r.id);
+    fromBalance.amountMinor += amount;
+  }
+  return { fromCharge, fromBalance };
+}

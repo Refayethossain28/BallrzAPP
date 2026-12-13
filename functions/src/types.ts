@@ -138,6 +138,8 @@ export interface DriverPayoutProfile {
   status?: 'onboarding' | 'active' | 'restricted' | string;
   detailsSubmitted?: boolean;
   payoutsEnabled?: boolean;
+  /** Stripe's transfers capability is active: money can be sent to the account. */
+  transfersActive?: boolean;
   mock?: boolean;
 }
 
@@ -190,12 +192,25 @@ export interface DriverPayout {
   bookingRef: string;
   amount: number;
   currency: string;
-  status: 'owed' | 'paid';
+  status: 'owed' | 'settling' | 'paid';
   /** 'trip' = a completed booking (counts toward milestones); 'axc' = a coin cash-out. */
   source?: 'trip' | 'axc';
   createdAt?: Stamp;
   paidAt?: Stamp;
   transferId?: string | null;
+  /** The trip's card charge the transfer was drawn from (absent: paid from the balance). */
+  sourceCharge?: string | null;
+  /** 'auto' when paid on completion; 'admin' when the team pressed Pay out. */
+  paidBy?: 'auto' | 'admin';
+  /** Why the trip couldn't be paid from its own card payment on completion. */
+  autoPayNote?: string;
+  settlementId?: string;
+  /** When the row was claimed for sending (ms); a stale claim is checked with Stripe. */
+  settlingAt?: number;
+  /** The Stripe transfer_group a per-trip transfer was sent under. */
+  transferGroup?: string;
+  /** Balance transfers Stripe refused for this row (keeps each retry's key fresh). */
+  balanceTries?: number;
 }
 
 /** settings/pricing — operator rate card used to bound a charge. */

@@ -21,8 +21,19 @@ export const STRIPE_WEBHOOK_SECRET = defineSecret('STRIPE_WEBHOOK_SECRET');
 let _stripe: Stripe | null = null;
 let _stripeKey: string | null = null;
 export function stripeClient(): Stripe | null {
-  const k = secretValue(STRIPE_SECRET_KEY);
+  const fake = emulatorStripeApi();
+  const k = secretValue(STRIPE_SECRET_KEY) || (fake ? 'sk_test_emulator' : '');
   if (!k) return null;
-  if (!_stripe || _stripeKey !== k) { _stripe = new Stripe(k); _stripeKey = k; }
+  if (!_stripe || _stripeKey !== k) { _stripe = fake ? new Stripe(k, fake) : new Stripe(k); _stripeKey = k; }
   return _stripe;
+}
+
+// Tests only: inside the Functions emulator, STRIPE_TEST_API points the client
+// at a local fake Stripe (functions/test/payout.emulator.mjs). Never set in
+// production, where FUNCTIONS_EMULATOR is never 'true'.
+function emulatorStripeApi(): { host: string; port: number; protocol: 'http' } | null {
+  if (process.env.FUNCTIONS_EMULATOR !== 'true' || !process.env.STRIPE_TEST_API) return null;
+  const u = new URL(process.env.STRIPE_TEST_API);
+  if (u.hostname !== '127.0.0.1' && u.hostname !== 'localhost') return null;
+  return { host: u.hostname, port: Number(u.port) || 80, protocol: 'http' };
 }

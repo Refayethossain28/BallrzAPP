@@ -58,3 +58,14 @@ test('formatSettlement: normal and mock', () => {
     'Paid GBP 0 across 0 trip(s) (mock — no Stripe key set).',
   );
 });
+
+test('formatSettlement: says where the money came from and what is still owed', () => {
+  assert.equal(
+    formatSettlement({ paid: 360, count: 3, currency: 'GBP', fromTrips: 2, fromTripsAmount: 240, fromBalance: 1, fromBalanceAmount: 120 }),
+    'Paid GBP 360 across 3 trip(s).\n• GBP 240 from 2 trip card payment(s)\n• GBP 120 from the Stripe balance (1 trip(s))',
+  );
+  assert.equal(
+    formatSettlement({ paid: 120, count: 1, currency: 'GBP', fromTrips: 1, fromTripsAmount: 120, left: 2, note: 'Stripe balance transfer failed: Insufficient funds' }),
+    'Paid GBP 120 across 1 trip(s).\n• GBP 120 from 1 trip card payment(s)\n2 trip(s) still owed — Stripe balance transfer failed: Insufficient funds',
+  );
+});

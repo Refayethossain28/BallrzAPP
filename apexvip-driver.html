@@ -525,6 +525,7 @@ function mapOpenJob(d){
 
 function setupDriverListeners(uid){
   loadDriverFeedback();
+  handlePayoutReturn();
   watchBusinessModel();
   // Business settings may not have arrived yet — try again once they have.
   setTimeout(ensureDriverSubscription, 1500);
@@ -532,6 +533,7 @@ function setupDriverListeners(uid){
   db.collection('drivers').doc(uid).onSnapshot(snap=>{
     if(snap.exists){
       S._driverDocs = snap.data().documents || {}; S._compliance = snap.data().compliance || null; S._payout = snap.data().payout || null; S._availability = snap.data().availability || S._availability || null;
+      if(!_payoutReturn) maybeRefreshPayout(60000);
       // AXC wallet — server-authoritative (rules block self-writes; only the
       // coin ledger functions move it). Local earns become display-only.
       S._axcLive = true;
@@ -833,19 +835,78 @@ function renderDocsList(){
   }).join('');
 }
 
-// Start (or resume) Stripe Connect payout onboarding, opening the hosted link.
-async function setupPayouts(){
+// Start (or resume) Stripe Connect payout onboarding. Stripe's page opens in
+// this tab: a new window opened after waiting on the server is blocked on
+// iPhone. Stripe sends the driver back with ?payout=done, or ?payout=refresh
+// when the link has expired (handled in handlePayoutReturn).
+let _payoutBusy=false;
+async function setupPayouts(opts){
   if(!FIREBASE_ENABLED||!fns){ showToast('Payouts are available in the live app.','info'); return; }
   if(S._payout&&S._payout.payoutsEnabled){ showToast('Payouts are already set up — you\'re good to get paid.','success'); return; }
-  showToast('Opening secure payout setup…','info');
+  if(_payoutBusy) return;
+  _payoutBusy=true;
+  showToast(opts&&opts.again?'That link expired — opening a fresh one…':'Opening secure payout setup with Stripe…','info');
   try{
     const r=await fns.httpsCallable('createDriverPayoutAccount')({});
-    const url=r.data&&r.data.url;
-    if(url) window.open(url,'_blank','noopener');
-    // Refresh status shortly after they return.
-    setTimeout(()=>{ fns.httpsCallable('getDriverPayoutStatus')({}).catch(reportError); }, 1500);
+    const d=(r&&r.data)||{};
+    if(d.mock){ await refreshPayoutStatus(true); return; }
+    if(!d.url) throw new Error('no link came back');
+    location.assign(d.url);
   }catch(e){ showToast('Could not start payout setup: '+(e.message||e.code||''),'error'); }
+  finally{ _payoutBusy=false; }
 }
+
+// Ask the server to check the driver's Stripe account and save the result
+// (the drivers/{uid} listener then re-renders). announce = tell the driver.
+let _payoutCheckAt=0;
+async function refreshPayoutStatus(announce){
+  if(!FIREBASE_ENABLED||!fns||!auth||!auth.currentUser) return null;
+  _payoutCheckAt=Date.now();
+  try{
+    const r=await fns.httpsCallable('getDriverPayoutStatus')({});
+    const d=(r&&r.data)||{};
+    if(announce){
+      if(d.payoutsEnabled) showToast('Payouts are set up — your earnings will be paid to your bank.','success');
+      else if(d.transfersActive) showToast('Nearly there — Stripe is checking your bank details. Your earnings wait safely in your Stripe account until then.','info');
+      else if(d.onboarded) showToast('Stripe needs a few more details. Tap Finish payout setup in Profile.','info');
+      else showToast('Payout setup isn\'t finished yet. Tap Finish payout setup in Profile to carry on.','info');
+    }
+    return d;
+  }catch(e){
+    if(announce) showToast('Could not check your payout setup: '+(e.message||e.code||''),'error');
+    return null;
+  }
+}
+
+// Back from Stripe: ?payout=done|refresh|mock. Read once at load and taken out
+// of the address bar so a reload doesn't repeat it; acted on once signed in.
+const _payoutReturn=(()=>{
+  try{
+    const u=new URL(location.href);
+    const v=u.searchParams.get('payout');
+    if(!v) return '';
+    u.searchParams.delete('payout');
+    history.replaceState(history.state,'',u.pathname+(u.search||'')+u.hash);
+    return v;
+  }catch(_){ return ''; }
+})();
+let _payoutReturnHandled=false;
+function handlePayoutReturn(){
+  if(_payoutReturnHandled||!_payoutReturn) return;
+  _payoutReturnHandled=true;
+  if(_payoutReturn==='refresh') setupPayouts({again:true});
+  else refreshPayoutStatus(true);
+}
+
+// Set up but not active yet: check again when the app comes back to the
+// front (on iPhone the driver often finishes in Safari and switches back).
+function maybeRefreshPayout(minGapMs){
+  const p=S._payout;
+  if(!p||!p.accountId||p.payoutsEnabled||p.mock) return;
+  if(Date.now()-_payoutCheckAt<minGapMs) return;
+  refreshPayoutStatus(false);
+}
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') maybeRefreshPayout(15000); });
 
 // ── Business model / driver membership ───────────────────────────────────
 // settings/business (admin-controlled): 'commission' (free to drive, 80/20
@@ -1715,7 +1776,8 @@ earnings:()=>{
     <div class="card">
       <div class="section-label" style="margin-bottom:14px">Payout Details</div>
       ${(()=>{const owed=(typeof ApexEngine!=='undefined')?ApexEngine.owedBalance(S._payoutLedger):0;
-        const st=S._payout&&S._payout.payoutsEnabled?'Connected — payouts active':(S._payout&&S._payout.accountId?'Onboarding in progress':'Not set up — see Profile');
+        const p=S._payout||{};
+        const st=p.payoutsEnabled?'Connected — payouts active':p.accountId&&p.transfersActive?'Connected — Stripe checking bank':p.accountId?'Setup not finished — see Profile':'Not set up — see Profile';
         return [['Balance owed','£'+owed],['Payout account',st]].map(([l,v],i)=>`<div style="display:flex;justify-content:space-between;font-size:13px;padding:9px 0;border-bottom:${i<1?'1px solid var(--divider)':'none'}"><span style="color:var(--fg-dim)">${l}</span><span style="color:${i===0?'#C8A97E':'var(--fg)'};font-weight:${i===0?700:400}">${v}</span></div>`).join('');})()}
     </div>
     ${(()=>{const led=S._payoutLedger||[];if(!led.length)return'';
@@ -1728,7 +1790,7 @@ earnings:()=>{
       </div>
       ${led.slice(0,15).map(x=>`<div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:9px 0;border-bottom:1px solid var(--divider)">
         <div><div style="font-weight:600">${esc(x.bookingRef||'Trip')}</div><div style="font-size:11px;color:var(--fg-subtle)">${x.createdAt?.toDate?x.createdAt.toDate().toLocaleDateString('en-GB',{day:'2-digit',month:'short'}):''}</div></div>
-        <div style="text-align:right"><div style="font-weight:700">£${x.amount||0}</div><div style="font-size:11px;color:${x.status==='paid'?'#22c55e':'#e3b341'}">${x.status==='paid'?'✓ Paid':'Owed'}</div></div>
+        <div style="text-align:right"><div style="font-weight:700">£${x.amount||0}</div><div style="font-size:11px;color:${x.status==='paid'?'#22c55e':'#e3b341'}">${x.status==='paid'?'✓ Paid':x.status==='settling'?'Sending…':'Owed'}</div></div>
       </div>`).join('')}
     </div>`;})()}
     <div class="card" style="margin-top:12px">
@@ -1813,7 +1875,7 @@ profile:()=>`<div class="screen">
     <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="rgba(200,169,126,.4)" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
   </div>
   <div class="card" style="margin-bottom:12px">
-    ${[{icon:'doc',l:'Documents',a:"go('documents')"},{icon:'landmark',l:(S._payout&&S._payout.payoutsEnabled?'Payouts · active':'Set up payouts'),a:"setupPayouts()"},{icon:'calendar',l:'Availability Schedule',a:"go('availability')"},{icon:'star',l:'Ratings & Reviews',a:"go('ratings')"}].map((r,i,a)=>`<div class="menu-row" onclick="${r.a}">
+    ${[{icon:'doc',l:'Documents',a:"go('documents')"},{icon:'landmark',l:(S._payout&&S._payout.payoutsEnabled?'Payouts · active':S._payout&&S._payout.accountId?'Finish payout setup':'Set up payouts'),a:"setupPayouts()"},{icon:'calendar',l:'Availability Schedule',a:"go('availability')"},{icon:'star',l:'Ratings & Reviews',a:"go('ratings')"}].map((r,i,a)=>`<div class="menu-row" onclick="${r.a}">
       <div style="display:flex;align-items:center;gap:12px">${lineIcon(r.icon,18,'var(--gold)')}<span style="font-size:15px">${r.l}</span></div>
       <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
     </div>`).join('')}

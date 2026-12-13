@@ -56,6 +56,7 @@ import {
   cancellationOutcome, lateCancelFeeMinor, STRIPE_AUTH_AHEAD_HOURS,
   type CoinEarnRates, type CoinRateSettings,
   secretValue,
+  toMinor, autoPayoutsOn, connectAccountState, liveAccountId, planSettlement,
 } from './logic.js';
 
 /**
@@ -138,7 +139,7 @@ const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 // Velvet membership billing and live in ./stripe.ts (a secret param may only be
 // defined once per name).
 // Where Stripe returns the driver after onboarding (their app).
-const PAYOUT_RETURN_URL = process.env.PAYOUT_RETURN_URL || 'https://refayethossain28.github.io/BallrzAPP/apexvip-driver.html';
+const PAYOUT_RETURN_URL = process.env.PAYOUT_RETURN_URL || 'https://apexvip.uk/apexvip-driver.html';
 async function isAdminUid(uid: string): Promise<boolean> {
   try { const u = await admin.firestore().doc(`users/${uid}`).get(); return u.exists && (u.data() as User | undefined)?.role === 'admin'; }
   catch (_) { return false; }
@@ -798,6 +799,9 @@ export const authorizeSavedCards = onSchedule(
     if (!stripe) return;
     const db = admin.firestore();
 
+    // Driver payouts interrupted part-way: settle them against Stripe.
+    await recoverStalePayouts(stripe).catch((err) => logger.error('payout recovery sweep', errMessage(err)));
+
     const unverified = await db.collection('bookings').where('paymentStatus', '==', 'unverified').get();
     for (const doc of unverified.docs) {
       const b = doc.data() as Booking;
@@ -1109,6 +1113,14 @@ export const onBookingWrite = onDocumentWritten(
             if (snap.exists) return;
             tx.set(ref, entry);
           });
+          // Pay the driver straight away from this trip's card payment; a
+          // convoy's lead van also pays any of its vans that finished first.
+          await autoPayTrip(event.params.bookingId).catch((err) =>
+            logger.error('auto payout', { booking: event.params.bookingId, err: errMessage(err) }));
+          if (after.paymentVerified === true && after.convoyId) {
+            await autoPayCoveredTrips(event.params.bookingId).catch((err) =>
+              logger.error('auto payout (convoy)', { booking: event.params.bookingId, err: errMessage(err) }));
+          }
           // ApexCoin: the driver earns a % of their pay (admin-tunable, default
           // 2%). The deterministic ledger id makes this idempotent — create()
           // throws if the trip already paid out coins (onDocumentWritten can
@@ -1965,17 +1977,202 @@ export const remindExpiringDocs = onSchedule(
 /* ===========================================================================
  * Driver payouts — Stripe Connect Express (ported from fixr/app/connect.js)
  *
- * ApexVIP collects fares via Square; this is the *payout* rail to drivers. A
- * driver self-onboards a Stripe Express connected account (KYC + bank details);
- * completed trips accrue 80% to a per-driver ledger (driver_payouts, written by
- * onBookingWrite); an admin settles a driver's balance with payoutDriver.
+ * A driver self-onboards a Stripe Express connected account (identity + bank
+ * details). Completed trips accrue the driver's share to a per-driver ledger
+ * (driver_payouts, written by onBookingWrite).
  *
- * Funding note: a Stripe transfer draws the platform's Stripe balance. Because
- * fares are taken in Square, fund the Stripe balance (top-up / payout schedule)
- * or move charges to Stripe before relying on automatic transfers. With no
- * STRIPE_SECRET_KEY set, all three run in a mock mode so the flow is testable.
- * See docs/apexvip-driver-payouts.md.
+ * Card trips pay out on their own: when a trip completes and its card payment
+ * is taken, autoPayTrip sends the driver's share from that charge
+ * (source_transaction), so it works while the charge is still settling. Rows
+ * that can't be paid that way (cash, Square, vouchers, coin cash-outs, or a
+ * share bigger than what was charged) stay owed until an admin presses Pay
+ * out, which retries each trip's charge and sends the rest from the Stripe
+ * balance. settings/business.autoDriverPayouts = false turns the automatic
+ * part off. With no STRIPE_SECRET_KEY set, everything runs in a mock mode so
+ * the flow is testable. See docs/apexvip-driver-payouts.md.
  * =========================================================================== */
+
+// Mirror a driver's Stripe account onto drivers/{uid}.payout and return it.
+async function refreshPayoutAccount(stripe: Stripe, driverId: string, accountId: string) {
+  const st = connectAccountState(await stripe.accounts.retrieve(accountId));
+  await admin.firestore().doc(`drivers/${driverId}`).set({ payout: {
+    status: st.status, detailsSubmitted: st.detailsSubmitted,
+    payoutsEnabled: st.payoutsEnabled, transfersActive: st.transfersActive,
+  } }, { merge: true });
+  return st;
+}
+
+// Whether money can be sent to the driver's Stripe account. Trusts a cached
+// "yes"; anything else is checked with Stripe (the driver may just have
+// finished onboarding) and the answer saved.
+async function payoutAccountReady(stripe: Stripe, driverId: string): Promise<{ accountId: string; ready: boolean }> {
+  const d = ((await admin.firestore().doc(`drivers/${driverId}`).get()).data() as Driver) || {};
+  const accountId = liveAccountId(d.payout);
+  if (!accountId) return { accountId: '', ready: false };
+  if (d.payout && d.payout.transfersActive === true) return { accountId, ready: true };
+  const st = await refreshPayoutAccount(stripe, driverId, accountId);
+  return { accountId, ready: st.transfersActive };
+}
+
+// The card charge that paid for a trip: its own, or for a convoy van the lead
+// van's (the lead pays for the whole party).
+async function tripFunding(stripe: Stripe, bookingId: string, b: Booking): Promise<
+  { fundingId: string; charge: string; chargeMinor: number; currency: string } | null> {
+  const coveredBy = String((b as { paymentCoveredBy?: unknown }).paymentCoveredBy || '');
+  const fundingId = b.paymentStatus === 'covered_by_lead' && coveredBy ? coveredBy : bookingId;
+  const fb = fundingId === bookingId ? b
+    : ((await admin.firestore().doc(`bookings/${fundingId}`).get()).data() as Booking | undefined);
+  if (!fb || fb.paymentStatus !== 'captured' || !fb.stripePaymentIntentId) return null;
+  const pi = await stripe.paymentIntents.retrieve(String(fb.stripePaymentIntentId));
+  const charge = typeof pi.latest_charge === 'string' ? pi.latest_charge : (pi.latest_charge && pi.latest_charge.id) || '';
+  if (pi.status !== 'succeeded' || !charge) return null;
+  return { fundingId, charge, chargeMinor: Number(pi.amount_received) || 0, currency: String(pi.currency || 'gbp') };
+}
+
+// Pay one trip's driver share from that trip's card charge. Finds a transfer
+// already made for the trip (so a retry never pays twice), and never draws
+// more from a charge than is left of it after the convoy's other vans.
+// Returns { skip } when the trip has to be paid from the balance instead;
+// throws when Stripe's answer isn't known.
+async function payTripFromCharge(stripe: Stripe, bookingId: string, row: DriverPayout, accountId: string): Promise<
+  { transferId: string; charge: string } | { skip: string }> {
+  const b = (await admin.firestore().doc(`bookings/${bookingId}`).get()).data() as Booking | undefined;
+  if (!b) return { skip: 'The booking is missing' };
+  const funding = await tripFunding(stripe, bookingId, b);
+  if (!funding) return { skip: 'Not paid by card through Stripe (or the payment has not been taken yet)' };
+  if (funding.currency.toLowerCase() !== String(row.currency || 'GBP').toLowerCase()) return { skip: 'Currency differs from the card payment' };
+  const group = `apexvip_${funding.fundingId}`;
+  const made = await stripe.transfers.list({ transfer_group: group, limit: 100 });
+  const mine = made.data.find((t) => t.metadata && t.metadata.bookingId === bookingId && !t.reversed);
+  if (mine) return { transferId: mine.id, charge: funding.charge };
+  const used = made.data.reduce((s, t) => s + Math.max(0, (Number(t.amount) || 0) - (Number(t.amount_reversed) || 0)), 0);
+  const plan = planSettlement([{ id: bookingId, amountMinor: toMinor(row.amount), charge: funding.charge, chargeLeftMinor: funding.chargeMinor - used }]);
+  if (!plan.fromCharge.length) return { skip: "The driver's share is more than is left of the trip's card payment" };
+  // Noted before sending, so an interrupted payout can be checked later.
+  await admin.firestore().doc(`driver_payouts/${bookingId}`).set({ transferGroup: group }, { merge: true });
+  try {
+    const tr = await stripe.transfers.create({
+      amount: plan.fromCharge[0].amountMinor, currency: funding.currency, destination: accountId,
+      source_transaction: funding.charge, transfer_group: group,
+      metadata: { driverId: row.driverId, bookingId, bookingRef: row.bookingRef || '' },
+    }, { idempotencyKey: `apexvip_trip_${bookingId}` });
+    return { transferId: tr.id, charge: funding.charge };
+  } catch (err) {
+    // Stripe said no (e.g. the charge was refunded): nothing was sent, so the
+    // balance can pay it. Anything else (no answer) is left for a retry.
+    if (stripeRefused(err)) return { skip: 'Stripe: ' + errMessage(err) };
+    throw err;
+  }
+}
+
+// Stripe answered with a refusal, so nothing was done. Network failures,
+// Stripe outages, rate limits and in-flight duplicates (409) are not that:
+// the request may yet have gone through.
+function stripeRefused(err: unknown): boolean {
+  const code = Number((err as { statusCode?: unknown }).statusCode) || 0;
+  return code >= 400 && code < 500 && code !== 409 && code !== 429;
+}
+
+// On completion: pay the driver's share from the trip's card payment, unless
+// the team has turned automatic payouts off. Claims the ledger row first so a
+// concurrent Pay out can't send it twice; anything that can't be paid stays
+// owed (with the reason) for the next Pay out.
+async function autoPayTrip(bookingId: string): Promise<void> {
+  const stripe = stripeClient();
+  if (!stripe) return;
+  const db = admin.firestore();
+  const biz = await db.doc('settings/business').get().catch(() => null);
+  if (!autoPayoutsOn(biz && biz.exists ? (biz.data() as { autoDriverPayouts?: unknown }) : null)) return;
+  const ref = db.collection('driver_payouts').doc(bookingId);
+  const settlementId = `auto_${bookingId}`;
+  const row = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const r = snap.exists ? (snap.data() as DriverPayout) : null;
+    if (!r || r.status !== 'owed' || r.source !== 'trip') return null;
+    tx.set(ref, { status: 'settling', settlementId, settlingAt: Date.now() }, { merge: true });
+    return r;
+  });
+  if (!row) return;
+  const leaveOwed = (why: string) => ref.set({
+    status: 'owed', settlementId: admin.firestore.FieldValue.delete(), settlingAt: admin.firestore.FieldValue.delete(),
+    autoPayNote: why.slice(0, 200),
+  }, { merge: true });
+  try {
+    const acc = await payoutAccountReady(stripe, row.driverId);
+    if (!acc.ready) { await leaveOwed(acc.accountId ? "Driver's Stripe account can't receive money yet" : 'Driver has not set up payouts'); return; }
+    const r = await payTripFromCharge(stripe, bookingId, row, acc.accountId);
+    if ('skip' in r) { await leaveOwed(r.skip); return; }
+    await ref.set({
+      status: 'paid', paidAt: admin.firestore.FieldValue.serverTimestamp(), transferId: r.transferId,
+      sourceCharge: r.charge, paidBy: 'auto',
+      settlementId: admin.firestore.FieldValue.delete(), settlingAt: admin.firestore.FieldValue.delete(),
+      autoPayNote: admin.firestore.FieldValue.delete(),
+    }, { merge: true });
+    logger.info('driver paid from trip payment', { booking: bookingId, driverId: row.driverId, transfer: r.transferId });
+  } catch (err) {
+    await leaveOwed('Automatic payout failed: ' + errMessage(err)).catch(() => {});
+    throw err;
+  }
+}
+
+// A convoy's lead van takes the party's payment when it completes; vans that
+// finished before that couldn't be paid yet, so pay them now.
+async function autoPayCoveredTrips(leadId: string): Promise<void> {
+  const db = admin.firestore();
+  const vans = await db.collection('bookings').where('paymentCoveredBy', '==', leadId).get();
+  for (const v of vans.docs) {
+    const row = await db.collection('driver_payouts').doc(v.id).get();
+    if (row.exists && (row.data() as DriverPayout).status === 'owed') await autoPayTrip(v.id);
+  }
+}
+
+// A payout interrupted part-way (the function was stopped between claiming a
+// row and recording the result) leaves the row 'settling', out of everyone's
+// sight. After 15 minutes, ask Stripe whether the money went: if it did, record
+// it; if not, the row is owed again. Rows claimed before settlingAt existed
+// are left alone (there's no way to check them).
+async function recoverStalePayouts(stripe: Stripe, driverId?: string): Promise<number> {
+  const db = admin.firestore();
+  let q: admin.firestore.Query = db.collection('driver_payouts').where('status', '==', 'settling');
+  if (driverId) q = q.where('driverId', '==', driverId);
+  const snap = await q.limit(200).get();
+  const cutoff = Date.now() - 15 * 60_000;
+  let fixed = 0;
+  for (const doc of snap.docs) {
+    const r = doc.data() as DriverPayout;
+    if (!r.settlingAt || r.settlingAt > cutoff) continue;
+    try {
+      let found: Stripe.Transfer | undefined;
+      if (r.transferGroup) {
+        const made = await stripe.transfers.list({ transfer_group: r.transferGroup, limit: 100 });
+        found = made.data.find((t) => t.metadata && t.metadata.bookingId === doc.id && !t.reversed);
+      }
+      if (!found && r.settlementId && r.settlementId.startsWith('stl_')) {
+        const d = ((await db.doc(`drivers/${r.driverId}`).get()).data() as Driver) || {};
+        const acct = liveAccountId(d.payout);
+        if (acct) {
+          const made = await stripe.transfers.list({ destination: acct, limit: 100 });
+          found = made.data.find((t) => t.metadata && t.metadata.settlementId === r.settlementId && !t.reversed);
+        }
+      }
+      const clear = { settlementId: admin.firestore.FieldValue.delete(), settlingAt: admin.firestore.FieldValue.delete() };
+      if (found) {
+        await doc.ref.set({
+          ...clear, status: 'paid', paidAt: admin.firestore.FieldValue.serverTimestamp(), transferId: found.id,
+          sourceCharge: typeof found.source_transaction === 'string' ? found.source_transaction : null,
+          paidBy: r.settlementId && r.settlementId.startsWith('auto_') ? 'auto' : 'admin',
+        }, { merge: true });
+      } else {
+        await doc.ref.set({ ...clear, status: 'owed', autoPayNote: 'An earlier payout was interrupted; nothing was sent' }, { merge: true });
+      }
+      fixed++;
+      logger.warn('recovered interrupted payout', { row: doc.id, paid: !!found });
+    } catch (err) {
+      logger.error('payout recovery failed', { row: doc.id, err: errMessage(err) });
+    }
+  }
+  return fixed;
+}
 
 // Driver starts (or resumes) payout onboarding — returns a hosted Stripe link.
 export const createDriverPayoutAccount = onCall(
@@ -1991,7 +2188,8 @@ export const createDriverPayoutAccount = onCall(
       await dref.set({ payout: { provider: 'stripe', accountId, status: 'active', payoutsEnabled: true, mock: true } }, { merge: true });
       return { url: `${PAYOUT_RETURN_URL}?payout=mock`, accountId, mock: true };
     }
-    let accountId = d.payout && d.payout.accountId;
+    // An account made while Stripe ran in mock mode isn't real: start afresh.
+    let accountId = liveAccountId(d.payout);
     if (!accountId) {
       const acct = await stripe.accounts.create({
         type: 'express', business_type: 'individual',
@@ -1999,7 +2197,10 @@ export const createDriverPayoutAccount = onCall(
         metadata: { driverId: uid, name: d.name || '' },
       });
       accountId = acct.id;
-      await dref.set({ payout: { provider: 'stripe', accountId, status: 'onboarding' } }, { merge: true });
+      await dref.set({ payout: {
+        provider: 'stripe', accountId, status: 'onboarding',
+        detailsSubmitted: false, payoutsEnabled: false, transfersActive: false, mock: false,
+      } }, { merge: true });
     }
     const link = await stripe.accountLinks.create({
       account: accountId,
@@ -2019,27 +2220,40 @@ export const getDriverPayoutStatus = onCall(
     const uid = request.auth.uid;
     const dref = admin.firestore().doc(`drivers/${uid}`);
     const d = ((await dref.get()).data() as Driver) || {};
-    const accountId = d.payout && d.payout.accountId;
-    if (!accountId) return { onboarded: false, payoutsEnabled: false };
     const stripe = stripeClient();
-    if (!stripe) return { onboarded: true, payoutsEnabled: true, mock: true };
-    const acct = await stripe.accounts.retrieve(accountId);
-    const payoutsEnabled = !!(acct.details_submitted && acct.payouts_enabled);
-    const status = payoutsEnabled ? 'active' : (acct.details_submitted ? 'restricted' : 'onboarding');
-    await dref.set({ payout: { status, detailsSubmitted: !!acct.details_submitted, payoutsEnabled } }, { merge: true });
-    return { onboarded: !!acct.details_submitted, payoutsEnabled };
+    if (!stripe) {
+      const has = !!(d.payout && d.payout.accountId);
+      return { onboarded: has, payoutsEnabled: has, mock: true };
+    }
+    const accountId = liveAccountId(d.payout);
+    if (!accountId) {
+      // A mock-mode account from before Stripe was live: clear it so the app
+      // offers "Set up payouts" again.
+      if (d.payout && d.payout.accountId) {
+        await dref.set({ payout: {
+          accountId: admin.firestore.FieldValue.delete(), status: 'none',
+          detailsSubmitted: false, payoutsEnabled: false, transfersActive: false, mock: false,
+        } }, { merge: true });
+      }
+      return { onboarded: false, payoutsEnabled: false };
+    }
+    const st = await refreshPayoutAccount(stripe, uid, accountId);
+    return { onboarded: st.detailsSubmitted, payoutsEnabled: st.payoutsEnabled, transfersActive: st.transfersActive, status: st.status };
   }
 );
 
-// Admin settles a driver's owed balance: one Stripe transfer + mark entries paid.
+// Admin settles a driver's owed balance: each card trip from its own payment,
+// everything else in one transfer from the Stripe balance.
 export const payoutDriver = onCall(
-  { secrets: [STRIPE_SECRET_KEY], region: 'us-central1' },
+  { secrets: [STRIPE_SECRET_KEY], region: 'us-central1', timeoutSeconds: 300 },
   async (request: CallableRequest<{ driverId?: string }>) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in required');
     if (!(await isAdminUid(request.auth.uid))) throw new HttpsError('permission-denied', 'Admin only');
     const driverId = String((request.data || {}).driverId || '');
     if (!driverId) throw new HttpsError('invalid-argument', 'driverId is required');
     const db = admin.firestore();
+    const stripe = stripeClient();
+    if (stripe) await recoverStalePayouts(stripe, driverId).catch((e) => logger.error('payout recovery', errMessage(e)));
     // Atomically CLAIM the owed rows first (owed → settling). Two concurrent
     // settlements then see disjoint sets — without this, both could read
     // overlapping rows, derive different idempotency keys, and double-pay the
@@ -2047,54 +2261,124 @@ export const payoutDriver = onCall(
     const settlementId = `stl_${Date.now().toString(36)}_${driverId.slice(0, 6)}`;
     const claimed = await db.runTransaction(async (tx) => {
       const snap = await tx.get(db.collection('driver_payouts').where('driverId', '==', driverId).where('status', '==', 'owed'));
-      snap.docs.forEach((x) => tx.set(x.ref, { status: 'settling', settlementId }, { merge: true }));
+      snap.docs.forEach((x) => tx.set(x.ref, { status: 'settling', settlementId, settlingAt: Date.now() }, { merge: true }));
       return snap.docs.map((x) => ({ id: x.id, ref: x.ref, data: x.data() as DriverPayout }));
     });
     if (!claimed.length) return { paid: 0, count: 0 };
     const revertClaim = async () => {
       const batch = db.batch();
-      claimed.forEach((x) => batch.set(x.ref, { status: 'owed', settlementId: admin.firestore.FieldValue.delete() }, { merge: true }));
+      claimed.forEach((x) => batch.set(x.ref, { status: 'owed', settlementId: admin.firestore.FieldValue.delete(), settlingAt: admin.firestore.FieldValue.delete() }, { merge: true }));
       await batch.commit().catch((e) => logger.error('payout claim revert failed', errMessage(e)));
     };
     const currency = (claimed[0].data.currency || 'GBP').toLowerCase();
-    const total = claimed.reduce((s, x) => s + (Number(x.data.amount) || 0), 0);
-    const d = ((await db.doc(`drivers/${driverId}`).get()).data() as Driver) || {};
-    const accountId = d.payout && d.payout.accountId;
-    const stripe = stripeClient();
-    let transferId: string | null = null;
-    if (stripe) {
-      if (!accountId || !(d.payout && d.payout.payoutsEnabled)) {
+    const audit = (detail: string) => db.collection('audit_log').add({
+      ts: admin.firestore.FieldValue.serverTimestamp(),
+      actorUid: request.auth!.uid, actorName: 'Admin (server)',
+      action: 'payout', target: driverId, detail,
+    }).catch(() => {});
+    if (!stripe) {
+      // Mock mode: no money moves; the rows are marked paid so the flow can be tried.
+      const total = claimed.reduce((s, x) => s + toMinor(x.data.amount), 0) / 100;
+      const batch = db.batch();
+      claimed.forEach((x) => batch.set(x.ref, { status: 'paid', paidAt: admin.firestore.FieldValue.serverTimestamp(), transferId: null, paidBy: 'admin' }, { merge: true }));
+      await batch.commit();
+      await audit(`${currency.toUpperCase()} ${total} · ${claimed.length} trip(s) · mock`);
+      return { paid: total, count: claimed.length, currency: currency.toUpperCase(), transferId: null, mock: true };
+    }
+    let accountId = '';
+    try {
+      const acc = await payoutAccountReady(stripe, driverId);
+      if (!acc.ready) {
         await revertClaim();
-        throw new HttpsError('failed-precondition', 'Driver has not completed payout onboarding');
+        throw new HttpsError('failed-precondition', acc.accountId
+          ? "The driver's Stripe account can't receive money yet — Stripe still needs details from them."
+          : 'The driver has not set up payouts yet (Profile → Set up payouts in the driver app).');
       }
+      accountId = acc.accountId;
+    } catch (err) {
+      if (err instanceof HttpsError) throw err;
+      await revertClaim();
+      throw new HttpsError('failed-precondition', 'Could not check the driver\'s Stripe account: ' + errMessage(err));
+    }
+    // 1) Each trip from its own card payment, where there is one.
+    const now = () => admin.firestore.FieldValue.serverTimestamp();
+    const toBalance: typeof claimed = [];
+    const unsure: typeof claimed = [];
+    let fromTrips = 0, fromTripsMinor = 0;
+    let lastTransfer: string | null = null;
+    let tried = 0;
+    for (const x of claimed) {
+      if (x.data.source !== 'trip' || tried >= 60) { toBalance.push(x); continue; }
+      tried++;
       try {
-        // Deterministic idempotency key over the exact set of ledger rows being
-        // settled: a retried payout of the same claimed set hits Stripe's
-        // idempotency layer and creates at most one transfer.
-        const idempotencyKey = createHash('sha256')
-          .update(driverId + '|' + claimed.map((x) => x.id).sort().join(','))
-          .digest('hex');
-        const tr = await stripe.transfers.create(
-          { amount: total * 100, currency, destination: accountId, metadata: { driverId } },
-          { idempotencyKey },
-        );
-        transferId = tr.id;
+        const r = await payTripFromCharge(stripe, x.id, x.data, accountId);
+        if ('skip' in r) { toBalance.push(x); continue; }
+        await x.ref.set({
+          status: 'paid', paidAt: now(), transferId: r.transferId, sourceCharge: r.charge, paidBy: 'admin',
+          settlementId: admin.firestore.FieldValue.delete(), settlingAt: admin.firestore.FieldValue.delete(),
+          autoPayNote: admin.firestore.FieldValue.delete(),
+        }, { merge: true });
+        fromTrips++; fromTripsMinor += toMinor(x.data.amount); lastTransfer = r.transferId;
       } catch (err) {
-        await revertClaim();
-        throw new HttpsError('failed-precondition', 'Stripe transfer failed: ' + errMessage(err));
+        // The outcome isn't known (network/Stripe outage): leave it owed. A
+        // retry finds the transfer by its trip if it did go through.
+        logger.error('trip payout uncertain', { booking: x.id, err: errMessage(err) });
+        unsure.push(x);
       }
     }
-    const batch = db.batch();
-    claimed.forEach((x) => batch.set(x.ref, { status: 'paid', paidAt: admin.firestore.FieldValue.serverTimestamp(), transferId }, { merge: true }));
-    await batch.commit();
-    // Append-only audit entry (server-side, can't be tampered with client-side).
-    await db.collection('audit_log').add({
-      ts: admin.firestore.FieldValue.serverTimestamp(),
-      actorUid: request.auth.uid, actorName: 'Admin (server)',
-      action: 'payout', target: driverId,
-      detail: `${currency.toUpperCase()} ${total} · ${claimed.length} trip(s)${stripe ? ' · ' + transferId : ' · mock'}`,
-    }).catch(() => {});
-    return { paid: total, count: claimed.length, currency: currency.toUpperCase(), transferId, mock: !stripe };
+    // 2) The rest together, from the Stripe balance.
+    let fromBalanceMinor = 0;
+    let note = '';
+    const left: typeof claimed = [...unsure];
+    if (toBalance.length) {
+      const minor = toBalance.reduce((s, x) => s + toMinor(x.data.amount), 0);
+      // Stripe remembers a refused request under its key for a day, so a set
+      // Stripe refused (e.g. the balance was short) gets a fresh key next time.
+      const tries = Math.max(0, ...toBalance.map((x) => Number(x.data.balanceTries) || 0));
+      try {
+        // Deterministic idempotency key over the exact set of rows: a retried
+        // payout of the same set creates at most one transfer.
+        const idempotencyKey = createHash('sha256')
+          .update(driverId + '|' + toBalance.map((x) => x.id).sort().join(',') + (tries ? '|' + tries : ''))
+          .digest('hex');
+        const tr = await stripe.transfers.create(
+          { amount: minor, currency, destination: accountId, metadata: { driverId, kind: 'balance', rows: String(toBalance.length), settlementId } },
+          { idempotencyKey },
+        );
+        const batch = db.batch();
+        toBalance.forEach((x) => batch.set(x.ref, {
+          status: 'paid', paidAt: now(), transferId: tr.id, sourceCharge: null, paidBy: 'admin',
+          settlementId: admin.firestore.FieldValue.delete(), settlingAt: admin.firestore.FieldValue.delete(),
+        }, { merge: true }));
+        await batch.commit();
+        fromBalanceMinor = minor; lastTransfer = tr.id;
+      } catch (err) {
+        note = 'Stripe balance transfer failed: ' + errMessage(err);
+        logger.error('balance payout failed', { driverId, err: errMessage(err) });
+        if (stripeRefused(err)) {
+          const batch = db.batch();
+          toBalance.forEach((x) => batch.set(x.ref, { balanceTries: tries + 1 }, { merge: true }));
+          await batch.commit().catch(() => {});
+        }
+        left.push(...toBalance);
+      }
+    }
+    if (left.length) {
+      const batch = db.batch();
+      left.forEach((x) => batch.set(x.ref, { status: 'owed', settlementId: admin.firestore.FieldValue.delete(), settlingAt: admin.firestore.FieldValue.delete() }, { merge: true }));
+      await batch.commit().catch((e) => logger.error('payout revert failed', errMessage(e)));
+      if (!note) note = `${left.length} trip(s) could not be confirmed with Stripe — try again shortly.`;
+    }
+    const paidMinor = fromTripsMinor + fromBalanceMinor;
+    const count = claimed.length - left.length;
+    if (!count) throw new HttpsError('failed-precondition', note || 'Nothing could be paid');
+    await audit(`${currency.toUpperCase()} ${paidMinor / 100} · ${count} trip(s) · ${fromTrips} from trip payments${fromBalanceMinor ? ' · ' + (fromBalanceMinor / 100) + ' from balance' : ''}${left.length ? ' · ' + left.length + ' left owed' : ''}`);
+    return {
+      paid: paidMinor / 100, count, currency: currency.toUpperCase(), transferId: lastTransfer, mock: false,
+      fromTrips, fromTripsAmount: fromTripsMinor / 100,
+      fromBalance: count - fromTrips, fromBalanceAmount: fromBalanceMinor / 100,
+      left: left.length, note: note || undefined,
+    };
   }
 );
 
