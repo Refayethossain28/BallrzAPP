@@ -329,6 +329,7 @@ export interface ApexCallables {
   getDriverPayoutStatus: CallableSpec<void, PayoutStatusResult>;
   payoutDriver: CallableSpec<{ driverId: string }, PayoutSettleResult>;
   createDriverAccount: CallableSpec<CreateDriverAccountInput, DriverAccountResult>;
+  syncDriverAccess: CallableSpec<void, { driver: boolean; changed: boolean }>;
   redeemApexCoins: CallableSpec<{ amount: number; bookingRef: string }, CoinRedeemResult>;
   redeemDriverCoins: CallableSpec<void, DriverCoinRedeemResult>;
   linkChainWallet: CallableSpec<{ address: string; signature: string }, LinkWalletResult>;

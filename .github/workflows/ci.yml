@@ -80,6 +80,8 @@ jobs:
         run: npm --prefix functions run test:emulator:drivers
       - name: Security rules tests
         run: npm --prefix functions run test:rules
+      - name: Storage rules tests — driver document uploads
+        run: npm --prefix functions run test:rules:storage
 
   # UI gate: the real prototype pages driven in Chromium — the client booking
   # flow end-to-end (guest → hourly → vehicle → summary fare → payment screen),

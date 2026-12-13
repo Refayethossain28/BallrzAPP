@@ -11,6 +11,8 @@
  *   5. A team admin's email is never changed. A sign-in with no profile
  *      becomes a driver without asking.
  *   6. A sign-in nobody has used gets a fresh link; one in use never does.
+ *   7. The `driver` sign-in claim (what lets a driver upload documents)
+ *      follows users/{uid}.role, for drivers added before it existed too.
  *
  * Run:  npm run test:emulator:drivers   (from functions/)
  */
@@ -87,6 +89,7 @@ async function main() {
   const anaDriver = (await db.doc(`drivers/${ana.uid}`).get()).data() || {};
   check(anaDriver.role === 'driver' && anaDriver.status === 'offline' && anaDriver.name === 'Ana Silva', 'drivers entry: shows in the Drivers list, offline');
   check(anaDriver.vehicle === 'S-Class' && anaDriver.model === 'S-Class' && anaDriver.reg === 'LB19 XYZ', 'drivers entry: vehicle and plate');
+  check(ana.customClaims?.driver === true, 'sign-in carries the driver claim (lets them upload documents)');
   const audit = await db.collection('audit_log').where('target', '==', ana.uid).get();
   check(audit.docs.some((d) => d.data().action === 'driver_added' && d.data().actorUid === 'admin1'), 'audit log records it');
 
@@ -121,6 +124,7 @@ async function main() {
   const cara = (await db.doc(`users/${client.uid}`).get()).data() || {};
   check(cara.role === 'driver' && cara.apexBalance === 40 && cara.name === 'Cara Driver', 'now a driver; coin balance kept');
   check((await db.doc(`drivers/${client.uid}`).get()).data()?.status === 'offline', 'added to the Drivers list');
+  check((await auth.getUser(client.uid)).customClaims?.driver === true, 'converted account gets the driver claim');
   const caraIn = await idt('accounts:signInWithPassword', { email: 'cara@example.com', password: 'client-pass-1', returnSecureToken: true });
   check(caraIn.ok, 'signs in with the password they already had');
 
@@ -128,6 +132,7 @@ async function main() {
   r = await add('admin1', { name: 'Boss', email: 'boss@example.com', convertExisting: true });
   check(!r.ok && r.body.error?.status === 'FAILED_PRECONDITION' && /admin/.test(r.body.error?.message || ''), 'admin email refused even when confirmed');
   check((await db.doc(`users/${boss.uid}`).get()).data()?.role === 'admin', 'admin role untouched');
+  check(!(await auth.getUser(boss.uid)).customClaims?.driver, 'admin gets no driver claim');
   check(!(await db.doc(`drivers/${boss.uid}`).get()).exists, 'admin not added to Drivers');
   // Made in the Firebase console with a password, but no profile yet.
   const consoleMade = await auth.createUser({ email: 'dev@example.com', password: 'console-pass-1' });
@@ -147,6 +152,26 @@ async function main() {
   check((await idt('accounts:resetPassword', { oobCode: benCode, newPassword: 'ben-pass-1' })).ok, 'the fresh link sets a password');
   r = await add('admin1', { name: 'Ben Bare', email: 'bare@example.com' });
   check(r.ok && r.body.result?.outcome === 'already' && r.body.result?.setupLink === null, 'once they have a password → no more links');
+
+  console.log('7. syncDriverAccess keeps the driver claim in step with the profile');
+  // A driver made before the claim existed (or by hand in the console).
+  const legacy = await auth.createUser({ email: 'legacy@example.com', password: 'legacy-pass-1' });
+  await db.doc(`users/${legacy.uid}`).set({ role: 'driver', name: 'Lee Legacy' });
+  let sres = await callRaw('syncDriverAccess', legacy.uid, {});
+  check(sres.ok && sres.body.result?.driver === true && sres.body.result?.changed === true, 'driver without the claim → granted');
+  check((await auth.getUser(legacy.uid)).customClaims?.driver === true, 'claim is on the sign-in');
+  sres = await callRaw('syncDriverAccess', legacy.uid, {});
+  check(sres.ok && sres.body.result?.changed === false, 'second call changes nothing');
+  sres = await callRaw('syncDriverAccess', boss.uid, {});
+  check(sres.ok && sres.body.result?.driver === false && !(await auth.getUser(boss.uid)).customClaims?.driver, 'an admin calling it gets no driver claim');
+  // A driver demoted back to client loses the claim; other claims stay.
+  await auth.setCustomUserClaims(legacy.uid, { driver: true, beta: true });
+  await db.doc(`users/${legacy.uid}`).set({ role: 'client' }, { merge: true });
+  sres = await callRaw('syncDriverAccess', legacy.uid, {});
+  const after = (await auth.getUser(legacy.uid)).customClaims || {};
+  check(sres.ok && sres.body.result?.driver === false && sres.body.result?.changed === true && !after.driver && after.beta === true, 'demoted → claim removed, other claims kept');
+  sres = await callRaw('syncDriverAccess', null, {});
+  check(!sres.ok && sres.body.error?.status === 'UNAUTHENTICATED', 'signed out → refused');
 
   if (failed) { console.error('\nFAILED'); process.exit(1); }
   console.log('\nAll driver-account checks passed');

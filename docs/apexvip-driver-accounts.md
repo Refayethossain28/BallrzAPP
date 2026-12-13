@@ -15,7 +15,8 @@ sign in with), and optionally phone, vehicle and number plate.
 2. Writes `users/{uid}`: `role: 'driver'`, name, email, phone, vehicle, reg,
    `market: 'london'`, `driverSince`, `addedBy`.
 3. Writes `drivers/{uid}` (`status: 'offline'`), so they show in the Drivers
-   list straight away.
+   list straight away, and puts the `driver` claim on the sign-in (see
+   *Document uploads* below).
 4. Makes a link for them to choose a password, which then leads back to the
    driver app. The link works for **one hour**.
 5. Emails them the link through SendGrid, when `SENDGRID_API_KEY` is set. If it
@@ -44,6 +45,26 @@ owner only.
 - **Payouts:** Profile → Set up payouts (Stripe). See `apexvip-driver-payouts.md`.
 - **Going online:** blocked until the team approves their documents and adds an
   in-date vehicle (admin console → Drivers → open the driver).
+
+## Document uploads
+
+Drivers upload their documents and in-car photos to Storage under
+`driver-docs/<uid>/…`. `storage.rules` lets only that driver upload there:
+- images or PDFs, under 10 MB;
+- never replacing or deleting a file;
+- only when their sign-in carries the `driver` claim.
+
+Storage rules can't read `users/<uid>.role` without an extra IAM grant (which
+the CI deploy can't make), so the claim carries the role:
+
+- `createDriverAccount` sets it.
+- `syncDriverAccess` (callable, the signed-in user) copies it from
+  `users/<uid>.role`, and removes it if they're no longer a driver. The driver
+  app calls it after sign-in when the claim is missing, and once more if an
+  upload is refused. That covers drivers added before the claim existed, or
+  made by hand in the Firebase console.
+
+Tests: `npm --prefix functions run test:rules:storage`.
 
 ## Setup
 
