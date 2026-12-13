@@ -56,6 +56,7 @@ service cloud.firestore {
       // would let one payment back another journey.
       function bookingFinancials() {
         return ['baseFare', 'price', 'discount', 'vat', 'promoApplied', 'clientId',
+                'voucherCode',
                 'squarePaymentId', 'paymentStatus', 'ref', 'currency',
                 'paymentProvider', 'stripePaymentIntentId', 'stripeSetupIntentId',
                 'apexRedeemed', 'convoyId', 'convoyVan', 'convoyTotal']
@@ -68,7 +69,7 @@ service cloud.firestore {
         return ['paymentVerified', 'paymentCapturedAt', 'paymentAuthorizedAt', 'paymentFailReason',
                 'paymentManagedAt', 'paymentManagedBy', 'paymentCoveredBy', 'paymentChargeAttempt',
                 'stripeCustomerId', 'stripePaymentMethodId', 'stripeAmountMinor', 'stripeCapturedMinor',
-                'stripePickupAtMs', 'fareFlagged', 'fareFlagReason'];
+                'stripePickupAtMs', 'fareFlagged', 'fareFlagReason', 'voucherVerified'];
       }
       // A cancellation is final for clients and drivers, and only the
       // operations team can mark one as theirs (which waives the late fee).
@@ -288,6 +289,20 @@ service cloud.firestore {
     // Corporate accounts — managed entirely from the ops console.
     match /corporates/{id} {
       allow read, write: if isAdmin();
+    }
+
+    // Vouchers — created and managed from the ops console. Clients never read
+    // the list (no browsing for codes): they ask checkVoucher about one code.
+    // Uses are counted only by Cloud Functions, so an admin edit can't
+    // rewrite who redeemed what.
+    match /vouchers/{code} {
+      allow read, create, delete: if isAdmin();
+      allow update: if isAdmin()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['used', 'lastUsedAt']);
+      match /redemptions/{id} {
+        allow read: if isAdmin();
+        allow write: if false;
+      }
     }
 
     // ---------------------------------------------------------------------

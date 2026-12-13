@@ -17,6 +17,8 @@ import {
   configuredSecret, secretValue,
   pickupAt, stripeCheckoutMode, dueForAuthorization, expectedCashMinor,
   cancellationOutcome, lateCancelFeeMinor, trustedPickupAt,
+  normalizeVoucherCode, validVoucherCode, londonToday, voucherProblem, voucherMessage,
+  voucherDiscount, voucherLabel, voucherFareProblem,
 } from './logic.ts';
 
 test('ApexCoin earn rates: tiered % for clients, flat % at 2dp for drivers', () => {
@@ -310,4 +312,57 @@ test('configuredSecret: the `unset` placeholder and blanks read as not configure
   assert.equal(configuredSecret('  rk_live_abc \n'), 'rk_live_abc');
   assert.equal(secretValue({ value: () => 'unset' }), '');
   assert.equal(secretValue({ value: () => 'sk_test_x' }), 'sk_test_x');
+});
+
+test('vouchers: codes normalise to upper case letters, digits and dashes', () => {
+  assert.equal(normalizeVoucherCode(' vip-7k2q 9m '), 'VIP-7K2Q9M');
+  assert.equal(normalizeVoucherCode('welcome£10!'), 'WELCOME10');
+  assert.equal(normalizeVoucherCode(null), '');
+  assert.equal(normalizeVoucherCode('A'.repeat(40)).length, 24);
+  assert.equal(validVoucherCode('VIP-7K2Q9M'), true);
+  assert.equal(validVoucherCode('AB'), false);
+  assert.equal(validVoucherCode('-ABC'), false);
+  assert.equal(londonToday(new Date('2026-06-30T23:30:00Z')), '2026-07-01'); // BST
+  assert.equal(londonToday(new Date('2026-12-31T23:30:00Z')), '2026-12-31'); // GMT
+});
+
+test('vouchers: usable only while active, in date and with uses left', () => {
+  const v = { kind: 'percent', value: 20, maxUses: 1, used: 0, expires: '2026-12-31', active: true };
+  assert.equal(voucherProblem(v, '2026-12-31'), '');
+  assert.equal(voucherProblem(v, '2027-01-01'), 'expired');
+  assert.equal(voucherProblem({ ...v, used: 1 }, '2026-12-01'), 'used_up');
+  assert.equal(voucherProblem({ ...v, maxUses: 0, used: 999 }, '2026-12-01'), ''); // no limit
+  assert.equal(voucherProblem({ ...v, active: false }, '2026-12-01'), 'inactive');
+  assert.equal(voucherProblem({ ...v, expires: '' }, '2030-01-01'), '');
+  assert.equal(voucherProblem({ ...v, kind: 'free' }, '2026-12-01'), 'invalid');
+  assert.equal(voucherProblem({ ...v, value: 0 }, '2026-12-01'), 'invalid');
+  assert.equal(voucherProblem({ ...v, value: 150 }, '2026-12-01'), 'invalid');
+  assert.equal(voucherProblem(null, '2026-12-01'), 'not_found');
+  assert.equal(voucherMessage('used_up'), 'This voucher has already been used');
+  assert.equal(voucherMessage('not_found'), "That code isn't valid");
+});
+
+test('vouchers: percentage rounds to the pound, fixed amounts never exceed the fare', () => {
+  assert.equal(voucherDiscount({ kind: 'percent', value: 20 }, 185), 37);
+  assert.equal(voucherDiscount({ kind: 'percent', value: 15 }, 225), 34);
+  assert.equal(voucherDiscount({ kind: 'percent', value: 100 }, 225), 225);
+  assert.equal(voucherDiscount({ kind: 'amount', value: 25 }, 225), 25);
+  assert.equal(voucherDiscount({ kind: 'amount', value: 500 }, 225), 225);
+  assert.equal(voucherDiscount({ kind: 'amount', value: 12.5 }, 90), 12.5);
+  assert.equal(voucherDiscount({ kind: 'nope', value: 50 }, 225), 0);
+  assert.equal(voucherLabel({ kind: 'percent', value: 20 }), '20% off');
+  assert.equal(voucherLabel({ kind: 'amount', value: 25 }), '£25 off');
+  assert.equal(voucherLabel({ kind: 'amount', value: 12.5 }), '£12.50 off');
+});
+
+test('vouchers: a booking may not take more off than its voucher allows', () => {
+  const pct = { kind: 'percent', value: 20 };
+  assert.equal(voucherFareProblem(pct, { base: 185, discount: 37, price: 148 }), '');
+  assert.equal(voucherFareProblem(pct, { base: 185, discount: 37.5, price: 147.5 }), ''); // rounding slack
+  assert.match(voucherFareProblem(pct, { base: 185, discount: 60, price: 125 }), /more than the voucher allows/);
+  assert.match(voucherFareProblem(pct, { base: 185, discount: 37, price: 100 }), /below the fare/);
+  const free = { kind: 'amount', value: 300 };
+  assert.equal(voucherFareProblem(free, { base: 225, discount: 225, price: 0 }), '');
+  // A convoy checks the whole party: per-van splits that sum to the discount pass.
+  assert.equal(voucherFareProblem({ kind: 'amount', value: 50 }, { base: 600, discount: 49.98, price: 550.02 }), '');
 });

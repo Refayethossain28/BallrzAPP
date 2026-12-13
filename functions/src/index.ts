@@ -40,6 +40,10 @@ export { vaultOpen, vaultExec, vaultLookup, vaultSend, vaultPayIn } from './vaul
 // offline-verifiable unlock code and emails it to the buyer. See ./atlas.ts.
 export { atlasProWebhook, atlasClipPublish } from './atlas.js';
 import { SENDGRID_API_KEY } from './email.js';
+import { redeemBookingVoucher, releaseBookingVoucher } from './vouchers.js';
+// Voucher codes the ops team gives out: checked by the client, counted and
+// verified when the booking is made. See ./vouchers.ts.
+export { checkVoucher } from './vouchers.js';
 
 import {
   round5, isoPlusDays, computeFareBounds, driverEarning, dispatchPay,
@@ -653,6 +657,8 @@ async function settleConvoyCoverage(convoyId: string, clientId: string): Promise
     for (const v of vans) {
       if (v.id === leadDoc?.id) continue;
       const cur = v.data() as Booking;
+      // A van a voucher covers in full has nothing to collect either way.
+      if (cur.paymentStatus === 'voucher') continue;
       const want = covered ? 'covered_by_lead' : 'pending';
       if (cur.paymentStatus !== want) {
         tx.set(v.ref, { paymentStatus: want, paymentCoveredBy: covered ? leadDoc!.id : null }, { merge: true });
@@ -1057,6 +1063,11 @@ export const onBookingWrite = onDocumentWritten(
     // (rules make jobs/open_jobs driver/admin-only): retract the open_job so no
     // new driver claims it, and mark any claimed job cancelled so the driver's
     // app drops it before they drive to a dead pickup.
+    // A booking cancelled before it ran gives its voucher use back.
+    if (kind === 'cancelled' && after && after.voucherCode) {
+      await releaseBookingVoucher(event.params.bookingId, after).catch((err) =>
+        logger.error('voucher release', { booking: event.params.bookingId, err: errMessage(err) }));
+    }
     if (kind === 'cancelled') {
       const db = admin.firestore();
       await db.collection('open_jobs').doc(event.params.bookingId).delete().catch(() => {});
@@ -1759,8 +1770,23 @@ export const onBookingCreated = onDocumentCreated(
   let fareProblem = '';
   let payWrite: Record<string, unknown> | null = null;
   const hasStripeIntent = !!(b.stripePaymentIntentId || b.stripeSetupIntentId);
-  if (dispatchable && (price < floor || price > ceiling)) {
-    fareProblem = `price £${price} outside permitted range £${floor}–£${ceiling}`;
+  // A voucher booking: count the use and check the discount first. Its fare
+  // before the voucher is what must sit inside the rate card's range.
+  let voucherOk = false;
+  if (b.voucherCode) {
+    try {
+      fareProblem = await redeemBookingVoucher(event.params.bookingId, b);
+      voucherOk = !fareProblem;
+    } catch (err) {
+      logger.error('voucher check failed', { booking: event.params.bookingId, err: errMessage(err) });
+      fareProblem = 'voucher could not be checked';
+    }
+  }
+  const fareToBound = voucherOk ? (Number(b.baseFare) || price) : price;
+  if (fareProblem) {
+    // Voucher problem: flagged below.
+  } else if (dispatchable && (fareToBound < floor || fareToBound > ceiling)) {
+    fareProblem = `price £${fareToBound} outside permitted range £${floor}–£${ceiling}`;
   } else if (b.squarePaymentId) {
     // A prepaid booking must have actually paid its own fare: fetch the payment
     // and compare the authorized amount to the booking price.
@@ -1802,6 +1828,11 @@ export const onBookingCreated = onDocumentCreated(
   const isSiblingVan = !!b.convoyId && Number(b.convoyVan) > 1;
   if (!fareProblem && !hasStripeIntent && !b.squarePaymentId && !isSiblingVan && b.paymentStatus && b.paymentStatus !== 'pending') {
     payWrite = { paymentStatus: 'pending' };
+  }
+  // A voucher that covers the whole fare leaves nothing to collect.
+  if (!fareProblem && voucherOk) {
+    const free = price <= 0 && !hasStripeIntent && !b.squarePaymentId;
+    payWrite = { ...(payWrite || {}), voucherVerified: true, ...(free ? { paymentStatus: 'voucher' } : {}) };
   }
   if (!fareProblem && payWrite) await snap.ref.set(payWrite, { merge: true });
   if (!fareProblem && b.convoyId) {
