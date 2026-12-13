@@ -30,7 +30,7 @@ driver's Stripe account → their bank on Stripe's payout schedule
 | Card trip (Stripe), driver set up | **Automatically when the trip ends**, from that trip's own card charge. Works even while the charge is still settling — the money reaches the driver when the charge does. |
 | Convoy van | From the lead van's charge (the lead pays for the whole party). A van that finishes before the lead is paid once the lead's payment is taken. |
 | Driver's share bigger than what the card paid (e.g. mostly ApexCoin) | Waits for **Pay out**, then from the Stripe balance. |
-| Cash, Square, voucher-covered, ApexCoin cash-outs | Wait for **Pay out**, then from the Stripe balance. |
+| Team-made bookings (admin console, WhatsApp desk), Square, voucher-covered, ApexCoin cash-outs | Wait for **Pay out**, then from the Stripe balance. |
 | Driver hasn't finished Stripe setup | Waits; the admin list says so. Pay out re-checks Stripe, so it works as soon as they finish. |
 
 The share is the driver's percentage of the fare before any voucher
@@ -93,8 +93,9 @@ is saved on its row (`autoPayNote`) and shown on the admin Payouts screen.
 booking triggers and payout callables against a small fake Stripe API on
 127.0.0.1 (`STRIPE_TEST_API`, honoured only inside the Functions emulator).
 
-## Open question
-Pay-on-arrival / cash trips still put the driver's share on the ledger as owed.
-If the chauffeur keeps the cash, paying that share again from the balance would
-pay them twice — settle how cash trips should be treated before pressing Pay
-out for them.
+## Cash trips
+Pay on arrival is switched off for clients, so new client trips are card (or
+fully covered by ApexCoin / a voucher). Bookings the team makes in the admin
+console or WhatsApp desk still have no card payment: their driver's share waits
+for Pay out and comes from the Stripe balance. If a chauffeur collected cash on
+one, don't pay it out as well.

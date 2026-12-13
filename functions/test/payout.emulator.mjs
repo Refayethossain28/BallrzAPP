@@ -5,8 +5,9 @@
  * STRIPE_TEST_API, honoured only inside the emulator) and runs real trips
  * through the booking triggers and payout callables:
  *   1. A card trip pays its driver from its own charge when it completes.
- *   2. A trip the card payment can't cover, a cash trip, and a driver with no
- *      payout account stay owed, each with the reason.
+ *   2. A trip the card payment can't cover, a team-made trip, and a driver
+ *      with no payout account stay owed, each with the reason. With pay on
+ *      arrival off, a client booking with no card payment goes to review.
  *   3. A convoy van that finishes before the lead is paid once the lead's
  *      payment is taken, from the lead's charge.
  *   4. A transfer whose answer was lost is found again, never sent twice.
@@ -262,15 +263,29 @@ async function main() {
   const r2 = await settledRow(t2);
   check(r2 && r2.status === 'owed' && /more than is left/.test(r2.autoPayNote || ''), `share bigger than the card payment stays owed (${r2 && r2.autoPayNote})`);
   check(tripTransfers(t2).length === 0, 'no transfer attempted beyond the charge');
-  const t3 = await addBooking(booking('p-client-3', 'APX-P003', { paymentMethod: 'cash' }));
+  // A booking the team made (admin console / WhatsApp desk): no card payment.
+  const t3 = await addBooking(booking('p-admin', 'APX-P003', { source: 'whatsapp' }));
+  check(!(await bookingData(t3)).fareFlagged, 'a booking the team made needs no card payment');
   await complete(t3, 'p-driver-a');
   const r3 = await settledRow(t3);
-  check(r3 && r3.status === 'owed' && /Not paid by card/.test(r3.autoPayNote || ''), `cash trip stays owed (${r3 && r3.autoPayNote})`);
+  check(r3 && r3.status === 'owed' && /Not paid by card/.test(r3.autoPayNote || ''), `team-made trip stays owed (${r3 && r3.autoPayNote})`);
   const pi4 = hold('p-client-4', 'APX-P004', 15000);
   const t4 = await addBooking(booking('p-client-4', 'APX-P004', { stripePaymentIntentId: pi4.id }), { verified: true });
   await complete(t4, 'p-driver-b');
   const r4 = await settledRow(t4);
   check(r4 && r4.status === 'owed' && /not set up payouts/.test(r4.autoPayNote || ''), `driver without a payout account stays owed (${r4 && r4.autoPayNote})`);
+
+  // Pay on arrival is off: a client booking with no card payment goes to review.
+  const cash = await addBooking(booking('p-client-8', 'APX-P008', { paymentMethod: 'cash' }));
+  const fc = await waitFor(async () => { const d = await bookingData(cash); return d.fareFlagged ? d : null; });
+  check(fc && /pay on arrival is switched off/.test(fc.fareFlagReason || '') && fc.paymentStatus === 'review', `client booking with no card payment flagged (${fc && fc.fareFlagReason})`);
+  await sleep(800);
+  check(!(await db.doc(`open_jobs/${cash}`).get()).exists, 'and not sent to drivers');
+  // Fully covered by ApexCoin: nothing to pay, so no card needed.
+  await db.doc('coin_ledger/redeem_p-client-9_APX-P009').set({ uid: 'p-client-9', type: 'redeem', amount: 150, ref: 'APX-P009' });
+  const coinsOnly = await addBooking(booking('p-client-9', 'APX-P009'));
+  const jc = await waitFor(async () => (await db.doc(`open_jobs/${coinsOnly}`).get()).exists);
+  check(jc && !(await bookingData(coinsOnly)).fareFlagged, 'a booking ApexCoin pays in full is dispatched');
 
   // ── 3. Convoy: a van that finishes first is paid when the lead completes ──
   console.log('→ convoy…');

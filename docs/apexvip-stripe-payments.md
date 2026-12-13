@@ -43,8 +43,14 @@ admins can use, and every click is its own idempotent Stripe request.
 Cancelling from the admin console marks the cancellation as the team's, so it
 never takes a late fee. Clients can't set that marker themselves.
 
+**Pay on arrival is switched off.** Clients pay by card (or ApexCoin / a
+voucher that covers the whole fare). A client booking that names no card
+payment and still owes something is flagged for review and not dispatched
+(`onBookingCreated`) — so an old copy of the app can't create a cash trip.
+Bookings the team makes in the admin console or WhatsApp desk are exempt.
+
 A failed or declined card never confirms a booking. The client sees why and
-can try another card or choose Pay on arrival. If the card step succeeds but
+can try another card. If the card step succeeds but
 the booking can't be saved (for example, the connection drops), the Pay button
 becomes **Finish booking**. It saves the booking with the same card
 authorisation, so the client is never charged twice. The pay buttons are locked
@@ -65,8 +71,7 @@ until the team clears it, for example with **Collect fare** for the balance.
    `PAYMENTS.stripePublishableKey` in `apexvip-client.html`. It is public by
    design. The app checks it against the server's key mode: while the server
    still has a test secret key (or none), the payment screen says card payments
-   are being set up and offers Pay on arrival, rather than a form that can't
-   load.
+   are being set up, rather than a form that can't load.
 4. **Apple Pay** (optional, web). Dashboard → Settings → Payment method
    domains → add `apexvip.uk`. Download the domain-association file Stripe
    provides and commit it as

@@ -34,7 +34,7 @@ export interface Booking {
   ref?: string;
   bookingRef?: string;
   squarePaymentId?: string;
-  /** 'stripe' for bookings paid through Stripe; absent for Square / pay on arrival. */
+  /** 'stripe' for bookings paid through Stripe; absent for Square and bookings the team makes. */
   paymentProvider?: string;
   /** pending | authorized | card_saved | captured | auth_failed | capture_failed |
    *  released | not_charged | cancel_fee_review | cancel_fee_captured | refunded |

@@ -1835,9 +1835,21 @@ export const onBookingCreated = onDocumentCreated(
     }
   }
   // Payment state is the server's to say. A booking naming no payment reads
-  // 'pending' (paid on arrival) whatever the client wrote; a convoy's sibling
-  // vans take their state from the lead van (settleConvoyCoverage).
+  // 'pending' whatever the client wrote; a convoy's sibling vans take their
+  // state from the lead van (settleConvoyCoverage).
   const isSiblingVan = !!b.convoyId && Number(b.convoyVan) > 1;
+  // Pay on arrival is switched off: a client's booking with anything left to
+  // pay must carry a card payment, or it goes to the team for review instead
+  // of a driver (an old copy of the app can still offer the button). Bookings
+  // the team makes (admin console, WhatsApp desk) are theirs to collect. Only
+  // enforced while card payments are on, so a site with no Stripe key still
+  // takes bookings.
+  if (!fareProblem && dispatchable && !hasStripeIntent && !b.squarePaymentId && !isSiblingVan && stripeClient()) {
+    const owes = expectedCashMinor(b, await coinsRedeemedFor(b.clientId, b.ref)) > 0;
+    if (owes && !(await isAdminUid(String(b.clientId || '')))) {
+      fareProblem = 'no card payment — pay on arrival is switched off';
+    }
+  }
   if (!fareProblem && !hasStripeIntent && !b.squarePaymentId && !isSiblingVan && b.paymentStatus && b.paymentStatus !== 'pending') {
     payWrite = { paymentStatus: 'pending' };
   }
