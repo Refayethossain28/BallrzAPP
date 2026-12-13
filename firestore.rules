@@ -58,27 +58,44 @@ service cloud.firestore {
         return ['baseFare', 'price', 'discount', 'vat', 'promoApplied', 'clientId',
                 'squarePaymentId', 'paymentStatus', 'ref', 'currency',
                 'paymentProvider', 'stripePaymentIntentId', 'stripeSetupIntentId',
-                'stripeCustomerId', 'stripePaymentMethodId', 'stripeAmountMinor',
-                'paymentVerified', 'paymentCapturedAt', 'paymentFailReason',
-                'apexRedeemed', 'convoyTotal', 'fareFlagged', 'fareFlagReason'];
+                'apexRedeemed', 'convoyId', 'convoyVan', 'convoyTotal']
+          .concat(serverPaymentFields());
+      }
+      // Written only by Cloud Functions once the payment is checked at Stripe;
+      // a client may not set them even when creating the booking, or a booking
+      // could arrive pre-verified, pre-captured, or carrying someone's card.
+      function serverPaymentFields() {
+        return ['paymentVerified', 'paymentCapturedAt', 'paymentAuthorizedAt', 'paymentFailReason',
+                'paymentManagedAt', 'paymentManagedBy', 'paymentCoveredBy', 'paymentChargeAttempt',
+                'stripeCustomerId', 'stripePaymentMethodId', 'stripeAmountMinor', 'stripeCapturedMinor',
+                'stripePickupAtMs', 'fareFlagged', 'fareFlagReason'];
+      }
+      // A cancellation is final for clients and drivers, and only the
+      // operations team can mark one as theirs (which waives the late fee).
+      function cancellationOk() {
+        return !(resource.data.get('status', '') == 'cancelled' && request.resource.data.get('status', '') != 'cancelled')
+          && (!touched().hasAny(['cancelledBy']) || request.resource.data.cancelledBy == 'client');
       }
       function touched() { return request.resource.data.diff(resource.data).affectedKeys(); }
       // A client may edit only their own booking, and not the financials, the
       // driver-assignment fields, or their own driver rating.
       function clientBookingUpdateOk() {
         return !touched().hasAny(bookingFinancials())
-          && !touched().hasAny(['driverId', 'driverName', 'driverPlate', 'driverRating']);
+          && !touched().hasAny(['driverId', 'driverName', 'driverPlate', 'driverRating'])
+          && cancellationOk();
       }
       // A driver may edit an assigned booking's status/assignment only — never
       // the financials, and never the client's rating of them.
       function driverBookingUpdateOk() {
         return !touched().hasAny(bookingFinancials())
-          && !touched().hasAny(['clientName', 'clientEmail', 'rating', 'ratingComment', 'ratedBy', 'driverRating']);
+          && !touched().hasAny(['clientName', 'clientEmail', 'rating', 'ratingComment', 'ratedBy', 'driverRating', 'cancelledBy'])
+          && !(resource.data.get('status', '') == 'cancelled' && request.resource.data.get('status', '') != 'cancelled');
       }
       // Admins (ops console New Booking / Quick Intake) create bookings for
       // clients; a client may only create their own.
       allow create: if isAdmin()
-        || (signedIn() && request.resource.data.clientId == request.auth.uid);
+        || (signedIn() && request.resource.data.clientId == request.auth.uid
+            && !request.resource.data.keys().hasAny(serverPaymentFields().concat(['cancelledBy'])));
       // NOTE: drivers deliberately can NOT read unassigned bookings — those
       // carry the client's email/phone/home pickup. Dispatch goes through
       // open_jobs (which strips PII); claiming is an update, not a read.

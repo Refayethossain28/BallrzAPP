@@ -505,6 +505,9 @@ function startAdminListeners(){
         serviceType:safeToken(x.serviceType,'airport'),serviceLabel:esc(x.serviceLabel||'Airport Transfer'),
         priceNum:Number(x.price)||0,fareFlagged:!!x.fareFlagged,source:safeToken(x.source,''),
         payProvider:safeToken(x.paymentProvider,''),payStatus:safeToken(x.paymentStatus,'pending'),
+        // The money buttons follow the Stripe ids, not paymentProvider: the
+        // server verifies any booking that names an intent.
+        hasStripe:!!(x.stripePaymentIntentId||x.stripeSetupIntentId),convoyId:esc(x.convoyId||''),
         payFail:esc(String(x.paymentFailReason||x.fareFlagReason||'').slice(0,200)),
         _sourceText:esc(String(x.sourceText||'').slice(0,1500)),
         price:esc(priceStr),ref:esc(x.ref||d.id),location:esc(x.location||''),currency:x.currency||'GBP',
@@ -723,6 +726,7 @@ function payBadge(s){
     released:'tag-gray Hold released',not_charged:'tag-gray Not charged',cancel_fee_review:'tag-amber Late cancel: decide fee',
     cancel_fee_captured:'tag-gold Late fee charged',refund_review:'tag-amber Cancelled after charge',
     refunded:'tag-gray Refunded',partially_refunded:'tag-gray Part refunded',review:'tag-red Review',
+    unverified:'tag-amber Payment unverified',covered_by_lead:'tag-green Paid with lead van',
   };
   const v=m[s]||('tag-gray '+safeToken(s,'unknown'));const[c,...r]=v.split(' ');
   return`<span class="tag ${c}">${esc(r.join(' '))}</span>`;
@@ -2002,15 +2006,16 @@ function showBooking(id){const b=BOOKINGS.find(x=>x.id===id);if(!b)return;
   openModal(`<div>
     <div style="font-size:17px;font-weight:700;margin-bottom:18px">Booking ${b.id}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px">
-      ${[['Client',b.client],['Vehicle',b.vehicle],['Pickup',b.pickup],['Driver',b.driver],['Drop-off',b.dropoff],['Date & Time',b.date+' '+b.time],['Price',`<span style="color:var(--gold);font-weight:700">${b.price}</span>`],['Status',badge(b.status)],['Payment',payBadge(b.payStatus)+(b.payProvider==='stripe'?' <span style="font-size:11px;color:var(--fg-subtle)">Stripe</span>':'')],b.location?['Market',b.location==='dubai'?'Dubai':'London']:null].filter(Boolean).map(([l,v])=>`<div><div style="font-size:10px;color:var(--fg-subtle);margin-bottom:4px;letter-spacing:.5px">${l.toUpperCase()}</div><div style="font-size:14px;font-weight:500">${v}</div></div>`).join('')}
+      ${[['Client',b.client],['Vehicle',b.vehicle],['Pickup',b.pickup],['Driver',b.driver],['Drop-off',b.dropoff],['Date & Time',b.date+' '+b.time],['Price',`<span style="color:var(--gold);font-weight:700">${b.price}</span>`],['Status',badge(b.status)],['Payment',payBadge(b.payStatus)+(b.hasStripe?' <span style="font-size:11px;color:var(--fg-subtle)">Stripe</span>':'')],b.location?['Market',b.location==='dubai'?'Dubai':'London']:null].filter(Boolean).map(([l,v])=>`<div><div style="font-size:10px;color:var(--fg-subtle);margin-bottom:4px;letter-spacing:.5px">${l.toUpperCase()}</div><div style="font-size:14px;font-weight:500">${v}</div></div>`).join('')}
     </div>
     ${b.source==='whatsapp'&&b._sourceText?`<div style="background:rgba(37,211,102,.06);border:1px solid rgba(37,211,102,.2);border-radius:12px;padding:12px 14px;margin-bottom:18px">
       <div style="font-size:10px;color:#25D366;font-weight:700;letter-spacing:.5px;margin-bottom:6px;display:flex;align-items:center;gap:5px">${lineIcon('chat',12)}ORIGINAL WHATSAPP MESSAGE</div>
       <div style="font-size:12px;color:var(--fg-dim);line-height:1.6;white-space:pre-wrap;max-height:160px;overflow-y:auto">${b._sourceText}</div>
     </div>`:''}
     ${b.payFail?`<div style="font-size:12px;color:var(--fg-dim);margin-bottom:14px">${b.payFail}</div>`:''}
-    ${b.payProvider==='stripe'?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-      ${['authorized','card_saved','cancel_fee_review','auth_failed'].includes(b.payStatus)?`<button class="btn btn-glass btn-sm" onclick="manageBookingPayment('${b.docId}','release')">Release hold</button>`:''}
+    ${b.hasStripe?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      ${['capture_failed','auth_failed','cancel_fee_review','review','unverified'].includes(b.payStatus)?`<button class="btn btn-gold btn-sm" onclick="manageBookingPayment('${b.docId}','collect')">Collect fare</button>`:''}
+      ${['authorized','card_saved','cancel_fee_review','auth_failed','review','unverified'].includes(b.payStatus)?`<button class="btn btn-glass btn-sm" onclick="manageBookingPayment('${b.docId}','release')">Release hold</button>`:''}
       ${b.payStatus==='cancel_fee_review'?`<button class="btn btn-gold btn-sm" onclick="manageBookingPayment('${b.docId}','charge_fee')">Charge 50% late-cancellation fee</button>`:''}
       ${['captured','cancel_fee_captured','refund_review','partially_refunded'].includes(b.payStatus)?`<button class="btn btn-glass btn-sm" onclick="manageBookingPayment('${b.docId}','refund')">Refund</button>`:''}
     </div>`:''}
@@ -2023,22 +2028,40 @@ function showBooking(id){const b=BOOKINGS.find(x=>x.id===id);if(!b)return;
 
 // Stripe money actions run server-side (manageBookingPayment checks the admin
 // role and the payment's real state at Stripe).
+let _payActionBusy=false;
 async function manageBookingPayment(docId,action){
-  const words={release:'Release the hold on this card?',charge_fee:'Charge the 50% late-cancellation fee to this card?',refund:''}[action];
+  if(_payActionBusy)return;
+  const bk=BOOKINGS.find(x=>x.docId===docId)||{};
+  const active=bk.status&&!['cancelled','completed'].includes(bk.status);
+  const convoy=bk.convoyId?' This is the lead van of a convoy: the card covers the whole party.':'';
   let amount;
-  if(action==='refund'){
-    const v=prompt('Refund amount in £ (leave blank for a full refund):','');
+  if(action==='refund'||action==='collect'){
+    const v=prompt(action==='refund'
+      ?'Refund amount in £ (leave blank for a full refund):'
+      :'Amount to collect in £ (leave blank for the full fare still owed).'+convoy,'');
     if(v===null)return;
     if(v.trim()!==''){amount=Number(v.replace(/[£,\s]/g,''));if(!(amount>0)){showToast('Enter a valid amount','error');return;}}
-  }else if(!confirm(words))return;
+  }else{
+    const words={
+      release:active
+        ?'Release this card? The journey is still booked, so it will NOT be charged by card when it completes. Collect payment another way.'
+        :'Release the hold on this card?',
+      charge_fee:'Charge the 50% late-cancellation fee to this card?'+convoy,
+    }[action];
+    if(!confirm(words))return;
+  }
   if(!FIREBASE_ENABLED||!fns){showToast('Not connected to the backend','error');return;}
+  // One key per click: a network retry of this click replays at Stripe, a
+  // second click is a new action.
+  const idempotencyKey=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():(docId+'-'+action+'-'+Date.now()+'-'+Math.random().toString(36).slice(2));
+  _payActionBusy=true;
   try{
-    const r=await fns.httpsCallable('manageBookingPayment')({bookingId:docId,action,...(amount!=null?{amount}:{})});
+    const r=await fns.httpsCallable('manageBookingPayment')({bookingId:docId,action,idempotencyKey,...(amount!=null?{amount}:{})});
     closeModal();
-    showToast({release:'Hold released',charge_fee:'Late-cancellation fee charged',refund:'Refund issued'}[action]+' · '+(r.data?.paymentStatus||''),'success');
+    showToast({release:'Card released',charge_fee:'Late-cancellation fee charged',collect:'Fare collected',refund:'Refund issued'}[action]+' · '+(r.data?.paymentStatus||''),'success');
   }catch(e){
     showToast((e&&e.message)||'Payment action failed','error');
-  }
+  }finally{_payActionBusy=false;}
 }
 
 function adminCancelBooking(docId,id){
@@ -2048,7 +2071,8 @@ function adminCancelBooking(docId,id){
   if(bk)bk.status='cancelled';
   render();
   if(FIREBASE_ENABLED&&docId){
-    db.collection('bookings').doc(docId).update({status:'cancelled',cancelledAt:firebase.firestore.FieldValue.serverTimestamp()}).catch(reportError);
+    // cancelledBy 'ops': an operations cancellation never triggers the late fee.
+    db.collection('bookings').doc(docId).update({status:'cancelled',cancelledBy:'ops',cancelledAt:firebase.firestore.FieldValue.serverTimestamp()}).catch(reportError);
     db.collection('open_jobs').where('bookingDocId','==',docId).get().then(s=>s.docs.forEach(d=>d.ref.update({status:'cancelled'}).catch(reportError))).catch(reportError);
   }
 }

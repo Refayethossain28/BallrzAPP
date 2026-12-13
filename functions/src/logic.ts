@@ -390,25 +390,44 @@ export function dueForAuthorization(date: unknown, time: unknown, now: Date = ne
 }
 
 /**
- * The card amount a booking should have been authorized for, in pence: the
- * party total for a convoy's lead van (the payment covers every van), less any
- * ApexCoin applied at checkout.
+ * The card amount a booking must be covered by, in pence: its own fare, or for
+ * a convoy's lead van the larger of its fare and the party total, less the
+ * ApexCoin actually redeemed (read from the coin ledger, never the booking).
+ * Taking the larger means a client-written total can only raise the bar.
  */
-export function expectedCashMinor(b: { price?: unknown; convoyTotal?: unknown; apexRedeemed?: unknown }): number {
-  const total = Number(b.convoyTotal ?? b.price) || 0;
-  const coins = Math.max(0, Number(b.apexRedeemed) || 0);
+export function expectedCashMinor(
+  b: { price?: unknown; convoyTotal?: unknown; convoyId?: unknown; convoyVan?: unknown },
+  coinsRedeemed = 0,
+): number {
+  const price = Number(b.price) || 0;
+  const isLead = !!b.convoyId && Number(b.convoyVan) === 1;
+  const total = isLead ? Math.max(price, Number(b.convoyTotal) || 0) : price;
+  const coins = Math.max(0, Number(coinsRedeemed) || 0);
   return Math.max(0, Math.round((total - coins) * 100));
 }
 
 /**
+ * The pickup time to act on: the earlier of the one fixed at checkout and the
+ * booking's current date/time, so editing the booking can never push back an
+ * authorization or move a cancellation outside the fee window.
+ */
+export function trustedPickupAt(fixedMs: unknown, date: unknown, time: unknown): Date | null {
+  const fixed = Number(fixedMs) > 0 ? new Date(Number(fixedMs)) : null;
+  const now = pickupAt(date, time);
+  if (fixed && now) return fixed.getTime() <= now.getTime() ? fixed : now;
+  return fixed || now;
+}
+
+/**
  * What a cancellation does to the payment: 'release' frees the hold (outside
- * the free window, or cancelled by the operator); 'fee_review' keeps it for
- * the team to charge the late-cancellation fee or release.
+ * the free window, or cancelled by the operations team); 'fee_review' keeps it
+ * for the team to charge the late-cancellation fee or release. Only the team
+ * can mark a cancellation as theirs ('ops'); anything else follows the window.
  */
 export function cancellationOutcome(
   pickup: Date | null, cancelledAt: Date, cancelledBy: unknown,
 ): 'release' | 'fee_review' {
-  if (cancelledBy !== 'client' || !pickup) return 'release';
+  if (cancelledBy === 'ops' || !pickup) return 'release';
   return pickup.getTime() - cancelledAt.getTime() >= FREE_CANCEL_HOURS * 3600000 ? 'release' : 'fee_review';
 }
 

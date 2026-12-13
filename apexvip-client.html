@@ -4164,7 +4164,7 @@ payment: () => {
       <div style="font-size:11px;color:var(--fg-4)">or</div>
       <div style="flex:1;height:1px;background:var(--divider)"></div>
     </div>
-    <button onclick="payOnArrival()" style="width:100%;padding:15px;background:transparent;border:1px solid var(--border);border-radius:16px;color:var(--fg-2);font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:32px">
+    <button onclick="payOnArrival()" ${_payInFlight?'disabled':''} style="width:100%;padding:15px;background:transparent;border:1px solid var(--border);border-radius:16px;color:var(--fg-2);font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:32px">
       <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2z"/></svg>
       Pay on Arrival
     </button>`}
@@ -4172,7 +4172,7 @@ payment: () => {
 
   <div style="height:90px"></div>
   <div style="position:fixed;bottom:0;left:0;right:0;padding:12px 22px calc(env(safe-area-inset-bottom,0px) + 16px);background:var(--bg);border-top:1px solid var(--border);z-index:100">
-    <button id="sq-pay-btn" class="btn btn-gold" onclick="runCardPayment()">${fullyCovered?`Confirm · ${quote.redeemed} APEX`:`Pay £${quote.cashDue}`}</button>
+    <button id="sq-pay-btn" class="btn btn-gold" onclick="runCardPayment()" ${_payInFlight?'disabled':''}>${fullyCovered?`Confirm · ${quote.redeemed} APEX`:`Pay £${quote.cashDue}`}</button>
   </div>
 </div>`;
 },
@@ -4384,7 +4384,7 @@ trips: () => {
 <div style="position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:500;display:flex;align-items:flex-end;justify-content:center" onclick="state._cancelOpen=false;render()">
   <div style="background:var(--bg);border-radius:24px 24px 0 0;border:1px solid var(--border);width:100%;max-width:480px;padding:28px;animation:slideUp .25s ease" onclick="event.stopPropagation()">
     <div style="font-size:18px;font-weight:700;margin-bottom:6px">Cancel booking?</div>
-    <div style="font-size:13px;color:var(--fg-3);margin-bottom:20px">Cancellations made less than 2 hours before pickup may incur a fee.</div>
+    <div style="font-size:13px;color:var(--fg-3);margin-bottom:20px">Cancel free of charge up to 24 hours before pickup. Within 24 hours, a 50% cancellation fee applies.</div>
     <div style="margin-bottom:16px">
       <div style="font-size:11px;font-weight:700;letter-spacing:1px;color:var(--fg-4);text-transform:uppercase;margin-bottom:8px">Reason (optional)</div>
       <select id="cancel-reason" style="width:100%;padding:12px 14px;background:var(--surface);border:1px solid var(--border);border-radius:12px;color:var(--fg);font-size:14px;font-family:inherit;outline:none">
@@ -4476,7 +4476,7 @@ trips: () => {
     ${t.status==='upcoming'&&!cancelled&&!confirming?`<button class="btn-danger-outline" onclick="state._tripConfirming='${t.id}';render()">Cancel booking</button>`:''}
     ${confirming?`<div style="background:rgba(239,68,68,.05);border:1px solid rgba(239,68,68,.12);border-radius:18px;padding:22px">
       <div style="font-size:17px;font-weight:700;margin-bottom:8px">Cancel this booking?</div>
-      <div style="font-size:14px;color:var(--fg-3);margin-bottom:22px;line-height:1.6">Cancellations within 24 hours may incur a fee.</div>
+      <div style="font-size:14px;color:var(--fg-3);margin-bottom:22px;line-height:1.6">Cancel free of charge up to 24 hours before pickup. Within 24 hours, a 50% cancellation fee applies.</div>
       <div style="display:flex;gap:10px">
         <button onclick="state._tripConfirming=null;render()" style="flex:1;padding:15px;background:var(--surface-2);border:none;border-radius:14px;color:#fff;font-weight:600;cursor:pointer;font-size:15px;font-family:inherit">Keep booking</button>
         <button onclick="state._tripCancelled='${t.id}';state._tripConfirming=null;cancelBooking('${t.id}','${t.docId||''}')" style="flex:1;padding:15px;background:#ef4444;border:none;border-radius:14px;color:#fff;font-weight:700;cursor:pointer;font-size:15px;font-family:inherit">Cancel</button>
@@ -6493,6 +6493,34 @@ function setDur(h,p,el){
 // matches the intent. Cards, Apple Pay and Google Pay all come through it.
 let _stripe = null, _stElements = null, _stPayEl = null, _stReady = false;
 let _stCheckoutKey = '', _stCheckoutPromise = null;
+// _stGen: the newest initStripe owns the form; an older one finishing late
+// must not mount a checkout for a stale amount over it.
+let _stGen = 0;
+// One payment at a time: a double tap, or Pay then Pay on arrival, must never
+// start a second charge or write a second booking.
+var _payInFlight = false, _renderDeferred = false; // var: renderNow reads it before this line runs
+
+// A checkout belongs to one person, one amount and one pickup time.
+function stripeCheckoutKey(quote){
+  const uid = (FIREBASE_ENABLED && auth.currentUser) ? auth.currentUser.uid : '';
+  return [uid, quote.cashDue, state.booking.date || '', state.booking.time || ''].join('|');
+}
+
+function forgetStripeCheckout(){
+  state._stCheckout = null; state._stPendingBooking = null; state._stripeIntent = null;
+  _stCheckoutKey = ''; _stCheckoutPromise = null; _stGen++;
+}
+
+function setPayBusy(on, label){
+  _payInFlight = on;
+  const b = document.getElementById('sq-pay-btn');
+  if (b) { b.disabled = on; if (label) b.textContent = label; }
+  const a = document.querySelector('[onclick="payOnArrival()"]');
+  if (a) a.disabled = on;
+  if (!on && _renderDeferred) { _renderDeferred = false; render(); }
+}
+
+const LATE_CANCEL_NOTE = 'Free cancellation up to 24 hours before pickup; after that a 50% fee applies.';
 
 function stripeAppearance(){
   const dark = state.theme !== 'light';
@@ -6538,6 +6566,9 @@ async function createStripeCheckoutFor(key, quote){
 
 async function initStripe(){
   if (!document.getElementById('stripe-element')) return;
+  // A payment in progress owns the form: never rebuild it underneath.
+  if (_payInFlight) return;
+  const gen = ++_stGen;
   _stReady = false;
   if (!FIREBASE_ENABLED) { stripeNotice('Demo mode — no card is charged.', true); return; }
   if (!PAYMENTS.stripePublishableKey) { stripeNotice('Card payments are being set up.<br/>Please choose Pay on arrival for now.', false); return; }
@@ -6554,7 +6585,17 @@ async function initStripe(){
   state._stRetries = 0;
   if (!_stripe) _stripe = Stripe(PAYMENTS.stripePublishableKey);
   const quote = apexPayQuote();
-  const key = [quote.cashDue, state.booking.date || '', state.booking.time || ''].join('|');
+  const key = stripeCheckoutKey(quote);
+  // The card step already succeeded but the booking did not save: offer to
+  // finish it with the same card authorisation rather than a second payment.
+  const pend = state._stPendingBooking;
+  if (pend && pend.key === key) {
+    stripeNotice('Your card is already authorised for this journey.<br/>Tap Finish booking below; you will not be charged twice.', true);
+    const fb = document.getElementById('sq-pay-btn');
+    if (fb) fb.textContent = 'Finish booking';
+    return;
+  }
+  if (pend) state._stPendingBooking = null; // the booking changed; that hold lapses on its own
   let co = state._stCheckout;
   if (!co || co.key !== key) {
     stripeNotice('Preparing secure payment…', false);
@@ -6565,9 +6606,11 @@ async function initStripe(){
     }
     const res = await _stCheckoutPromise;
     if (_stCheckoutKey === key) _stCheckoutPromise = null;
-    if (state.screen !== 'payment') return;
+    // A newer render (a new amount, a new user) owns the form now.
+    if (gen !== _stGen || state.screen !== 'payment' || _payInFlight) return;
     if (res.error) { stripeNotice(res.error, false); return; }
     co = res.checkout;
+    if (co.key !== stripeCheckoutKey(apexPayQuote())) return;
     state._stCheckout = co;
   }
   const host = document.getElementById('stripe-element');
@@ -6579,67 +6622,100 @@ async function initStripe(){
   _stPayEl.on('ready', () => { _stReady = true; });
   _stPayEl.mount('#stripe-element');
   const note = document.getElementById('stripe-mode-note');
-  if (note) note.textContent = co.mode === 'setup'
+  if (note) note.textContent = (co.mode === 'setup'
     ? `Your journey is more than five days away, so we'll save your card securely and authorise £${quote.cashDue} 48 hours before pickup. You're charged only when the journey is complete.`
-    : `We'll hold £${quote.cashDue} on your card now and charge it only when your journey is complete.`;
+    : `We'll hold £${quote.cashDue} on your card now and charge it only when your journey is complete.`) + ' ' + LATE_CANCEL_NOTE;
   const btn = document.getElementById('sq-pay-btn');
   if (btn) { btn.disabled = false; btn.textContent = co.mode === 'setup' ? `Save card and book · £${quote.cashDue}` : `Pay £${quote.cashDue}`; }
 }
 
 async function runStripePayment(){
+  if (_payInFlight) return;
   if (_blockedBySubscription()) return;
   const btn = document.getElementById('sq-pay-btn');
   const errEl = document.getElementById('pay-error');
   const label = btn ? btn.textContent : '';
-  const fail = (msg) => {
+  const fail = (msg, nextLabel) => {
     if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
-    if (btn) { btn.disabled = false; btn.textContent = label; }
+    setPayBusy(false);
+    const b = document.getElementById('sq-pay-btn');
+    if (b) b.textContent = nextLabel || label;
   };
   if (errEl) errEl.style.display = 'none';
   const quote = apexPayQuote();
   state._squarePaymentId = null;
   state._stripeIntent = null;
-  // ApexCoin covers the whole fare — nothing to charge.
-  if (quote.redeemed > 0 && quote.cashDue === 0) {
-    if (btn) { btn.disabled = true; btn.textContent = 'Confirming…'; }
-    try { await confirmBooking(); } catch (e) { fail('We could not confirm your booking. Please try again.'); }
-    return;
-  }
   if (!FIREBASE_ENABLED) {
     track('payment_demo', { total: quote.cashDue, src: 'client' });
-    await confirmBooking();
+    setPayBusy(true, 'Confirming…');
+    try { await confirmBooking(); } finally { setPayBusy(false); }
     return;
   }
   if (!auth.currentUser) { state._pendingScreen = 'payment'; go('login'); return; }
-  const co = state._stCheckout;
-  if (!co || !_stripe || !_stElements || !_stReady) { fail('The payment form is still loading. Please try again in a moment.'); return; }
-  if (btn) { btn.disabled = true; btn.textContent = 'Processing…'; }
-  try {
-    // Card payments complete in place (3-D Secure opens in an overlay), so
-    // redirect:'if_required' resolves here; return_url is required by the API.
-    const confirmParams = { return_url: location.origin + location.pathname };
-    let intent;
-    if (co.mode === 'setup') {
-      const { error, setupIntent } = await _stripe.confirmSetup({ elements: _stElements, confirmParams, redirect: 'if_required' });
-      if (error) return fail(error.message || 'Your card could not be saved. Please try again or use another card.');
-      if (!setupIntent || setupIntent.status !== 'succeeded') return fail('Your card could not be saved. Please try again or use another card.');
-      intent = { setup: setupIntent.id };
+  const key = stripeCheckoutKey(quote);
+  let pend = state._stPendingBooking;
+  if (pend && pend.key !== key) pend = state._stPendingBooking = null;
+  if (!pend) {
+    if (quote.redeemed > 0 && quote.cashDue === 0) {
+      // ApexCoin covers the whole fare — nothing to charge. The ref is fixed
+      // now so a retry redeems against the same booking, never twice.
+      pend = { key, ref: 'APX-' + (Math.floor(1000 + Math.random() * 9000)), intent: null };
     } else {
-      const { error, paymentIntent } = await _stripe.confirmPayment({ elements: _stElements, confirmParams, redirect: 'if_required' });
-      if (error) return fail(error.message || 'Your card was not charged. Please try again or use another card.');
-      if (!paymentIntent || (paymentIntent.status !== 'requires_capture' && paymentIntent.status !== 'succeeded')) {
-        return fail('Your card was not charged. Please try again or use another card.');
+      const co = state._stCheckout;
+      if (!co || !_stripe || !_stElements || !_stReady) { fail('The payment form is still loading. Please try again in a moment.'); return; }
+      if (co.key !== key) {
+        // The total, the pickup or the account changed since the form was built.
+        state._stCheckout = null;
+        fail('Your total has changed. The payment form is updating; please check the amount and tap Pay again.');
+        initStripe();
+        return;
       }
-      intent = { payment: paymentIntent.id };
+      setPayBusy(true, 'Processing…');
+      try {
+        // Card payments complete in place (3-D Secure opens in an overlay), so
+        // redirect:'if_required' resolves here; return_url is required by the API.
+        const confirmParams = { return_url: location.origin + location.pathname };
+        let intent;
+        if (co.mode === 'setup') {
+          const { error, setupIntent } = await _stripe.confirmSetup({ elements: _stElements, confirmParams, redirect: 'if_required' });
+          if (error) return fail(error.message || 'Your card could not be saved. Please try again or use another card.');
+          if (!setupIntent || setupIntent.status !== 'succeeded') return fail('Your card could not be saved. Please try again or use another card.');
+          intent = { setup: setupIntent.id };
+        } else {
+          const { error, paymentIntent } = await _stripe.confirmPayment({ elements: _stElements, confirmParams, redirect: 'if_required' });
+          if (error) return fail(error.message || 'Your card was not charged. Please try again or use another card.');
+          if (!paymentIntent || (paymentIntent.status !== 'requires_capture' && paymentIntent.status !== 'succeeded')) {
+            return fail('Your card was not charged. Please try again or use another card.');
+          }
+          intent = { payment: paymentIntent.id };
+        }
+        state._stCheckout = null; // one checkout, one booking
+        pend = { key, ref: co.ref, intent };
+        track('payment_authorized', { ref: co.ref, total: quote.cashDue, mode: co.mode, src: 'client' });
+      } catch (e) {
+        reportError(e, 'stripe-confirm');
+        fail('Payment failed. Please try again.');
+        return;
+      }
     }
-    state._stripeIntent = intent;
-    state._stCheckout = null; // one checkout, one booking
-    state._confirmedRef = co.ref;
-    track('payment_authorized', { ref: co.ref, total: quote.cashDue, mode: co.mode, src: 'client' });
-    await confirmBooking(co.ref);
+    state._stPendingBooking = pend;
+  }
+  // Save the booking. If this fails the card step is kept, and Pay becomes
+  // "Finish booking", which retries the save with the same authorisation.
+  setPayBusy(true, 'Confirming…');
+  state._stripeIntent = pend.intent;
+  state._confirmedRef = pend.ref;
+  try {
+    await confirmBooking(pend.ref, { strict: true });
+    state._stPendingBooking = null;
+    setPayBusy(false);
   } catch (e) {
-    reportError(e, 'stripe-confirm');
-    fail('Payment failed. Please try again.');
+    reportError(e, 'stripe-booking-save');
+    state._stripeIntent = null;
+    fail(pend.intent
+      ? 'Your card is authorised, but we could not save your booking. Check your connection and tap Finish booking; you will not be charged twice.'
+      : 'We could not confirm your booking. Check your connection and try again.',
+      pend.intent ? 'Finish booking' : label);
   }
 }
 
@@ -6704,11 +6780,14 @@ async function payOnArrival(){
     go('login');
     return;
   }
+  if(_payInFlight)return;
   if(_blockedBySubscription())return;
   const btn = document.querySelector('[onclick="payOnArrival()"]');
-  if(btn){btn.disabled=true;btn.textContent='Confirming…';}
+  setPayBusy(true);
+  if(btn){btn.textContent='Confirming…';}
   state._squarePaymentId = null;
   state._stripeIntent = null;
+  state._stPendingBooking = null;
   try{
     await Promise.race([
       confirmBooking(),
@@ -6717,10 +6796,17 @@ async function payOnArrival(){
   }catch(e){console.warn('confirmBooking:',e.message);}
   haptic('confirm');
   if(state.screen!=='booking-confirmed') go('booking-confirmed');
+  setPayBusy(false);
 }
 
 async function runSquarePayment(){
+  if(_payInFlight)return;
   if(_blockedBySubscription())return;
+  _payInFlight=true;
+  try{ await _runSquarePayment(); }
+  finally{ setPayBusy(false); const b=document.getElementById('sq-pay-btn'); if(b&&state.screen==='payment'&&b.textContent.endsWith('…'))b.textContent='Pay £'+apexPayQuote().cashDue; }
+}
+async function _runSquarePayment(){
   const btn = document.getElementById('sq-pay-btn');
   const errEl = document.getElementById('sq-error');
   if(errEl) errEl.style.display='none';
@@ -6796,7 +6882,11 @@ async function runSquarePayment(){
   }
 }
 
-async function confirmBooking(overrideRef){
+// opts.strict: a card step has already succeeded, so a booking that fails to
+// save must throw (the caller offers a retry with the same authorisation)
+// instead of showing a confirmation for a booking that does not exist.
+async function confirmBooking(overrideRef, opts){
+  const strict = !!(opts && opts.strict);
   // Subscription gate — after the free trial ends, booking requires membership.
   // (Payment entry points gate BEFORE charging; this is the safety net. If it
   // ever fires post-payment, re-enable the Pay button so the UI can't wedge.)
@@ -6816,9 +6906,13 @@ async function confirmBooking(overrideRef){
   // portion.
   // Live wallet → the transactional callable (clamped server-side, idempotent
   // per booking); offline/demo → the local wallet.
-  let _redeemed=0;
-  if(state._useApexCoin){
+  let _redeemed=0, _coinWant=0;
+  if(state._coinRedeemed && state._coinRedeemed.ref===ref){
+    // A retry of the same booking: the coins were already applied to it.
+    _redeemed=state._coinRedeemed.amount; _coinWant=state._coinRedeemed.want;
+  }else if(state._useApexCoin){
     const _want=ApexEngine.applyCoinRedemption(total,state.apexBalance).redeemed;
+    _coinWant=_want;
     if(_want>0){
       if(FIREBASE_ENABLED&&auth.currentUser&&state._coinLive){
         try{
@@ -6830,8 +6924,9 @@ async function confirmBooking(overrideRef){
         _redeemed=spendApex(_want,'Trip payment');
       }
     }
+    state._coinRedeemed={ref,amount:_redeemed,want:_want};
   }
-  state._useApexCoin=false;
+  if(strict&&FIREBASE_ENABLED&&!auth.currentUser) throw new Error('Signed out before the booking was saved');
   if(FIREBASE_ENABLED&&auth.currentUser){
     try{
       // Payload assembly is shared + unit-tested (payments/booking.ts);
@@ -6857,15 +6952,18 @@ async function confirmBooking(overrideRef){
       // paid out (80% of ITS OWN baseFare) by the existing machinery with zero
       // driver/admin changes. The card payment covers the whole party and is
       // anchored on van 1; siblings carry no payment id (so completion-capture
-      // fires once) but inherit van 1's paymentStatus so admin never chases a
-      // "pending" fare that van 1 already covers.
+      // fires once) and start 'pending': the server marks them covered by the
+      // lead van once it has checked the lead's payment covers the party.
+      // All vans are written in one batch, so a party is never half-booked.
       const _isConvoy = state.booking.vehicleId==='vClassMulti';
       const _vans = _isConvoy ? Math.max(2, Math.ceil((state.booking.passengers||8)/7)) : 1;
       const _perBase = Math.round((base/_vans)*100)/100;
       const _perFare = (typeof ApexEngine!=='undefined')?ApexEngine.quoteFare(_perBase,!!state._promoApplied):(()=>{const d=state._promoApplied?Math.round(_perBase*0.20):0;const t=_perBase-d;return{discount:d,total:t,vat:Math.round(t/6*100)/100};})();
+      const _batch = db.batch();
       let _bookingDoc = null;
       for(let _v=1; _v<=_vans; _v++){
-        const _doc = await db.collection('bookings').add({
+        const _doc = db.collection('bookings').doc();
+        _batch.set(_doc, {
           ..._payloadFor({
             ref: _v===1 ? ref : ref+'-'+_v,
             clientId: auth.currentUser.uid,
@@ -6882,20 +6980,23 @@ async function confirmBooking(overrideRef){
           }),
           ...(_isConvoy ? {
             convoyId: ref, convoyVan: _v, convoySize: _vans, convoyTotal: total,
-            ...(_v>1 ? { paymentStatus: state._squarePaymentId ? 'paid'
-              : state._stripeIntent?.payment ? 'authorized'
-              : state._stripeIntent?.setup ? 'card_saved' : 'pending' } : {}),
+            ...(_v>1 ? { paymentStatus: state._squarePaymentId ? 'paid' : 'pending' } : {}),
           } : {}),
           createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
         if(_v===1) _bookingDoc = _doc;
       }
+      await _batch.commit();
       // open_jobs broadcast is handled exclusively by the onBookingCreated Cloud Function
       // to avoid duplicates. The function checks dispatch mode before broadcasting.
       state._chatDocId = _bookingDoc.id;
       state.booking.id = _bookingDoc.id;
-    }catch(err){reportError(err,'confirm-booking');}
+    }catch(err){reportError(err,'confirm-booking');if(strict)throw err;}
   }
+  state._useApexCoin=false;state._coinRedeemed=null;
+  // Coins asked for but not applied (the wallet call failed or the balance
+  // moved): the fare was priced as if they had been, so say so plainly.
+  const _coinShort=(FIREBASE_ENABLED&&_coinWant>_redeemed)?(_coinWant-_redeemed):0;
   state._confirmedRef=ref;state._promoApplied=false;state._squarePaymentId=null;state._stripeIntent=null;
   pushBookingHistory();
   // Earn the tier's % on the cash portion only (shared engine maths; in live
@@ -6919,6 +7020,7 @@ async function confirmBooking(overrideRef){
     src:'client'
   });
   go('booking-confirmed');
+  if(_coinShort>0) setTimeout(()=>showToast(`We couldn't apply ${_coinShort} ApexCoin to this trip, so £${_coinShort} of the fare is still to pay. Your concierge will be in touch to arrange it.`,'error',9000),900);
 }
 function goPayment(total){
   if(FIREBASE_ENABLED && !auth.currentUser){
@@ -7213,6 +7315,7 @@ if(FIREBASE_ENABLED){
       });
     }else{
       state.user=null;
+      forgetStripeCheckout();
       if(_unsub){_unsub();_unsub=null;}
       if(state._coinUnsub){state._coinUnsub();state._coinUnsub=null;}
       if(state._coinTxUnsub){state._coinTxUnsub();state._coinTxUnsub=null;}
@@ -7360,6 +7463,9 @@ function render(){
   requestAnimationFrame(()=>{ _renderQueued=false; renderNow(); });
 }
 function renderNow(){
+  // A re-render mid-payment would tear out the mounted card form (and a 3-D
+  // Secure challenge with it). Hold it until the payment settles.
+  if(_payInFlight&&state.screen==='payment'&&document.body.getAttribute('data-screen')==='payment'){_renderDeferred=true;return;}
   try{
     document.body.setAttribute('data-screen',state.screen);
     const fn=screens[state.screen];

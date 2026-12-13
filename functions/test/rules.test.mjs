@@ -163,10 +163,36 @@ test('a client cannot swap the Stripe payment or clear a review flag', async () 
     { stripePaymentIntentId: 'pi_other' }, { stripeSetupIntentId: 'seti_x' },
     { stripeCustomerId: 'cus_x' }, { stripePaymentMethodId: 'pm_x' }, { stripeAmountMinor: 1 },
     { paymentProvider: 'square' }, { paymentVerified: true }, { fareFlagged: false },
-    { apexRedeemed: 185 }, { convoyTotal: 1 },
+    { apexRedeemed: 185 }, { convoyTotal: 1 }, { convoyId: 'x' }, { convoyVan: 1 },
+    { paymentCapturedAt: true }, { stripePickupAtMs: 1 },
   ]) {
     await assertFails(updateDoc(doc(client('client-a'), 'bookings/bf3'), patch));
   }
+});
+
+test('a client cannot create a booking that arrives verified, captured or flagged clear', async () => {
+  const base = { clientId: 'client-c', price: 185, status: 'confirmed', pickup: 'Mayfair' };
+  await assertSucceeds(setDoc(doc(client('client-c'), 'bookings/cc0'),
+    { ...base, paymentProvider: 'stripe', stripePaymentIntentId: 'pi_c', paymentStatus: 'authorized' }));
+  for (const [i, extra] of [
+    { paymentVerified: true }, { paymentCapturedAt: true }, { fareFlagged: false },
+    { stripeCustomerId: 'cus_x' }, { stripePaymentMethodId: 'pm_x' }, { stripeAmountMinor: 1 },
+    { stripePickupAtMs: 1 }, { paymentCoveredBy: 'x' },
+    // Planting 'ops' at creation would waive the late fee on a later cancel.
+    { cancelledBy: 'ops' },
+  ].entries()) {
+    await assertFails(setDoc(doc(client('client-c'), `bookings/cc${i + 1}`), { ...base, ...extra }));
+  }
+});
+
+test('a client may cancel, but only as themselves, and a cancellation is final', async () => {
+  await seed((db) => setDoc(doc(db, 'bookings/cx1'), { clientId: 'client-a', price: 185, status: 'confirmed' }));
+  await assertFails(updateDoc(doc(client('client-a'), 'bookings/cx1'), { status: 'cancelled', cancelledBy: 'ops' }));
+  await assertSucceeds(updateDoc(doc(client('client-a'), 'bookings/cx1'), { status: 'cancelled', cancelledBy: 'client' }));
+  await assertFails(updateDoc(doc(client('client-a'), 'bookings/cx1'), { status: 'confirmed' }));
+  await seed((db) => setDoc(doc(db, 'bookings/cx2'),
+    { clientId: 'client-a', driverId: 'd1', price: 185, status: 'cancelled' }));
+  await assertFails(updateDoc(doc(driver('d1'), 'bookings/cx2'), { status: 'completed' }));
 });
 
 test('a client cannot claim a Stripe customer on their profile', async () => {

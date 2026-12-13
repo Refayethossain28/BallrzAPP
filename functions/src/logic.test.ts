@@ -15,7 +15,7 @@ import {
   bonusMonthKey, monthlyBonusForBalance, qualifiesForRatingBonus, milestoneBonusAt,
   makeProCode, validProCode, atlasProEmail, guardianEmail, validateClipSubmission, ytClipMeta,
   pickupAt, stripeCheckoutMode, dueForAuthorization, expectedCashMinor,
-  cancellationOutcome, lateCancelFeeMinor,
+  cancellationOutcome, lateCancelFeeMinor, trustedPickupAt,
 } from './logic.ts';
 
 test('ApexCoin earn rates: tiered % for clients, flat % at 2dp for drivers', () => {
@@ -265,20 +265,37 @@ test('saved cards are authorized 48h before pickup', () => {
   assert.equal(dueForAuthorization('nonsense', '', NOW), true);
 });
 
-test('expected card amount: party total for convoys, less ApexCoin', () => {
+test('expected card amount: own fare, convoy lead covers the party, less ledger coins', () => {
   assert.equal(expectedCashMinor({ price: 185 }), 18500);
-  assert.equal(expectedCashMinor({ price: 185, apexRedeemed: 60 }), 12500);
-  assert.equal(expectedCashMinor({ price: 225, convoyTotal: 675 }), 67500);
+  assert.equal(expectedCashMinor({ price: 185 }, 60), 12500);
   assert.equal(expectedCashMinor({ price: 99.99 }), 9999);
-  assert.equal(expectedCashMinor({ price: 50, apexRedeemed: 80 }), 0);
+  assert.equal(expectedCashMinor({ price: 50 }, 80), 0);
+  // The party total counts only on a convoy lead…
+  assert.equal(expectedCashMinor({ price: 225, convoyTotal: 675, convoyId: 'APX-1', convoyVan: 1 }), 67500);
+  assert.equal(expectedCashMinor({ price: 225, convoyTotal: 675 }), 22500);
+  assert.equal(expectedCashMinor({ price: 225, convoyTotal: 675, convoyId: 'APX-1', convoyVan: 2 }), 22500);
+  // …and can only raise the bar, never lower it below the van's own fare.
+  assert.equal(expectedCashMinor({ price: 900, convoyTotal: 0, convoyId: 'APX-1', convoyVan: 1 }), 90000);
+  assert.equal(expectedCashMinor({ price: 900, convoyTotal: 19, convoyId: 'APX-1', convoyVan: 1 }), 90000);
 });
 
-test('cancellation: free outside 24h, fee review inside, operator cancels release', () => {
+test('trusted pickup: the earlier of the checkout time and the current booking', () => {
+  const fixed = Date.parse('2026-12-20T09:00:00Z');
+  assert.equal(trustedPickupAt(fixed, '2027-01-20', '09:00')?.toISOString(), '2026-12-20T09:00:00.000Z');
+  assert.equal(trustedPickupAt(fixed, '2026-12-15', '09:00')?.toISOString(), '2026-12-15T09:00:00.000Z');
+  assert.equal(trustedPickupAt(fixed, '', '')?.toISOString(), '2026-12-20T09:00:00.000Z');
+  assert.equal(trustedPickupAt(null, '2026-12-15', '09:00')?.toISOString(), '2026-12-15T09:00:00.000Z');
+  assert.equal(trustedPickupAt(undefined, '', ''), null);
+});
+
+test('cancellation: free outside 24h, fee review inside, only the ops team skips the window', () => {
   const pickup = new Date('2026-12-13T10:00:00Z');
   assert.equal(cancellationOutcome(pickup, new Date('2026-12-12T10:00:00Z'), 'client'), 'release');
   assert.equal(cancellationOutcome(pickup, new Date('2026-12-12T10:00:01Z'), 'client'), 'fee_review');
-  assert.equal(cancellationOutcome(pickup, new Date('2026-12-13T09:00:00Z'), 'admin'), 'release');
-  assert.equal(cancellationOutcome(pickup, new Date('2026-12-13T09:00:00Z'), undefined), 'release');
+  assert.equal(cancellationOutcome(pickup, new Date('2026-12-13T09:00:00Z'), 'ops'), 'release');
+  // A cancellation that does not say who made it follows the window.
+  assert.equal(cancellationOutcome(pickup, new Date('2026-12-13T09:00:00Z'), undefined), 'fee_review');
+  assert.equal(cancellationOutcome(pickup, new Date('2026-12-13T09:00:00Z'), 'concierge'), 'fee_review');
   assert.equal(cancellationOutcome(null, new Date('2026-12-13T09:00:00Z'), 'client'), 'release');
   assert.equal(lateCancelFeeMinor(18500), 9250);
   assert.equal(lateCancelFeeMinor(18501), 9251);

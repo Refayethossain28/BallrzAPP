@@ -46,12 +46,12 @@ export interface CreateStripeCheckoutInput {
   /** Pickup date (YYYY-MM-DD) and time (HH:MM). */
   date?: string;
   time?: string;
-  /** 'payment' holds the fare now; 'setup' saves the card for later. */
-  mode?: 'payment' | 'setup';
   idempotencyKey: string;
 }
 
 export interface StripeCheckoutResult {
+  /** Chosen by the server from the pickup: 'payment' holds the fare now,
+   *  'setup' saves the card (pickup more than 5 days out). */
   mode: 'payment' | 'setup';
   /** True when the backend has no Stripe key (demo/test). */
   mock: boolean;
@@ -61,9 +61,11 @@ export interface StripeCheckoutResult {
 
 export interface ManageBookingPaymentInput {
   bookingId: string;
-  action: 'release' | 'charge_fee' | 'refund';
-  /** GBP, refunds only; omit for a full refund. */
+  action: 'release' | 'charge_fee' | 'collect' | 'refund';
+  /** GBP, for 'collect' and 'refund' only; omit for the full amount. */
   amount?: number;
+  /** A fresh value per operator click: a retried request replays at Stripe. */
+  idempotencyKey: string;
 }
 
 export interface ManageBookingPaymentResult {

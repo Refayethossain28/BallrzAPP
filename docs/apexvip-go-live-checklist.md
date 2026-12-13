@@ -97,7 +97,13 @@ Items marked **[code done]** ship in the repo; the rest are operator/legal work.
 - [ ] End-to-end test in test mode: book with 4242…, complete, refund from admin.
 - [x] Hold at booking, capture on completion, saved card for journeys >5 days out
       (authorized 48h before), server-side verification before dispatch, release on
-      cancellation outside 24h, admin release / late-fee / refund.
+      cancellation outside 24h, admin collect / release / late-fee / refund.
+- [x] Payment state is set by the server only (Firestore rules block a client
+      creating a booking that arrives verified, captured or with a waived fee).
+- [x] Convoy: the lead van's payment is checked against the whole party before
+      the other vans read `covered_by_lead`; all vans are written in one batch.
+- [x] No double payment: pay buttons lock while paying, and a booking that fails
+      to save after the card step retries with the same authorisation.
 - [x] A failed or declined card never confirms a booking (Stripe and Square).
 - [x] Fares and chauffeur payouts now share one Stripe balance.
 

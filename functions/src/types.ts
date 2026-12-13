@@ -52,6 +52,14 @@ export interface Booking {
   convoyTotal?: number;
   /** Shared by every van of a convoy; the lead van carries the payment. */
   convoyId?: string;
+  /** 1 for the lead van, which carries the payment. */
+  convoyVan?: number;
+  /** Set only by Cloud Functions once the payment is checked at Stripe. */
+  paymentVerified?: boolean;
+  paymentCapturedAt?: unknown;
+  /** Pickup fixed at checkout (ms since epoch), from the intent's metadata. */
+  stripePickupAtMs?: number | null;
+  paymentChargeAttempt?: number;
   cancelledBy?: string;
 
   clientId?: string;
