@@ -61,10 +61,12 @@ until the team clears it, for example with **Collect fare** for the balance.
 2. **Secret key** (server). If the key stored for payouts is not the live key,
    replace it: `firebase functions:secrets:set STRIPE_SECRET_KEY` and paste the
    `sk_live_…` key. Merging to `main` redeploys the functions.
-3. **Publishable key** (app). Put the `pk_live_…` key in
+3. **Publishable key** (app). Done: the live `pk_live_…` key is in
    `PAYMENTS.stripePublishableKey` in `apexvip-client.html`. It is public by
-   design. Until it is set, the payment screen says card payments are being set
-   up and offers Pay on arrival.
+   design. The app checks it against the server's key mode: while the server
+   still has a test secret key (or none), the payment screen says card payments
+   are being set up and offers Pay on arrival, rather than a form that can't
+   load.
 4. **Apple Pay** (optional, web). Dashboard → Settings → Payment method
    domains → add `apexvip.uk`. Download the domain-association file Stripe
    provides and commit it as

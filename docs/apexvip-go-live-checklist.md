@@ -91,7 +91,7 @@ Items marked **[code done]** ship in the repo; the rest are operator/legal work.
 - [ ] **Stripe live mode**: business verification done in the Stripe Dashboard.
 - [ ] `firebase functions:secrets:set STRIPE_SECRET_KEY` with the `sk_live_…` key
       (if the stored payout key is a test key).
-- [ ] Set `PAYMENTS.stripePublishableKey` in `apexvip-client.html` to the `pk_live_…` key.
+- [x] Set `PAYMENTS.stripePublishableKey` in `apexvip-client.html` to the `pk_live_…` key.
 - [ ] Apple Pay: register `apexvip.uk` under Payment method domains and commit the
       domain-association file to `.well-known/`.
 - [ ] End-to-end test in test mode: book with 4242…, complete, refund from admin.

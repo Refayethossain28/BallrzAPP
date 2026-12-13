@@ -57,6 +57,9 @@ export interface StripeCheckoutResult {
   mock: boolean;
   clientSecret: string | null;
   intentId: string;
+  /** Whether the server's Stripe key is live; the app refuses a checkout
+   *  whose mode differs from its publishable key's. */
+  livemode?: boolean;
 }
 
 export interface ManageBookingPaymentInput {

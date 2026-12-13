@@ -552,7 +552,7 @@ export const createStripeCheckout = onCall(
           { customer, usage: 'off_session', payment_method_types: ['card'], metadata },
           { idempotencyKey: `apexvip_setup_${uid}_${idem}` },
         );
-        return { mode, mock: false, clientSecret: si.client_secret, intentId: si.id };
+        return { mode, mock: false, clientSecret: si.client_secret, intentId: si.id, livemode: si.livemode };
       }
       const pi = await stripe.paymentIntents.create(
         {
@@ -565,7 +565,7 @@ export const createStripeCheckout = onCall(
         },
         { idempotencyKey: `apexvip_pay_${uid}_${idem}` },
       );
-      return { mode, mock: false, clientSecret: pi.client_secret, intentId: pi.id };
+      return { mode, mock: false, clientSecret: pi.client_secret, intentId: pi.id, livemode: pi.livemode };
     };
     try {
       try {

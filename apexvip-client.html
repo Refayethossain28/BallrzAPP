@@ -899,7 +899,8 @@ async function getRouteData(from, to) {
 // Card payments. 'stripe' is live; 'square' keeps the previous integration
 // available but switched off. The publishable key (pk_live_… or pk_test_…) is
 // public by design and belongs in the page; the secret key stays server-side.
-const PAYMENTS = { provider: 'stripe', stripePublishableKey: '' };
+// The publishable key is public by design; the secret key stays server-side.
+const PAYMENTS = { provider: 'stripe', stripePublishableKey: 'pk_live_51UlyO2IaRndbHCRziAwTUNgo63konm8H3hjOUG13syB2nT7zkeBOQKoVxHLKaMxCjroO3zSedbC85iZ8ggds4b7W00fDunmq7b' };
 const SQUARE_JS = 'https://web.squarecdn.com/v1/square.js';
 const SQUARE_APP_ID = 'sq0idp-8Z5MqX7GA3M0Xnv-0utwMA';
 const SQUARE_LOCATION_ID = '1ZX0F29TX12HB';
@@ -6557,6 +6558,12 @@ async function createStripeCheckoutFor(key, quote){
       date: state.booking.date || '', time: state.booking.time || '', idempotencyKey,
     })).data;
     if (r.mock || !r.clientSecret) return { error: 'Card payments are not switched on yet.<br/>Please choose Pay on arrival for now.' };
+    // A live publishable key cannot open a test-mode intent (or the reverse):
+    // until both keys match, offer Pay on arrival instead of a broken form.
+    if (typeof r.livemode === 'boolean' && r.livemode !== PAYMENTS.stripePublishableKey.startsWith('pk_live_')) {
+      reportError(new Error('Stripe key mode mismatch: server ' + (r.livemode ? 'live' : 'test')), 'stripe-checkout');
+      return { error: 'Card payments are being set up.<br/>Please choose Pay on arrival for now.' };
+    }
     return { checkout: { key, ref, mode: r.mode, clientSecret: r.clientSecret, intentId: r.intentId } };
   } catch (e) {
     reportError(e, 'stripe-checkout');
@@ -6620,6 +6627,16 @@ async function initStripe(){
   _stElements = _stripe.elements({ clientSecret: co.clientSecret, appearance: stripeAppearance() });
   _stPayEl = _stElements.create('payment', { layout: 'tabs' });
   _stPayEl.on('ready', () => { _stReady = true; });
+  // The form itself failed to load (network, or an intent this key can't open).
+  const payEl = _stPayEl;
+  payEl.on('loaderror', (ev) => {
+    if (gen !== _stGen) return;
+    reportError(new Error('Stripe Payment Element: ' + ((ev && ev.error && ev.error.message) || 'load error')), 'stripe-element');
+    try { payEl.destroy(); } catch (_) {}
+    if (_stPayEl === payEl) { _stPayEl = null; _stReady = false; }
+    state._stCheckout = null;
+    stripeNotice('Card payments are unavailable right now.<br/>Please try again shortly, or choose Pay on arrival.', false);
+  });
   _stPayEl.mount('#stripe-element');
   const note = document.getElementById('stripe-mode-note');
   if (note) note.textContent = (co.mode === 'setup'
