@@ -4088,13 +4088,13 @@ chauffeur: () => `
   </div>
   <div style="height:90px"></div>
   <div style="position:fixed;bottom:0;left:0;right:0;padding:12px 22px calc(env(safe-area-inset-bottom,0px) + 16px);background:var(--bg);border-top:1px solid var(--border);z-index:100">
-    <button class="btn btn-gold" onclick="goPayment(${total})">${total>0?`Continue to payment · £${total}`:'Continue · covered by your voucher'}</button>
+    <button class="btn btn-gold" onclick="goPayment()" ${_voucherBusy?'disabled':''}>${_voucherBusy?'Checking your voucher…':total>0?`Continue to payment · £${total}`:'Continue · covered by your voucher'}</button>
   </div>
 </div>`;
 },
 
 payment: () => {
-  const total = state._payTotal || 0;
+  const total = bookingPayTotal();
   const svc = {airport:'Airport Transfer',hourly:'By the Hour',day:'By the Day'}[state.booking.serviceType]||'Booking';
   // ApexCoin redemption (1 APEX = £1) — quote from the shared engine.
   const quote = apexPayQuote();
@@ -4179,7 +4179,7 @@ payment: () => {
 
   <div style="height:90px"></div>
   <div style="position:fixed;bottom:0;left:0;right:0;padding:12px 22px calc(env(safe-area-inset-bottom,0px) + 16px);background:var(--bg);border-top:1px solid var(--border);z-index:100">
-    <button id="sq-pay-btn" class="btn btn-gold" onclick="runCardPayment()" ${_payInFlight?'disabled':''}>${fullyCovered?(quote.redeemed>0?`Confirm · ${quote.redeemed} APEX`:'Confirm booking'):`Pay £${quote.cashDue}`}</button>
+    <button id="sq-pay-btn" class="btn btn-gold" onclick="runCardPayment()" ${_payInFlight||_voucherBusy?'disabled':''}>${_voucherBusy?'Checking your voucher…':fullyCovered?(quote.redeemed>0?`Confirm · ${quote.redeemed} APEX`:'Confirm booking'):`Pay £${quote.cashDue}`}</button>
   </div>
 </div>`;
 },
@@ -6579,7 +6579,7 @@ function removeVoucher(){state._voucher=null;state._voucherTried=pendingVoucher(
 // booking summary signed in (once per session; a refusal says why).
 function maybeAutoApplyVoucher(){
   const code=pendingVoucher();
-  if(!code||state._voucher||state._voucherTried===code)return;
+  if(!code||state._voucher||state._voucherTried===code||_payInFlight)return;
   if(!FIREBASE_ENABLED||!auth.currentUser)return;
   state._voucherTried=code;
   applyVoucherCode(code,{silent:true});
@@ -6752,7 +6752,8 @@ async function initStripe(){
     ? `Your journey is more than five days away, so we'll save your card securely and authorise £${quote.cashDue} 48 hours before pickup. You're charged only when the journey is complete.`
     : `We'll hold £${quote.cashDue} on your card now and charge it only when your journey is complete.`) + ' ' + LATE_CANCEL_NOTE;
   const btn = document.getElementById('sq-pay-btn');
-  if (btn) { btn.disabled = false; btn.textContent = co.mode === 'setup' ? `Save card and book · £${quote.cashDue}` : `Pay £${quote.cashDue}`; }
+  // A voucher still being checked keeps Pay waiting; its result re-renders.
+  if (btn && !_voucherBusy) { btn.disabled = false; btn.textContent = co.mode === 'setup' ? `Save card and book · £${quote.cashDue}` : `Pay £${quote.cashDue}`; }
 }
 
 async function runStripePayment(){
@@ -6847,6 +6848,7 @@ async function runStripePayment(){
 }
 
 function runCardPayment(){
+  if (_voucherBusy) return; // a voucher check still decides what's due
   return PAYMENTS.provider === 'stripe' ? runStripePayment() : runSquarePayment();
 }
 
@@ -6993,7 +6995,7 @@ async function confirmBooking(overrideRef, opts){
   // ever fires post-payment, re-enable the Pay button so the UI can't wedge.)
   if (subState().mode === 'expired') {
     const btn = document.getElementById('sq-pay-btn');
-    if (btn) { btn.disabled = false; btn.textContent = 'Pay £' + (state._payTotal || 0); }
+    if (btn) { btn.disabled = false; btn.textContent = 'Pay £' + apexPayQuote().cashDue; }
     state._subOpen = true; render(); return;
   }
   const ref = overrideRef || state._confirmedRef || ('APX-'+(Math.floor(1000+Math.random()*9000)));
@@ -7130,17 +7132,22 @@ async function confirmBooking(overrideRef, opts){
   go('booking-confirmed');
   if(_coinShort>0) setTimeout(()=>showToast(`We couldn't apply ${_coinShort} ApexCoin to this trip, so £${_coinShort} of the fare is still to pay. Your concierge will be in touch to arrange it.`,'error',9000),900);
 }
-function goPayment(total){
+// What the client pays before ApexCoin: the fare less any voucher. Worked out
+// afresh every time rather than saved when "Continue" is tapped, so a voucher
+// that lands later (its check finishing, or applied after signing in) always
+// counts. Same maths as the booking summary and confirmBooking.
+function bookingPayTotal(){ return fareWithVoucher(state.booking.price||185).total; }
+function goPayment(){
+  if(_voucherBusy) return; // the voucher check decides the total
   if(FIREBASE_ENABLED && !auth.currentUser){
     // Require login before payment so booking is saved to Firestore
     state._pendingScreen='payment';
-    state._payTotal=total;
     go('login');
     return;
   }
-  state._payTotal=total;state._payCardId=state.cards[0]?.id||null;state._addingCard=false;
+  state._payCardId=state.cards[0]?.id||null;state._addingCard=false;
   state._useApexCoin=false; // redemption is opt-in per checkout
-  track('checkout_started',{total,src:'client'});
+  track('checkout_started',{total:bookingPayTotal(),src:'client'});
   go('payment');
 }
 // Tier ladder, earn/redemption maths — shared, unit-tested engine (src/coin).
@@ -7172,7 +7179,7 @@ function spendApex(amount,reason){
 }
 // The checkout redemption quote for the current fare (£1 per APEX).
 function apexPayQuote(){
-  return ApexEngine.applyCoinRedemption(state._payTotal||0,state._useApexCoin?state.apexBalance:0);
+  return ApexEngine.applyCoinRedemption(bookingPayTotal(),state._useApexCoin?state.apexBalance:0);
 }
 function toggleApexPay(){state._useApexCoin=!state._useApexCoin;render();}
 
@@ -7580,7 +7587,9 @@ function renderNow(){
     renderAirportPickerPortal();
     if(state.screen==='home') setTimeout(initMap,60);
     if(state.screen==='payment') setTimeout(PAYMENTS.provider==='stripe'?initStripe:initSquare,60);
-    if(state.screen==='booking-summary') setTimeout(maybeAutoApplyVoucher,0);
+    // A code from a share link is applied on the summary, or on the payment
+    // screen when signing in took the client straight there.
+    if(state.screen==='booking-summary'||state.screen==='payment') setTimeout(maybeAutoApplyVoucher,0);
     if(state.screen==='active-trip') setTimeout(initTrackingMap,60);
     if(state.screen==='active-trip') setTimeout(startEtaCountdown,80);
     if(state.screen==='track') setTimeout(initTrackScreen,60);
