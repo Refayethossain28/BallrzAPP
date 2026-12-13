@@ -479,7 +479,7 @@ function stripeId(v: unknown): string | null {
 }
 
 function stripeKeyMode(): 'live' | 'test' {
-  return STRIPE_SECRET_KEY.value().startsWith('sk_live') ? 'live' : 'test';
+  return /^(sk|rk)_live_/.test(STRIPE_SECRET_KEY.value()) ? 'live' : 'test'; // rk_: a restricted key
 }
 
 // One Stripe customer per member and key mode, so a saved card can be charged
