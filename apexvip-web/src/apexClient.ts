@@ -53,6 +53,8 @@ const CALLABLE_NAMES: ApexCallableName[] = [
   'processSquarePayment',
   'captureSquarePayment',
   'refundSquarePayment',
+  'createStripeCheckout',
+  'manageBookingPayment',
   'parseBookingIntent',
   'generateReferralCode',
   'applyReferralCode',

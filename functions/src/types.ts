@@ -34,6 +34,33 @@ export interface Booking {
   ref?: string;
   bookingRef?: string;
   squarePaymentId?: string;
+  /** 'stripe' for bookings paid through Stripe; absent for Square / pay on arrival. */
+  paymentProvider?: string;
+  /** pending | authorized | card_saved | captured | auth_failed | capture_failed |
+   *  released | not_charged | cancel_fee_review | cancel_fee_captured | refunded |
+   *  partially_refunded | review. Set server-side once verified. */
+  paymentStatus?: string;
+  /** Fare held on the card (authorized at booking, or by authorizeSavedCards). */
+  stripePaymentIntentId?: string;
+  /** Card saved for a journey too far ahead to hold (authorized later). */
+  stripeSetupIntentId?: string;
+  stripeCustomerId?: string;
+  stripePaymentMethodId?: string;
+  /** Amount the client agreed to pay by card, in pence (server-verified). */
+  stripeAmountMinor?: number;
+  /** Convoy lead van: the whole party's total, which its payment covers. */
+  convoyTotal?: number;
+  /** Shared by every van of a convoy; the lead van carries the payment. */
+  convoyId?: string;
+  /** 1 for the lead van, which carries the payment. */
+  convoyVan?: number;
+  /** Set only by Cloud Functions once the payment is checked at Stripe. */
+  paymentVerified?: boolean;
+  paymentCapturedAt?: unknown;
+  /** Pickup fixed at checkout (ms since epoch), from the intent's metadata. */
+  stripePickupAtMs?: number | null;
+  paymentChargeAttempt?: number;
+  cancelledBy?: string;
 
   clientId?: string;
   clientName?: string;

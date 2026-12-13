@@ -42,6 +42,10 @@ export interface BookingPayloadInput {
   apexRedeemed?: number;
   promoApplied?: boolean;
   squarePaymentId?: string | null;
+  /** Stripe hold taken at booking (manual capture on completion). */
+  stripePaymentIntentId?: string | null;
+  /** Card saved for a journey too far ahead to hold. */
+  stripeSetupIntentId?: string | null;
   paMode?: boolean;
   paPassenger?: unknown;
   location?: string;
@@ -59,6 +63,13 @@ export function buildBookingPayload(input: BookingPayloadInput): Record<string, 
     throw new Error('booking payload requires a pickup or an airport');
   }
   const serviceType = b.serviceType || 'airport';
+  const stripePI = input.stripePaymentIntentId || null;
+  const stripeSI = stripePI ? null : (input.stripeSetupIntentId || null);
+  // Optimistic until the server verifies the payment (onBookingCreated).
+  const paymentStatus = input.squarePaymentId ? 'paid'
+    : stripePI ? 'authorized'
+    : stripeSI ? 'card_saved'
+    : 'pending';
   return {
     ref: input.ref,
     clientId: input.clientId,
@@ -83,7 +94,10 @@ export function buildBookingPayload(input: BookingPayloadInput): Record<string, 
     promoApplied: !!input.promoApplied,
     status: 'confirmed',
     squarePaymentId: input.squarePaymentId || null,
-    paymentStatus: input.squarePaymentId ? 'paid' : 'pending',
+    paymentProvider: stripePI || stripeSI ? 'stripe' : (input.squarePaymentId ? 'square' : null),
+    stripePaymentIntentId: stripePI,
+    stripeSetupIntentId: stripeSI,
+    paymentStatus,
     driverName: '',
     driverRating: null,
     driverPlate: '',

@@ -1,0 +1,89 @@
+# Stripe booking payments
+
+Booking fares are taken through Stripe, in the same Stripe balance the
+chauffeur payouts (Stripe Connect) and Velvet memberships already use. Square
+is still in the code but switched off (`PAYMENTS.provider` in
+`apexvip-client.html`).
+
+## How a fare moves
+
+| When | What happens | Booking `paymentStatus` |
+|---|---|---|
+| Client books, journey within 5 days | Card is held for the fare (manual capture) and saved for later use | `authorized` |
+| Client books, journey further ahead | Card is saved; nothing is held yet, because holds expire after about 7 days | `card_saved` |
+| 48 hours before a saved-card journey | `authorizeSavedCards` (hourly) holds the fare | `authorized`, or `auth_failed` with the client and ops emailed |
+| Booking is written | `onBookingCreated` checks the payment at Stripe: it belongs to this client and booking, is for this pickup date and time, is live, covers the fare (after the ApexCoin in the wallet ledger), and backs no other booking. A failed check flags the booking for review instead of dispatching it. If Stripe can't be reached, the check is retried every hour | stays, `review`, or `unverified` until rechecked |
+| Journey completed | `onBookingWrite` captures the hold. If the hold lapsed, it charges the saved card instead | `captured`, or `capture_failed` |
+| Cancelled more than 24h before pickup, or from the admin console | Hold released | `released` / `not_charged` |
+| Client cancels inside 24h | Hold kept for the team to decide | `cancel_fee_review` |
+
+The server decides the payment mode (hold now, or save the card) from the
+pickup date, and it measures the 24 hours from the pickup time fixed at
+checkout. Moving the pickup later does not move the cancellation window.
+
+A convoy's payment sits on the lead van and covers every van. The other vans
+show `covered_by_lead` once the server has checked that the lead van's payment
+covers the whole party (otherwise they stay `pending`). On completion the
+lead van's hold is captured for the vans that ran; cancelled vans are not
+charged. Cancelling any van of a convoy goes to `cancel_fee_review`.
+
+In the admin console, each booking shows its payment state. Stripe bookings
+get these buttons where they apply. They call `manageBookingPayment`, which only
+admins can use, and every click is its own idempotent Stripe request.
+
+- **Collect fare**: for a failed charge, a declined card, a late-cancellation
+  decision, a review or an unverified payment. Takes the hold, or charges the
+  saved card. You can enter a lower amount.
+- **Release hold**: lets the card go. On a booking that is still live, the
+  journey is then not charged by card, and the console warns you.
+- **Charge 50% late-cancellation fee**: for a client cancellation inside 24
+  hours.
+- **Refund**: full or partial, for anything already charged.
+
+Cancelling from the admin console marks the cancellation as the team's, so it
+never takes a late fee. Clients can't set that marker themselves.
+
+A failed or declined card never confirms a booking. The client sees why and
+can try another card or choose Pay on arrival. If the card step succeeds but
+the booking can't be saved (for example, the connection drops), the Pay button
+becomes **Finish booking**. It saves the booking with the same card
+authorisation, so the client is never charged twice. The pay buttons are locked
+while a payment is in progress.
+
+If the client asked to use ApexCoin but the wallet couldn't apply it, the client
+is told what's still owed. The booking goes to `review` and isn't dispatched
+until the team clears it, for example with **Collect fare** for the balance.
+
+## Switching it on
+
+1. **Stripe account in live mode.** Complete business verification in the
+   Stripe Dashboard.
+2. **Secret key** (server). If the key stored for payouts is not the live key,
+   replace it: `firebase functions:secrets:set STRIPE_SECRET_KEY` and paste the
+   `sk_live_…` key. Merging to `main` redeploys the functions.
+3. **Publishable key** (app). Done: the live `pk_live_…` key is in
+   `PAYMENTS.stripePublishableKey` in `apexvip-client.html`. It is public by
+   design. The app checks it against the server's key mode: while the server
+   still has a test secret key (or none), the payment screen says card payments
+   are being set up and offers Pay on arrival, rather than a form that can't
+   load.
+4. **Apple Pay** (optional, web). Dashboard → Settings → Payment method
+   domains → add `apexvip.uk`. Download the domain-association file Stripe
+   provides and commit it as
+   `.well-known/apple-developer-merchantid-domain-association`; the Pages
+   deploy publishes it. Google Pay needs no setup. In the iPhone app shell,
+   Apple Pay may not appear (iOS limits it inside embedded web views); cards
+   work there as normal.
+5. **Test** with a `pk_test_…` / `sk_test_…` pair first: book with card
+   `4242 4242 4242 4242`, complete the journey in the admin console, and check
+   the payment shows as captured in the Stripe Dashboard. Then refund it from
+   the admin console.
+
+No webhook is needed: payments are card-only and confirmed in the app, and
+the server checks every payment directly at Stripe.
+
+## Turning Square back on
+
+Set `PAYMENTS.provider` to `'square'`. Before that, deploy the backend with
+`SQUARE_ENV=production` and `SQUARE_LOCATION_ID` set (the deploy pipeline does
+not set them today, so Square charges go to its test system).
