@@ -59,6 +59,11 @@ build for iOS 13, so the project and every pod are set to 17.0: the Podfile's
 `post_install` raises the pods, because each one otherwise keeps its own
 minimum.
 
+iOS 27 also only launches apps that start through a scene, so `Info.plist`
+has a `UIApplicationSceneManifest` and `AppDelegate.swift` has a small
+`SceneDelegate` that passes links on to Capacitor. Without it the app opens
+to a black screen and Xcode stops in `UIApplicationMain`.
+
 Already in `Info.plist`: the location message for the map's "You are here",
 and `ITSAppUsesNonExemptEncryption = NO` (the app only uses HTTPS), so App
 Store Connect doesn't ask the export-compliance question on every upload.
