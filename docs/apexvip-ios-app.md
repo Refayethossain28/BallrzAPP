@@ -26,13 +26,22 @@ inside a WKWebView, with native plugins bridged in.
 
 ## Building on a Mac (first time)
 
-Prereqs: Xcode 15+, CocoaPods (`brew install cocoapods`), Node 20+.
+Prereqs: the current Xcode (App Store Connect only accepts builds from recent
+versions), CocoaPods (`brew install cocoapods`), Node 20+, and a paid Apple
+Developer membership (push needs it).
+
+**Add `GoogleService-Info.plist` before the first run.** The Google sign-in
+plugin starts Firebase as the app opens, so without the file the app closes
+straight away. Download it from Firebase console → Project settings → iOS app
+`uk.apexvip.app` (register the app there first if it isn't listed), put it in
+`ios-app/ios/App/App/`, and in Xcode drag it into the **App** group with
+"Add to target: App" ticked.
 
 ```bash
 cd ios-app
 npm install
 npx cap sync ios        # runs pod install
-npx cap open ios        # opens Xcode
+npx cap open ios        # opens App.xcworkspace in Xcode
 ```
 
 In Xcode:
@@ -40,9 +49,14 @@ In Xcode:
 1. **Signing & Capabilities** → select your Apple Developer team. Bundle ID
    `uk.apexvip.app` must be registered in your developer account (Xcode can
    auto-register it).
-2. **Add capability: Push Notifications**, and **Background Modes → Remote
-   notifications** (needed for silent/badge updates).
-3. Run on a real device (haptics and push don't work in the simulator).
+2. Push Notifications and Background Modes → Remote notifications are already
+   switched on (`App/App.entitlements`, `Info.plist`). Nothing to add.
+3. Add the Google sign-in URL scheme (see "Google sign-in in the app" below).
+4. Run on a real device (haptics and push don't work in the simulator).
+
+Already in `Info.plist`: the location message for the map's "You are here",
+and `ITSAppUsesNonExemptEncryption = NO` (the app only uses HTTPS), so App
+Store Connect doesn't ask the export-compliance question on every upload.
 
 ## Push notifications (APNs ↔ Firebase)
 
@@ -56,8 +70,8 @@ In Xcode:
 4. The code side is already done: the AppDelegate configures Firebase and
    exchanges the APNs token for an FCM token; the client stores it in
    `fcm_tokens/{uid}` after sign-in; `onBookingWrite` sends the pushes.
-   The AppDelegate is guarded — the app runs fine before the plist exists,
-   push just stays off.
+   The plist is also what Google sign-in needs, so the app won't open
+   without it (see "Building on a Mac").
 
 ## Google sign-in in the app (native)
 

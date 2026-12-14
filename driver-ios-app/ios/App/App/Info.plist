@@ -22,6 +22,10 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>The camera is used to photograph your documents and your car's interior, so you can upload them to ApexVIP.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Your location is shared with your client during a trip, so they can see you arriving, and with dispatch while you're online.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
