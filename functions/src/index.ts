@@ -48,6 +48,7 @@ export { checkVoucher } from './vouchers.js';
 import {
   round5, isoPlusDays, computeFareBounds, driverEarning, dispatchPay,
   bookingEvent, bookingMessage, daysUntil, shouldRemind, flightHHMM,
+  bookingNeedsDriver, openJobCloseReason,
   normalizeCommissionPct, clientCoinsEarned, driverCoinsEarned,
   clampCoinRedemption, round2, coinEarnRates, apexTierForBalance,
   bonusMonthKey, monthlyBonusForBalance, qualifiesForRatingBonus, milestoneBonusAt,
@@ -1026,11 +1027,54 @@ async function sendPush(uid: string, title: string, body: string, data: Record<s
   logger.info('push sent', { uid, devices: tokens.length - dead.length, pruned: dead.length });
 }
 
+// Takes open_jobs/{bookingId} off the Available list (status 'closed'), unless
+// a driver claimed it first: only an 'open' job is touched, in a transaction.
+async function closeOpenJob(bookingId: string, reason: string): Promise<boolean> {
+  const db = admin.firestore();
+  const ref = db.collection('open_jobs').doc(bookingId);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || (snap.data() as { status?: string }).status !== 'open') return false;
+    tx.update(ref, { status: 'closed', closedReason: reason, closedAt: admin.firestore.FieldValue.serverTimestamp() });
+    return true;
+  });
+}
+
+// Every 30 minutes: close open jobs whose pickup time has gone, whose booking
+// no longer needs a driver, or with no date that were offered over 12 hours
+// ago. Catches what the booking trigger can't (time passing) and jobs left
+// over from before it.
+export const sweepOpenJobs = onSchedule(
+  { schedule: 'every 30 minutes', timeZone: 'Europe/London', region: 'us-central1' },
+  async () => {
+    const db = admin.firestore();
+    const open = await db.collection('open_jobs').where('status', '==', 'open').limit(500).get();
+    if (open.empty) return;
+    const bookings = await db.getAll(...open.docs.map((d) =>
+      db.collection('bookings').doc(String((d.data() as { bookingDocId?: string }).bookingDocId || d.id))));
+    const now = Date.now();
+    let closed = 0;
+    for (let i = 0; i < open.docs.length; i++) {
+      const j = open.docs[i].data() as { date?: string; time?: string; createdAt?: { toMillis?: () => number } };
+      const b = bookings[i].exists ? (bookings[i].data() as Booking) : null;
+      const reason = openJobCloseReason(b, { date: j.date, time: j.time, createdAtMs: j.createdAt?.toMillis?.() }, now);
+      if (reason && await closeOpenJob(open.docs[i].id, reason).catch(() => false)) closed++;
+    }
+    logger.info('open jobs swept', { open: open.size, closed });
+  });
+
 export const onBookingWrite = onDocumentWritten(
   { document: 'bookings/{bookingId}', secrets: [SENDGRID_API_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, SQUARE_ACCESS_TOKEN, STRIPE_SECRET_KEY], region: 'us-central1' },
   async (event) => {
     const before = event.data && event.data.before && event.data.before.exists ? event.data.before.data() as Booking : null;
     const after  = event.data && event.data.after  && event.data.after.exists  ? event.data.after.data()  as Booking : null;
+    // Assigned, started, cancelled, flagged or deleted: it comes off the
+    // driver app's Available list.
+    if (before && bookingNeedsDriver(before) && !bookingNeedsDriver(after)) {
+      const reason = openJobCloseReason(after, {}, Date.now()) || 'booking changed';
+      await closeOpenJob(event.params.bookingId, reason).catch((err) =>
+        logger.error('close open job', { booking: event.params.bookingId, err: errMessage(err) }));
+    }
     const kind = bookingEvent(before, after);
     if (!kind) return;
     // On completion, CAPTURE the pre-authorized card payment. processSquarePayment

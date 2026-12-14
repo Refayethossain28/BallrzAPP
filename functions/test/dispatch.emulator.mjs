@@ -32,7 +32,7 @@ async function main() {
     clientId: 'client-1', clientName: 'Test Client',
     serviceType: 'airport', serviceLabel: 'Airport Transfer',
     pickup: 'Mayfair', dropoff: 'Heathrow T5',
-    date: '2026-07-01', time: '09:00', vehicle: 'Mercedes S-Class',
+    date: new Date(Date.now() + 86400000).toISOString().slice(0, 10), time: '09:00', vehicle: 'Mercedes S-Class',
     baseFare: 200, price: 200,
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
   };
@@ -64,7 +64,7 @@ async function main() {
   await ref.update({ note: 'touched' });
   await sleep(1500);
   const again = await db.doc(`open_jobs/${ref.id}`).get();
-  check(again.exists, 'open_job still present after a booking update (no duplicate path)');
+  check(again.exists && again.data().status === 'open', 'open_job still open after an unrelated booking update');
 
   // 5) Two drivers race to claim — replays the driver app's claim transaction.
   console.log('→ two drivers racing to claim the job…');
@@ -106,6 +106,34 @@ async function main() {
   check(bk.status === 'accepted', `booking flips to "accepted" (got "${bk.status}")`);
   check(bk.driverId === winner, 'booking now carries the winning driverId');
   check((await db.doc(`jobs/${jobDoc.id}`).get()).exists, 'a driver-side jobs doc was created');
+
+  // 6) Closing an open job never overwrites a driver's claim.
+  await sleep(1500);
+  const stillClaimed = (await db.doc(`open_jobs/${ref.id}`).get()).data();
+  check(stillClaimed.status === 'claimed' && stillClaimed.driverId === winner, `claimed job left as claimed (got "${stillClaimed.status}")`);
+
+  // 7) A booking that stops needing a driver comes off the Available list.
+  console.log('→ bookings that no longer need a driver close their open job…');
+  const openJobFor = async (r, want, ms = 15000) => {
+    for (let i = 0; i < ms / 250; i++) {
+      const s = await db.doc(`open_jobs/${r.id}`).get();
+      if (s.exists && (!want || s.data().status === want)) return s.data();
+      await sleep(250);
+    }
+    const s = await db.doc(`open_jobs/${r.id}`).get();
+    return s.exists ? s.data() : null;
+  };
+  const assigned = await db.collection('bookings').add({ ...booking, ref: 'APX-ASSIGN', createdAt: admin.firestore.FieldValue.serverTimestamp() });
+  check((await openJobFor(assigned, 'open'))?.status === 'open', 'second booking dispatched');
+  await assigned.update({ status: 'accepted', driverId: 'driver-2', driverName: 'Driver Two' });
+  const a = await openJobFor(assigned, 'closed');
+  check(a?.status === 'closed' && a?.closedReason === 'booking accepted', `assigned booking: open job closed (got "${a?.status}", "${a?.closedReason}")`);
+
+  const removed = await db.collection('bookings').add({ ...booking, ref: 'APX-DELETE', createdAt: admin.firestore.FieldValue.serverTimestamp() });
+  check((await openJobFor(removed, 'open'))?.status === 'open', 'third booking dispatched');
+  await removed.delete();
+  const r = await openJobFor(removed, 'closed');
+  check(r?.status === 'closed' && r?.closedReason === 'booking deleted', `deleted booking: open job closed (got "${r?.status}", "${r?.closedReason}")`);
 }
 
 main()

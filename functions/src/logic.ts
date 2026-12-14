@@ -196,6 +196,49 @@ export function bookingEvent(before: Booking | null, after: Booking | null): str
   return null;
 }
 
+// ── Open jobs (the driver app's Jobs → Available list) ───────────────────────
+// open_jobs/{bookingId} is created when a booking comes in. It must come off
+// the list once the booking stops needing a driver, or once its pickup time
+// has gone, or drivers see jobs nobody can take.
+
+/** Booking statuses that still need a driver (no status counts too). */
+export const OPEN_JOB_STATUSES = ['confirmed', 'pending', 'paid', 'offered'];
+/** An unclaimed job stays on offer this long after its pickup time. pickupAt
+ *  reads London time as UTC (up to an hour late in summer), so the driver app,
+ *  which uses the phone's clock, hides it an hour after pickup and this closes
+ *  it soon after. */
+export const OPEN_JOB_GRACE_MS = 2 * 3600000;
+/** A job with no pickup date is closed this long after it was offered. */
+export const OPEN_JOB_UNDATED_MAX_MS = 12 * 3600000;
+
+/** Whether a booking still needs a driver: open status, nobody assigned, fare not flagged. */
+export function bookingNeedsDriver(b: Booking | null | undefined): boolean {
+  if (!b) return false;
+  if (b.status && !OPEN_JOB_STATUSES.includes(b.status)) return false;
+  return !b.driverId && !b.fareFlagged;
+}
+
+/**
+ * Why an open job should come off the Available list, or null while it's still
+ * open. `job` carries the open job's own date/time and when it was offered, used
+ * when the booking has none.
+ */
+export function openJobCloseReason(
+  b: Booking | null | undefined,
+  job: { date?: unknown; time?: unknown; createdAtMs?: unknown },
+  nowMs: number,
+): string | null {
+  if (!b) return 'booking deleted';
+  if (b.status && !OPEN_JOB_STATUSES.includes(b.status)) return `booking ${b.status}`;
+  if (b.driverId) return 'driver assigned';
+  if (b.fareFlagged) return 'booking flagged for review';
+  const at = pickupAt(b.date ?? job.date, b.time ?? job.time);
+  if (at) return nowMs > at.getTime() + OPEN_JOB_GRACE_MS ? 'pickup time passed' : null;
+  const offered = Number(job.createdAtMs);
+  if (offered > 0 && nowMs - offered > OPEN_JOB_UNDATED_MAX_MS) return 'no pickup date, offered over 12 hours ago';
+  return null;
+}
+
 /** The [subject, body] for a lifecycle event, or null. */
 export function bookingMessage(event: string, b: Booking): [string, string] | null {
   const ref = b.ref || b.bookingRef || '';

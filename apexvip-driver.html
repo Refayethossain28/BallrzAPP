@@ -598,11 +598,12 @@ function safeParse(str,fallback){try{const v=JSON.parse(str);return v==null?fall
 // use raw values, or "O'Neill" gets persisted as "O&#39;Neill" and double-escapes.
 function mapOpenJob(d){
   const x=d.data();
-  return {_openId:d.id,_broadcast:true,bookingDocId:x.bookingDocId||'',bookingRef:esc(x.bookingRef||''),
+  const tm=/^\d{1,2}:\d{2}/.test(String(x.time||''))?String(x.time):''; // 'Now' is not a time
+  return {_openId:d.id,_broadcast:true,_offeredAt:x.createdAt&&x.createdAt.toMillis?x.createdAt.toMillis():0,bookingDocId:x.bookingDocId||'',bookingRef:esc(x.bookingRef||''),
     type:x.type||'airport',client:esc(x.clientName||'Client'),
     initials:esc((x.clientName||'CL').split(' ').map(n=>n[0]).join('').toUpperCase().slice(0,2)),
     service:esc(x.serviceLabel||'Airport Transfer'),pickup:esc(x.pickup||''),
-    dropoff:esc(x.dropoff||''),time:esc(x.time||'Now'),date:esc(x.date||''),pickupTime:esc(x.time||''),
+    dropoff:esc(x.dropoff||''),time:esc(x.time||'Now'),date:esc(x.date||''),pickupTime:esc(tm),
     market:x.market||'london',clientId:x.clientId||'',
     pay:Number(x.pay)||95,flight:esc(x.flight||''),notes:esc(x.notes||''),
     vehicle:esc(x.vehicle||'S-Class'),status:'pending',
@@ -610,6 +611,25 @@ function mapOpenJob(d){
       pickup:x.pickup||'',dropoff:x.dropoff||'',time:x.time||'Now',date:x.date||'',
       flight:x.flight||'',notes:x.notes||'',vehicle:x.vehicle||'S-Class'}};
 }
+
+// A job a driver can still take: no more than an hour past its pickup time (a
+// date with no time counts as midday, as on the server), or with no date at
+// all, offered in the last 12 hours. The server closes the rest every 30
+// minutes (sweepOpenJobs); this hides them in the meantime, and as soon as a
+// job's time passes with the app open.
+function openJobLive(j,now){
+  now=now||Date.now();
+  const at=jobDueAt(j);
+  if(at!=null) return now<=at+(j.pickupTime?0:12*3600e3)+3600e3;
+  if(j._offeredAt) return now-j._offeredAt<=12*3600e3;
+  return true;
+}
+// Open jobs from a snapshot: ones the driver can take, soonest first.
+function liveOpenJobs(docs){
+  return docs.map(mapOpenJob).filter(j=>!(S._dismissedOffers||{})[j._openId]&&openJobLive(j))
+    .sort((a,b)=>(jobDueAt(a)??0)-(jobDueAt(b)??0));
+}
+function currentOpenJobs(){return (S._openJobs||[]).filter(j=>openJobLive(j));}
 
 // Uploading documents needs the `driver` claim on the sign-in (the storage
 // rules can't read the driver profile). Drivers added before it existed, or
@@ -736,10 +756,10 @@ function subscribeOpenJobs(uid){
   S._openJobsMarket=market;
   S._openJobsUnsub=db.collection('open_jobs').where('status','==','open').where('market','==',market)
     .onSnapshot(snap=>{
-      const open=snap.docs.map(mapOpenJob).filter(j=>!(S._dismissedOffers||{})[j._openId]);
+      const open=liveOpenJobs(snap.docs);
       S._openJobs=open;
       // If the job we're ringing got claimed by another driver, stand down
-      if(S.jobOverlay&&S._offeredJob?._broadcast&&!open.find(j=>j._openId===S._offeredJob._openId)){
+      if(S.jobOverlay&&S._offeredJob?._broadcast&&!snap.docs.find(d=>d.id===S._offeredJob._openId)){
         clearInterval(S._cdTimer);S.jobOverlay=false;S._offeredJob=null;
         showToast('That job was taken by another driver','error');haptic('error');
         render();return;
@@ -1396,8 +1416,8 @@ function goOnline(){
   if(S.online||S.activeJob)_acquireWakeLock(); else _releaseWakeLock();
   if(!S.online){clearTimeout(S._timer);clearInterval(S._cdTimer);S.jobOverlay=false;S._offeredJob=null;render();return;}
   // Coming online — first check the in-memory list from the listener
-  if(FIREBASE_ENABLED&&S._openJobs?.length&&!S.jobOverlay&&!S.activeJob){
-    S._offeredJob=S._openJobs[0];
+  if(FIREBASE_ENABLED&&currentOpenJobs().length&&!S.jobOverlay&&!S.activeJob){
+    S._offeredJob=currentOpenJobs()[0];
     S.jobOverlay=true;S.countdown=30;startCountdown();render();return;
   }
   if(FIREBASE_ENABLED){
@@ -1405,7 +1425,7 @@ function goOnline(){
     const market = S.driverProfile?.market || S.profile?.market || 'london';
     db.collection('open_jobs').where('status','==','open').where('market','==',market).limit(20).get().then(snap=>{
       if(!S.online||S.jobOverlay||S.activeJob)return;
-      const open=snap.docs.map(mapOpenJob);
+      const open=liveOpenJobs(snap.docs);
       if(open.length){S._openJobs=open;S._offeredJob=open[0];S.jobOverlay=true;S.countdown=30;startCountdown();render();}
     }).catch(reportError);
     render();
@@ -1575,7 +1595,7 @@ function refreshJobs(){
   showToast('Checking for new jobs…','info',2000);
   const market = S.profile?.market || 'london';
   db.collection('open_jobs').where('status','==','open').where('market','==',market).limit(20).get().then(snap=>{
-    const open=snap.docs.map(mapOpenJob).filter(j=>!(S._dismissedOffers||{})[j._openId]);
+    const open=liveOpenJobs(snap.docs);
     S._openJobs=open;
     showToast(open.length?`${open.length} job${open.length!==1?'s':''} available`:'No open jobs right now',open.length?'success':'info');
     if(open.length&&S.online&&!S.jobOverlay&&!S.activeJob){
@@ -1884,8 +1904,8 @@ home:()=>{
           </div>
         </div>`:''}
 
-        ${S.online&&S._openJobs?.length&&!S.activeJob?`<div style="background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.2);border-radius:16px;padding:14px 16px;margin-bottom:12px">
-          <div style="font-size:13px;font-weight:700;color:#22c55e;display:flex;align-items:center;gap:6px">${lineIcon('bell',14,'#22c55e')} ${S._openJobs.length} job offer${S._openJobs.length!==1?'s':''} waiting</div>
+        ${S.online&&currentOpenJobs().length&&!S.activeJob?`<div style="background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.2);border-radius:16px;padding:14px 16px;margin-bottom:12px">
+          <div style="font-size:13px;font-weight:700;color:#22c55e;display:flex;align-items:center;gap:6px">${lineIcon('bell',14,'#22c55e')} ${currentOpenJobs().length} job offer${currentOpenJobs().length!==1?'s':''} waiting</div>
           <div style="font-size:12px;color:var(--fg-dim);margin-top:2px">A booking request is being offered to you now</div>
         </div>`:''}
 
@@ -2073,7 +2093,7 @@ active:()=>{
 },
 
 jobs:()=>{
-  const liveJobs=(FIREBASE_ENABLED&&S._openJobs)||[];
+  const liveJobs=FIREBASE_ENABLED?currentOpenJobs():[];
   const mine=myJobs();
   const t=S.jobsTab||(mine.length&&!liveJobs.length?'upcoming':'available');
   return`<div class="screen">
@@ -2093,9 +2113,9 @@ jobs:()=>{
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px">
         ${jobTag(j.type)}<div style="text-align:right"><span style="font-size:22px;font-weight:800;color:#C8A97E">£${j.pay}</span><div style="font-size:9px;color:var(--fg-subtle);letter-spacing:.5px;margin-top:1px">YOUR EARNINGS</div></div>
       </div>
-      <div style="font-size:15px;font-weight:600;margin-bottom:4px">${j.pickup||j.client||'Pickup'}</div>
-      <div style="font-size:13px;color:var(--fg-dim);margin-bottom:10px">→ ${j.dropoff}</div>
-      <div style="font-size:12px;color:var(--fg-subtle);margin-bottom:14px">${j.time} · ${j.vehicle}${j.notes?` · ${j.notes}`:''}</div>
+      <div style="font-size:15px;font-weight:600;margin-bottom:${j.dropoff?4:8}px">${j.pickup||j.client||'Pickup'}</div>
+      ${j.dropoff?`<div style="font-size:13px;color:var(--fg-dim);margin-bottom:10px">→ ${j.dropoff}</div>`:''}
+      <div style="font-size:12px;color:var(--fg-subtle);margin-bottom:14px">${jobWhen(j)} · ${j.vehicle}${j.notes?` · ${j.notes}`:''}</div>
       <button class="btn btn-green" style="padding:12px" onclick="${j._broadcast?`claimAndActivate('${j._openId}')`:`S.activeJob=JOBS.find(x=>x.id==='${j.id}');S.tripStep=2;go('active')`}">Accept Job</button>
     </div>`).join('')):''}
     ${t==='upcoming'?(mine.length?mine.map(j=>{
