@@ -6,13 +6,15 @@
  * emulator: with PUSH_TEST_OUTBOX=1 the functions write each push to
  * push_outbox instead of sending it, and this test reads them back.
  *
- *   1. A new open job alerts the online drivers in its market who are on the
- *      road and have a device registered, and nobody else.
+ *   1. A new open job alerts the drivers in its market who could take it and
+ *      have a device registered: online, or offline and approved. Not a
+ *      driver on a trip, off the road, or not yet approved.
  *   2. A claim alerts no one; putting the job back on offer alerts again; an
  *      edit to a job already on offer doesn't.
  *   3. A booking dispatched by onBookingCreated alerts the same drivers.
- *   4. A job the team assigns by hand alerts that driver alone, online or not;
- *      a driver's own claim alerts no one.
+ *   4. In quiet hours a new job alerts online drivers only.
+ *   5. A job the team assigns by hand alerts that driver alone, online or not,
+ *      quiet hours or not; a driver's own claim alerts no one.
  *
  * Run:  npm run test:emulator   (from functions/)
  */
@@ -49,8 +51,10 @@ async function main() {
   const drivers = {
     'push-london': { status: 'online', market: 'london' },
     'push-nomarket': { status: 'online' },
-    'push-offline': { status: 'offline', market: 'london' },
-    'push-ontrip': { status: 'ontrip', market: 'london' },
+    'push-offline': { status: 'offline', market: 'london' }, // not approved yet
+    'push-offline-ok': { status: 'offline', market: 'london', compliance: { compliant: true } },
+    'push-offline-expired': { status: 'offline', market: 'london', compliance: { compliant: false } },
+    'push-ontrip': { status: 'ontrip', market: 'london', compliance: { compliant: true } },
     'push-dubai': { status: 'online', market: 'dubai' },
     'push-expired': { status: 'online', market: 'london', compliance: { compliant: false } },
     'push-nodevice': { status: 'online', market: 'london' },
@@ -59,7 +63,10 @@ async function main() {
     await db.doc(`drivers/${id}`).set({ name: id, ...d });
     if (id !== 'push-nodevice') await db.doc(`fcm_tokens/${id}`).set({ tokens: [`tok-${id}`], role: 'driver' });
   }
-  const alerted = ['push-london', 'push-nomarket'];
+  const alerted = ['push-london', 'push-nomarket', 'push-offline-ok'];
+  // Quiet hours off (the same start and end), so the time the test runs at
+  // doesn't matter; section 4 turns them on around now.
+  await db.doc('settings/dispatch').set({ quietHours: { start: '00:00', end: '00:00' } }, { merge: true });
 
   // 1) A new open job, as the admin console's Broadcast writes it.
   console.log('→ a job goes on offer…');
@@ -70,7 +77,7 @@ async function main() {
   };
   await db.doc('open_jobs/push-job-1').set(job);
   let got = await pushesFor('push-job-1', { expect: alerted.length });
-  check(same(got.map((p) => p.uid), alerted), `alerts exactly the online London drivers with a device (got ${got.map((p) => p.uid).join(', ') || 'none'})`);
+  check(same(got.map((p) => p.uid), alerted), `alerts exactly the London drivers who could take it, online or offline (got ${got.map((p) => p.uid).join(', ') || 'none'})`);
   const p = got[0] || {};
   check(p.title === 'New job · £96', `title "${p.title}"`);
   check(p.body === 'Airport Transfer · Heathrow Terminal 5 → The Connaught · 15 Dec, 09:30', `body "${p.body}"`);
@@ -102,8 +109,21 @@ async function main() {
   check(same(got.map((x) => x.uid), alerted), `a dispatched booking alerts the same drivers (got ${got.map((x) => x.uid).join(', ') || 'none'})`);
   check((got[0] || {}).title === 'New job · £160', `pay is the driver's share (got "${(got[0] || {}).title}")`);
 
-  // 4) Assigned by hand: that driver only, even offline. A driver's own claim: none.
-  console.log('→ the team assigns a job by hand…');
+  // 4) Quiet hours around now, London time: offline drivers are left alone.
+  console.log('→ quiet hours: a job goes on offer overnight…');
+  const london = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date());
+  const nowMin = Number(london.find((x) => x.type === 'hour').value) * 60 + Number(london.find((x) => x.type === 'minute').value);
+  const hhmm = (m) => { const x = ((m % 1440) + 1440) % 1440; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
+  await db.doc('settings/dispatch').set({ quietHours: { start: hhmm(nowMin - 60), end: hhmm(nowMin + 60) } }, { merge: true });
+  await db.doc('open_jobs/push-job-quiet').set({ ...job, bookingDocId: 'push-job-quiet' });
+  got = await pushesFor('push-job-quiet', { expect: 2 });
+  check(same(got.map((x) => x.uid), ['push-london', 'push-nomarket']),
+    `in quiet hours only the online drivers hear (got ${got.map((x) => x.uid).join(', ') || 'none'})`);
+
+  // 5) Assigned by hand: that driver only, even offline, even in quiet hours.
+  //    A driver's own claim: none.
+  console.log('→ the team assigns a job by hand (still quiet hours)…');
   const assigned = await db.collection('jobs').add({
     driverId: 'push-offline', status: 'pending', serviceLabel: 'Hourly Hire', pickup: 'Claridge\'s, Brook Street',
     dropoff: '', date: '2026-12-20', time: '18:00', pay: 120, market: 'london',

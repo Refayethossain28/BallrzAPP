@@ -658,9 +658,10 @@ function setupDriverListeners(uid){
   watchBusinessModel();
   // Business settings may not have arrived yet — try again once they have.
   setTimeout(ensureDriverSubscription, 1500);
-  // Job alerts: refresh this device's token if alerts are already allowed (the
-  // prompt comes on going online), and follow an alert tapped before sign-in.
-  registerDriverPush(false);
+  // Job alerts reach offline drivers too, so the app asks on sign-in. A
+  // browser asks on going online instead (it wants a tap to ask) and only
+  // refreshes the token here. Then follow an alert tapped before sign-in.
+  registerDriverPush(!!_nativePush());
   if(S._pendingPushAlert)setTimeout(()=>openPushAlert(S._pendingPushAlert),0);
   // Live driver document statuses
   db.collection('drivers').doc(uid).onSnapshot(snap=>{
@@ -1326,13 +1327,13 @@ async function doUploadDoc(type, input){
 }
 
 // ── Job alerts (push) ──────────────────────────────────────────────────────
-// The server pushes a new open job to every online driver in its market, and
-// a job the team assigns to that driver (functions: alertDriversNewJob,
-// alertDriverAssignedJob). This registers the device: inside the ApexVIP
+// The server pushes a new open job to the drivers in its market who could
+// take it, online or offline, and a job the team assigns to that driver
+// (functions: alertDriversNewJob, alertDriverAssignedJob). This registers the device: inside the ApexVIP
 // Driver app through the PushNotifications plugin (APNs, turned into an FCM
 // token by the app), in a browser through the service worker. Either way the
-// token joins fcm_tokens/{uid}.tokens. `ask` shows the permission prompt
-// (going online); without it, only a device already allowed re-registers.
+// token joins fcm_tokens/{uid}.tokens. `ask` shows the permission prompt;
+// without it, only a device already allowed re-registers.
 function _nativePush(){const p=_nativePlugins();return p&&p.PushNotifications||null;}
 function _savePushToken(token,platform){
   if(!token||!FIREBASE_ENABLED||!_driverId)return;
@@ -1346,7 +1347,8 @@ function _savePushToken(token,platform){
   },{merge:true}).catch(reportError);
 }
 // A tapped alert: an assigned job waits in Jobs → Upcoming; a new open job
-// rings on Home, but only for a driver who's online.
+// rings on Home, but only for a driver who's online, so an offline one is
+// told to go online.
 function openPushAlert(data){
   if(!_driverId||S.screen==='login'){S._pendingPushAlert=data||{};return;}
   S._pendingPushAlert=null;
