@@ -54,6 +54,11 @@ In Xcode:
 3. Add the Google sign-in URL scheme (see "Google sign-in in the app" below).
 4. Run on a real device (haptics and push don't work in the simulator).
 
+The app needs **iOS 17 or later** (any iPhone XS/XR or newer). Xcode 27 won't
+build for iOS 13, so the project and every pod are set to 17.0: the Podfile's
+`post_install` raises the pods, because each one otherwise keeps its own
+minimum.
+
 Already in `Info.plist`: the location message for the map's "You are here",
 and `ITSAppUsesNonExemptEncryption = NO` (the app only uses HTTPS), so App
 Store Connect doesn't ask the export-compliance question on every upload.

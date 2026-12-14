@@ -1,6 +1,8 @@
 require_relative '../../node_modules/@capacitor/ios/scripts/pods_helpers'
 
-platform :ios, '13.0'
+# Xcode 27 can't build for iOS 13. Keep this in step with
+# IPHONEOS_DEPLOYMENT_TARGET in App.xcodeproj and the loop in post_install.
+platform :ios, '17.0'
 use_frameworks!
 
 # workaround to avoid Xcode caching of Pods that requires
@@ -34,4 +36,13 @@ end
 
 post_install do |installer|
   assertDeploymentTarget(installer)
+  # Each pod keeps its own podspec minimum (13.0 for Capacitor and Firebase),
+  # which `platform` above doesn't change and Xcode 27 refuses to build.
+  installer.pods_project.targets.each do |target|
+    target.build_configurations.each do |config|
+      if config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'].to_f < 17.0
+        config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '17.0'
+      end
+    end
+  end
 end
