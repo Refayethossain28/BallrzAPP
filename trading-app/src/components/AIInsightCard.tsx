@@ -46,7 +46,7 @@ export default function AIInsightCard({ insight, loading }: Props) {
             <p className="text-gray-500 text-xs mt-0.5">
               {insight.source === 'ai'
                 ? `Model verdict${insight.model ? ` · ${insight.model}` : ''}`
-                : 'Heuristic (set ANTHROPIC_API_KEY for live AI)'}
+                : 'Built-in analysis (not AI)'}
             </p>
           </div>
         </div>
@@ -55,6 +55,12 @@ export default function AIInsightCard({ insight, loading }: Props) {
           <span className="text-gray-400 text-sm">{insight.confidence}%</span>
         </div>
       </div>
+
+      {insight.notice && (
+        <p className="mb-4 text-xs text-yellow-400 bg-yellow-500/10 border border-yellow-500/30 rounded-lg px-3 py-2">
+          {insight.notice}
+        </p>
+      )}
 
       {/* Confidence bar */}
       <div className="mb-4">
