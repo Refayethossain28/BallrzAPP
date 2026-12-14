@@ -151,6 +151,7 @@ test('a client cannot rewrite booking financials or the driver assignment', asyn
   // …but the money fields and the driver assignment are Cloud-Function-only.
   await assertFails(updateDoc(doc(client('client-a'), 'bookings/bf1'), { baseFare: 1 }));
   await assertFails(updateDoc(doc(client('client-a'), 'bookings/bf1'), { price: 1 }));
+  await assertFails(updateDoc(doc(client('client-a'), 'bookings/bf1'), { congestionCharge: 30 }));
   await assertFails(updateDoc(doc(client('client-a'), 'bookings/bf1'), { paymentStatus: 'paid' }));
   await assertFails(updateDoc(doc(client('client-a'), 'bookings/bf1'), { driverId: 'client-a' }));
 });
@@ -211,6 +212,7 @@ test('a driver cannot rewrite booking financials or the client rating', async ()
   await assertSucceeds(updateDoc(doc(driver('d1'), 'bookings/bf2'), { status: 'en_route' }));
   // …but never the fare, nor the client's rating of them.
   await assertFails(updateDoc(doc(driver('d1'), 'bookings/bf2'), { price: 9999 }));
+  await assertFails(updateDoc(doc(driver('d1'), 'bookings/bf2'), { congestionCharge: 30 }));
   await assertFails(updateDoc(doc(driver('d1'), 'bookings/bf2'), { driverRating: 5 }));
 });
 

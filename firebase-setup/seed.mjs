@@ -40,7 +40,7 @@ const PRICING = {
   membership: 199,
   base_s: 10, per_km_s: 2.20, per_min_s: 0.32, min_fare_s: 38,
   base_v: 13, per_km_v: 2.75, per_min_v: 0.40, min_fare_v: 50,
-  cc_charge: 15,
+  cc_charge: 18, // London Congestion Charge (TfL £18 from Jan 2026)
 };
 
 const ACCOUNTS = [

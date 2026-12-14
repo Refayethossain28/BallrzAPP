@@ -1176,8 +1176,15 @@ fleet:()=>`<div class="screen">
 </div>`,
 
 pricing:()=>{
-  const p=S._pricing||{airport_s:185,airport_v:225,heathrow_s:185,heathrow_v:225,gatwick_s:195,gatwick_v:235,stansted_s:195,stansted_v:235,luton_s:185,luton_v:225,city_s:125,city_v:155,hourly_s_rate:65,hourly_v_rate:75,day_s:450,day_v:550,evening_supplement:50,peak_surcharge_pct:15,membership:199,base_s:10,base_v:13,per_km_s:2.20,per_km_v:2.75,per_min_s:0.32,per_min_v:0.40,min_fare_s:38,min_fare_v:50,cc_charge:15};
-  const inp=(key,label,prefix='£',suffix='')=>`<div style="margin-bottom:14px"><div style="font-size:11px;color:var(--fg-subtle);text-transform:uppercase;letter-spacing:.8px;margin-bottom:6px">${label}</div><div style="display:flex;align-items:center;gap:8px"><span style="color:var(--fg-subtle);font-size:14px">${prefix}</span><input id="pr_${key}" type="number" value="${p[key]}" style="width:110px" oninput="S._pricing=S._pricing||{};S._pricing['${key}']=+this.value"/><span style="color:var(--fg-subtle);font-size:13px">${suffix}</span></div></div>`;
+  // Each box shows the price the client app actually charges: the saved value
+  // when it's usable, otherwise the default it falls back to (shared engine
+  // rule, so the two can't disagree). Unsaved typing lives in _pricingDraft.
+  const saved=S._pricing||{};
+  const eff=(typeof ApexEngine!=='undefined'&&ApexEngine.effectiveRateCard)?ApexEngine.effectiveRateCard(saved)
+    :{airport_s:185,airport_v:225,heathrow_s:185,heathrow_v:225,gatwick_s:195,gatwick_v:235,stansted_s:195,stansted_v:235,luton_s:185,luton_v:225,city_s:125,city_v:155,hourly_s_rate:65,hourly_v_rate:75,day_s:450,day_v:550,evening_supplement:50,peak_surcharge_pct:15,membership:199,base_s:10,base_v:13,per_km_s:2.20,per_km_v:2.75,per_min_s:0.32,per_min_v:0.40,min_fare_s:38,min_fare_v:50,cc_charge:18,...saved};
+  const draft=S._pricingDraft||{}, bad=S._pricingBad||[];
+  const val=k=>(k in draft)?draft[k]:eff[k];
+  const inp=(key,label,prefix='£',suffix='')=>`<div style="margin-bottom:14px"><div style="font-size:11px;color:var(--fg-subtle);text-transform:uppercase;letter-spacing:.8px;margin-bottom:6px">${label}</div><div style="display:flex;align-items:center;gap:8px"><span style="color:var(--fg-subtle);font-size:14px">${prefix}</span><input id="pr_${key}" type="number" inputmode="decimal" min="0" step="any" value="${esc(String(val(key)??''))}" style="width:110px${bad.includes(key)?';outline:2px solid #e06767':''}" oninput="S._pricingDraft=S._pricingDraft||{};S._pricingDraft['${key}']=this.value;this.style.outline=''"/><span style="color:var(--fg-subtle);font-size:13px">${suffix}</span></div></div>`;
   const row=(label,ks,vs,sv)=>`<tr><td style="font-weight:500;color:var(--fg);padding:12px 8px 12px 0">${label}</td><td style="padding:8px">${inp(ks,'S-Class')}</td><td style="padding:8px">${inp(vs,'V-Class')}</td>${sv?`<td style="padding:8px">${inp(sv,'V-Class')}</td>`:''}</tr>`;
   return`<div class="screen">
   <div class="section-header"><div class="section-title">Pricing</div><button class="btn btn-gold btn-sm" onclick="savePricingAdmin()" id="pr-save-btn">Save Changes</button></div>
@@ -1214,7 +1221,7 @@ pricing:()=>{
   </div>
   <div class="card" style="margin-bottom:20px">
     <div style="font-size:14px;font-weight:600;margin-bottom:4px;color:var(--fg)">Dynamic Pricing Engine</div>
-    <div style="font-size:12px;color:var(--fg-subtle);margin-bottom:16px">Used for point-to-point fares: fare = base + (km × rate) + (min × rate), minimum applied, rounded to nearest £5</div>
+    <div style="font-size:12px;color:var(--fg-subtle);margin-bottom:16px">Used for point-to-point fares: fare = base + (km × rate) + (min × rate), minimum applied, rounded up to the next £5. Flag-fall can be £0; the other boxes need a price.</div>
     <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">
       <thead><tr style="border-bottom:1px solid var(--border)"><th style="text-align:left;padding:8px 0;font-size:12px;color:var(--fg-subtle);font-weight:600;text-transform:uppercase;letter-spacing:.6px">Component</th><th style="padding:8px;font-size:12px;color:var(--fg-subtle);font-weight:600;text-transform:uppercase;letter-spacing:.6px">S-Class</th><th style="padding:8px;font-size:12px;color:var(--fg-subtle);font-weight:600;text-transform:uppercase;letter-spacing:.6px">V-Class</th></tr></thead>
       <tbody>
@@ -1224,7 +1231,8 @@ pricing:()=>{
         <tr><td style="font-weight:500;color:var(--fg);padding:12px 8px 12px 0">Minimum fare</td><td style="padding:8px">${inp('min_fare_s','S-Class min')}</td><td style="padding:8px">${inp('min_fare_v','V-Class min')}</td></tr>
       </tbody>
     </table></div>
-    <div style="margin-top:16px">${inp('cc_charge','Congestion charge passthrough')}</div>
+    <div style="margin-top:16px">${inp('cc_charge','London Congestion Charge')}</div>
+    <div style="font-size:12px;color:var(--fg-subtle);line-height:1.6;margin-top:-4px">Added to point-to-point and airport fares whose route enters the zone while it's charging: 07:00–18:00 weekdays, 12:00–18:00 weekends and bank holidays, none from Christmas Day to the New Year bank holiday. It's shown to the guest as its own line, and the driver is paid all of it. TfL's charge is £18 a day. Enter 0 to switch it off.</div>
   </div>
   <div class="card">
     <div style="font-size:14px;font-weight:600;margin-bottom:16px;color:var(--fg)">Membership</div>
@@ -3328,7 +3336,8 @@ async function loadPricingAdmin(){
   if(!FIREBASE_ENABLED)return;
   try{
     const d=await db.collection('settings').doc('pricing').get();
-    if(d.exists){S._pricing={...S._pricing,...d.data()};}
+    S._pricing=d.exists?d.data():{};
+    S._pricingDraft={};S._pricingBad=[];
     render();
   }catch(e){console.warn('loadPricing',e);}
 }
@@ -3336,13 +3345,27 @@ async function loadPricingAdmin(){
 async function savePricingAdmin(){
   if(!FIREBASE_ENABLED){alert('Demo mode — pricing not saved');return;}
   const keys=['airport_s','airport_v','heathrow_s','heathrow_v','gatwick_s','gatwick_v','stansted_s','stansted_v','luton_s','luton_v','city_s','city_v','hourly_s_rate','hourly_v_rate','day_s','day_v','evening_supplement','peak_surcharge_pct','membership','base_s','base_v','per_km_s','per_km_v','per_min_s','per_min_v','min_fare_s','min_fare_v','cc_charge'];
+  // Never save a blank box as £0: a zero airport, hourly or day price would
+  // quote £0 to guests. Only the optional extras may be 0 (shared engine rule).
+  const vals={};
+  keys.forEach(k=>{const el=document.getElementById('pr_'+k);if(el)vals[k]=el.value;});
+  const bad=(typeof ApexEngine!=='undefined'&&ApexEngine.rateCardProblems)?ApexEngine.rateCardProblems(vals)
+    :Object.keys(vals).filter(k=>{const v=String(vals[k]).trim();return v===''||!isFinite(+v)||+v<0;});
+  S._pricingBad=bad;
+  keys.forEach(k=>{const el=document.getElementById('pr_'+k);if(el)el.style.outline=bad.includes(k)?'2px solid #e06767':'';});
+  if(bad.length){
+    const first=document.getElementById('pr_'+bad[0]);
+    if(first){first.scrollIntoView({block:'center'});first.focus();}
+    alert(bad.length+(bad.length===1?' box needs':' boxes need')+' a price (outlined in red). Only flag-fall, the supplements and the congestion charge can be 0. Nothing was saved.');
+    return;
+  }
   const data={};
-  keys.forEach(k=>{const el=document.getElementById('pr_'+k);if(el)data[k]=parseFloat(el.value)||0;});
+  Object.keys(vals).forEach(k=>{data[k]=parseFloat(vals[k]);});
   const btn=document.getElementById('pr-save-btn');
   if(btn){btn.textContent='Saving…';btn.disabled=true;}
   try{
     await db.collection('settings').doc('pricing').set(data,{merge:true});
-    S._pricing={...S._pricing,...data};
+    S._pricing={...S._pricing,...data};S._pricingDraft={};S._pricingBad=[];
     logAudit('pricing_update','settings/pricing','tariff updated');
     if(btn){btn.textContent='✓ Saved';setTimeout(()=>{btn.textContent='Save Changes';btn.disabled=false;},2000);}
   }catch(e){

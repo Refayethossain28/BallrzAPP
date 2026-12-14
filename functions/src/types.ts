@@ -74,6 +74,11 @@ export interface Booking {
 
   baseFare?: number;
   price?: number;
+  /**
+   * London Congestion Charge included in baseFare, in pounds (per vehicle).
+   * It goes to the driver in full rather than being split (driverEarning).
+   */
+  congestionCharge?: number;
   /** Amount taken off baseFare by a voucher (or the legacy promo), in pounds. */
   discount?: number;
   currency?: string;

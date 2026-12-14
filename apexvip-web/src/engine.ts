@@ -41,3 +41,9 @@ export { buildConciergeContext, firstName } from './concierge/context.ts';
 export { matchScore, rankDrivers, vehicleFit, haversineKm } from './dispatch/match.ts';
 export { buildPulse, heatAt, nextPeak, goOnlineAdvice, hourOfWeek } from './demand/pulse.ts';
 export { yieldMultiplier, YIELD_CAP, YIELD_FLOOR, YIELD_STEP } from './pricing/yield.ts';
+export {
+  RATE_CARD_DEFAULTS, RATE_CARD_KEYS, ZERO_ALLOWED, effectiveRateCard, rateCardProblems,
+} from './pricing/rateCard.ts';
+export {
+  CONGESTION_ZONE, inCongestionZone, routeEntersCongestionZone, congestionHours, congestionCharge,
+} from './pricing/congestion.ts';
