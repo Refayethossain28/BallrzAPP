@@ -11,3 +11,7 @@ capacitor-cordova-ios-plugins
 # Generated Config files
 App/App/capacitor.config.json
 App/App/config.xml
+
+# Firebase app config: each developer adds their own copy in Xcode, never
+# committed (copies Finder makes, like "GoogleService-Info 2.plist", too).
+App/App/GoogleService-Info*.plist
