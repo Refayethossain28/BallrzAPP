@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import * as vm from 'node:vm';
 import {
+  bookingNeedsDriver, openJobCloseReason, OPEN_JOB_GRACE_MS,
   cleanDriverInvite,
   round5, isoPlusDays, computeFareBounds, driverEarning, dispatchPay,
   bookingEvent, bookingMessage, daysUntil, shouldRemind, flightHHMM,
@@ -105,6 +106,42 @@ test('subscription-model commission is adjustable and clamped to 0–50', () => 
   assert.equal(driverEarning({ baseFare: 100 }, NaN), 80);  // junk → default 20%
   assert.equal(dispatchPay({ baseFare: 200 }, 10), 180);
   assert.equal(normalizeCommissionPct(undefined), 20);
+});
+
+test('bookingNeedsDriver: open statuses with nobody assigned', () => {
+  assert.equal(bookingNeedsDriver({ status: 'confirmed' }), true);
+  assert.equal(bookingNeedsDriver({ status: 'offered' }), true);
+  assert.equal(bookingNeedsDriver({}), true, 'no status yet');
+  assert.equal(bookingNeedsDriver({ status: 'accepted', driverId: 'd1' }), false);
+  assert.equal(bookingNeedsDriver({ status: 'confirmed', driverId: 'd1' }), false, 'driver set');
+  assert.equal(bookingNeedsDriver({ status: 'confirmed', fareFlagged: true }), false, 'flagged');
+  for (const st of ['en_route', 'arrived', 'onboard', 'completed', 'cancelled']) assert.equal(bookingNeedsDriver({ status: st }), false, st);
+  assert.equal(bookingNeedsDriver(null), false);
+});
+
+test('openJobCloseReason: why a job comes off the Available list', () => {
+  const now = Date.parse('2026-12-14T16:46:00Z');
+  const job = {};
+  assert.equal(openJobCloseReason(null, job, now), 'booking deleted');
+  assert.equal(openJobCloseReason({ status: 'completed' }, job, now), 'booking completed');
+  assert.equal(openJobCloseReason({ status: 'accepted', driverId: 'd1' }, job, now), 'booking accepted');
+  assert.equal(openJobCloseReason({ status: 'confirmed', driverId: 'd1' }, job, now), 'driver assigned');
+  assert.equal(openJobCloseReason({ status: 'confirmed', fareFlagged: true }, job, now), 'booking flagged for review');
+  // Pickup time: open until the grace period has passed.
+  assert.equal(openJobCloseReason({ status: 'confirmed', date: '2026-12-14', time: '17:00' }, job, now), null, 'later today');
+  assert.equal(openJobCloseReason({ status: 'confirmed', date: '2026-12-15', time: '09:00' }, job, now), null, 'tomorrow');
+  assert.equal(openJobCloseReason({ status: 'confirmed', date: '2026-12-14', time: '15:30' }, job, now), null, 'just inside the grace period');
+  assert.equal(openJobCloseReason({ status: 'confirmed', date: '2026-12-14', time: '14:00' }, job, now), 'pickup time passed');
+  assert.equal(openJobCloseReason({ status: 'confirmed', date: '2026-12-10', time: '17:00' }, job, now), 'pickup time passed', 'days ago');
+  assert.equal(OPEN_JOB_GRACE_MS, 2 * 3600000);
+  // No time: read as midday.
+  assert.equal(openJobCloseReason({ status: 'confirmed', date: '2026-12-13', time: 'Now' }, job, now), 'pickup time passed');
+  // The open job's own date when the booking has none.
+  assert.equal(openJobCloseReason({ status: 'confirmed' }, { date: '2026-12-01', time: '10:00' }, now), 'pickup time passed');
+  // No date anywhere: by when it was offered.
+  assert.equal(openJobCloseReason({ status: 'confirmed' }, { createdAtMs: now - 13 * 3600000 }, now), 'no pickup date, offered over 12 hours ago');
+  assert.equal(openJobCloseReason({ status: 'confirmed' }, { createdAtMs: now - 3600000 }, now), null);
+  assert.equal(openJobCloseReason({ status: 'confirmed' }, {}, now), null, 'nothing to go on: left open');
 });
 
 test('bookingEvent: create / delete / status transitions', () => {

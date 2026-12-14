@@ -69,6 +69,19 @@ doc with `status: 'pending'`:
   - Only a started trip is resumed after the app reloads.
 - **Open jobs** (Jobs → Available) follow the same rule: claiming one assigns
   the driver, and the trip only starts now if it's due soon.
+- **What Available lists.** Each new booking creates `open_jobs/<bookingId>`.
+  The job is closed (`status: 'closed'`, with a `closedReason`) when:
+  - its booking is assigned, started, completed, cancelled, flagged or deleted
+    (`onBookingWrite`);
+  - its pickup time is more than 2 hours past, or it has no date and was
+    offered over 12 hours ago (`sweepOpenJobs`, every 30 minutes).
+
+  A job a driver has claimed is never touched. The app also hides jobs an
+  hour after pickup (a date with no time counts as midday) and lists the rest
+  soonest first. Each card shows the day: "Today · 17:00", "Tomorrow", or
+  "As soon as possible" when there's no date.
+  Tests: `npm --prefix functions run test:emulator:openjobs`, and
+  `test:emulator` for the booking trigger.
 
 **Booking statuses the client sees:**
 

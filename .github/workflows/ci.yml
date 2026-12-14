@@ -74,6 +74,8 @@ jobs:
           npm --prefix functions-side install --no-audit --no-fund
       - name: Emulator test — booking dispatches to a driver
         run: npm --prefix functions run test:emulator
+      - name: Emulator test — stale jobs come off the drivers' Available list
+        run: npm --prefix functions run test:emulator:openjobs
       - name: Emulator test — driver payouts against a fake Stripe
         run: npm --prefix functions run test:emulator:payout
       - name: Emulator test — Add Driver (driver sign-ins)
