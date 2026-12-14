@@ -31,9 +31,13 @@ In the admin console, each booking shows its payment state. Stripe bookings
 get these buttons where they apply. They call `manageBookingPayment`, which only
 admins can use, and every click is its own idempotent Stripe request.
 
-- **Collect fare**: for a failed charge, a declined card, a late-cancellation
-  decision, a review or an unverified payment. Takes the hold, or charges the
-  saved card. You can enter a lower amount.
+- **Collect fare**: for a held card (**Card held**), a saved card (**Card
+  saved**), a failed charge, a declined card, a late-cancellation decision, a
+  review or an unverified payment. Takes the hold, or charges the saved card.
+  You can enter a lower amount. On a held or saved card it charges the client
+  straight away instead of waiting for the driver to complete the trip; the
+  console warns you first. Completing the trip afterwards doesn't charge the
+  card again, and the driver is still paid from that charge.
 - **Release hold**: lets the card go. On a booking that is still live, the
   journey is then not charged by card, and the console warns you.
 - **Charge 50% late-cancellation fee**: for a client cancellation inside 24

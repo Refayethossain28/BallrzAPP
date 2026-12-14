@@ -2053,7 +2053,7 @@ function showBooking(id){const b=BOOKINGS.find(x=>x.id===id);if(!b)return;
     </div>`:''}
     ${b.payFail?`<div style="font-size:12px;color:var(--fg-dim);margin-bottom:14px">${b.payFail}</div>`:''}
     ${b.hasStripe?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
-      ${['capture_failed','auth_failed','cancel_fee_review','review','unverified'].includes(b.payStatus)?`<button class="btn btn-gold btn-sm" onclick="manageBookingPayment('${b.docId}','collect')">Collect fare</button>`:''}
+      ${['authorized','card_saved','capture_failed','auth_failed','cancel_fee_review','review','unverified'].includes(b.payStatus)?`<button class="btn btn-gold btn-sm" onclick="manageBookingPayment('${b.docId}','collect')">Collect fare</button>`:''}
       ${['authorized','card_saved','cancel_fee_review','auth_failed','review','unverified'].includes(b.payStatus)?`<button class="btn btn-glass btn-sm" onclick="manageBookingPayment('${b.docId}','release')">Release hold</button>`:''}
       ${b.payStatus==='cancel_fee_review'?`<button class="btn btn-gold btn-sm" onclick="manageBookingPayment('${b.docId}','charge_fee')">Charge 50% late-cancellation fee</button>`:''}
       ${['captured','cancel_fee_captured','refund_review','partially_refunded'].includes(b.payStatus)?`<button class="btn btn-glass btn-sm" onclick="manageBookingPayment('${b.docId}','refund')">Refund</button>`:''}
@@ -2075,9 +2075,13 @@ async function manageBookingPayment(docId,action){
   const convoy=bk.convoyId?' This is the lead van of a convoy: the card covers the whole party.':'';
   let amount;
   if(action==='refund'||action==='collect'){
+    // A held or saved card is normally charged when the driver completes the
+    // trip; collecting takes it now, and completing the trip won't charge again.
+    const early=action==='collect'&&['authorized','card_saved'].includes(bk.payStatus)&&bk.status!=='completed'
+      ?'The trip isn\'t completed yet. The fare is normally taken when the driver completes it. Collecting now charges the client\'s card straight away, and completing the trip won\'t charge it again.\n\n':'';
     const v=prompt(action==='refund'
       ?'Refund amount in £ (leave blank for a full refund):'
-      :'Amount to collect in £ (leave blank for the full fare still owed).'+convoy,'');
+      :early+'Amount to collect in £ (leave blank for the full fare still owed).'+convoy,'');
     if(v===null)return;
     if(v.trim()!==''){amount=Number(v.replace(/[£,\s]/g,''));if(!(amount>0)){showToast('Enter a valid amount','error');return;}}
   }else{
