@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { isOutOfCredits, OUT_OF_CREDITS_MESSAGE } from './anthropicErrors'
 import type { ScreenshotAnalysis, SignalType } from './types'
 
 // Reads a trading-platform screenshot (Plus500, MT4, TradingView, ...) with
@@ -125,7 +126,7 @@ export async function analyzeScreenshot(
     } catch (err) {
       // If the web-search combination is ever rejected, degrade gracefully to
       // a chart-only analysis rather than failing the request.
-      if (err instanceof Anthropic.BadRequestError) {
+      if (err instanceof Anthropic.BadRequestError && !isOutOfCredits(err)) {
         console.warn('Web search request rejected, retrying without search:', err.message)
         response = await runModel(client, images, false)
       } else {
@@ -156,6 +157,9 @@ export async function analyzeScreenshot(
     }
   } catch (err) {
     console.error('Vision model error:', describeError(err))
+    if (isOutOfCredits(err)) {
+      return { error: OUT_OF_CREDITS_MESSAGE }
+    }
     if (err instanceof Anthropic.AuthenticationError) {
       return { error: 'The configured ANTHROPIC_API_KEY is invalid.' }
     }

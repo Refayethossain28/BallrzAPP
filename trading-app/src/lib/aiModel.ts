@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { isOutOfCredits, OUT_OF_CREDITS_MESSAGE } from './anthropicErrors'
 import type {
   AIInsight,
   NewsArticle,
@@ -126,6 +127,9 @@ export async function runAIModel(input: AIModelInput): Promise<AIInsight> {
     }
   } catch (err) {
     console.error('AI model error:', err)
+    if (isOutOfCredits(err)) {
+      return { ...heuristicInsight(input), notice: `${OUT_OF_CREDITS_MESSAGE} Showing the built-in analysis instead.` }
+    }
     return heuristicInsight(input)
   }
 }

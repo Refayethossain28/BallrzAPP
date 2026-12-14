@@ -56,6 +56,9 @@ export interface AIInsight {
   // Set when Claude was skipped because of the Pro lock: the caller got the
   // free rule-based insight instead, and this says which prompt to show.
   locked?: 'signin' | 'pro' | 'limit' | 'unavailable'
+  // Set when Claude was tried but couldn't answer (e.g. AI credits ran out);
+  // the caller got the rule-based insight instead.
+  notice?: string
 }
 
 // Result of analyzing a pasted/uploaded chart screenshot with the vision model.
