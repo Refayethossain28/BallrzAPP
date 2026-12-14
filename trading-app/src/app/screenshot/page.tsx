@@ -83,7 +83,21 @@ export default function ScreenshotAnalyzer() {
           images: toAnalyze.map(i => ({ image: i.base64, mediaType: i.mediaType })),
         }),
       })
-      const data = await res.json() as ScreenshotAnalysis & { error?: string; code?: LockReason }
+      // A request the platform cut off (about 60s) comes back as an HTML
+      // error page, not JSON: say it timed out rather than "network error".
+      let data: ScreenshotAnalysis & { error?: string; code?: LockReason }
+      try {
+        data = await res.json()
+      } catch {
+        setError(
+          res.status === 504 || res.status === 503 || res.status === 502 || res.ok
+            ? toAnalyze.length > 1
+              ? 'The analysis timed out. Try fewer screenshots, or try again.'
+              : 'The analysis timed out. Please try again.'
+            : `Analysis failed (error ${res.status}). Please try again.`,
+        )
+        return
+      }
       if (data.code) {
         setLocked(data.code)
       } else if (!res.ok || data.error) {
