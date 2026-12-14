@@ -122,10 +122,19 @@ The demo build (no Firebase) keeps the simulated car.
 ETA maths: `apexvip-web/src/trips/eta.ts` (tests in `eta.test.ts`), bundled
 into `apexvip-engine.js`.
 
+**In the browser vs the ApexVIP Driver app.** In Safari or Chrome, the phone
+stops sharing location when the page is in the background or the screen locks,
+so the driver keeps it open on screen. The **ApexVIP Driver** iPhone app
+(`driver-ios-app/`, see `docs/apexvip-driver-ios-app.md`) loads the same page
+but keeps sharing with the phone locked or Maps in front. In the app:
+- location comes from the BackgroundGeolocation plugin;
+- writes go through native HTTP to Firestore's REST API, under the same rules
+  and with the same fields;
+- a blocked permission shows **Open Settings**, and sharing restarts on its own
+  when the driver comes back.
+
 **Limits:**
-- The driver app is a web page. Phones stop sharing location when it's in
-  the background or the screen is locked, so the driver keeps it open on
-  screen. Background tracking needs a native driver app.
+- Swiping the app closed stops sharing, in the app as well as the browser.
 - OSRM's ETA has no live traffic.
 - Any signed-in user can read `driver_locations`. Limiting it to the client
   on that driver's active booking is a follow-up.

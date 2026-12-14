@@ -840,12 +840,49 @@ function _writeLocation(pos,force){
   // Coordinates go to driver_locations, NOT the drivers record: the tracking
   // map is readable by every signed-in user, while the drivers doc carries
   // compliance/payout data that must stay staff/self-only.
-  db.collection('driver_locations').doc(_driverId).set({
+  const loc={
     lat:pos.coords.latitude,lng:pos.coords.longitude,
     heading:pos.coords.heading||0,speed:pos.coords.speed||0,
-    accuracy:Math.round(pos.coords.accuracy||0),
-    updatedAt:firebase.firestore.FieldValue.serverTimestamp()
+    accuracy:Math.round(pos.coords.accuracy||0)
+  };
+  const http=_nativeHttp();
+  if(http&&auth&&auth.currentUser){
+    _writeLocationRest(http,loc).catch(e=>{console.warn('native location write:',e&&e.message);_writeLocationSdk(loc);});
+    return;
+  }
+  _writeLocationSdk(loc);
+}
+function _writeLocationSdk(loc){
+  db.collection('driver_locations').doc(_driverId).set({
+    ...loc,updatedAt:firebase.firestore.FieldValue.serverTimestamp()
   },{merge:true}).catch(reportError);
+}
+// In the ApexVIP Driver app the write goes through native HTTP to Firestore's
+// REST API. With the phone locked, the web view's own network calls get
+// throttled (Android) or paused; native requests keep going. Same document,
+// same security rules (the request carries the driver's ID token), and
+// updatedAt is still the server's clock.
+function locationCommitBody(projectId,uid,loc){
+  const num=v=>({doubleValue:Number(v)||0});
+  const fields={lat:num(loc.lat),lng:num(loc.lng),heading:num(loc.heading),speed:num(loc.speed),
+    accuracy:{integerValue:String(Math.round(Number(loc.accuracy)||0))}};
+  return {writes:[{
+    update:{name:`projects/${projectId}/databases/(default)/documents/driver_locations/${uid}`,fields},
+    updateMask:{fieldPaths:Object.keys(fields)},
+    updateTransforms:[{fieldPath:'updatedAt',setToServerValue:'REQUEST_TIME'}]
+  }]};
+}
+async function _writeLocationRest(http,loc){
+  const token=await auth.currentUser.getIdToken();
+  const projectId=firebase.app().options.projectId;
+  const res=await http.request({
+    method:'POST',
+    url:`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:commit`,
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+    data:locationCommitBody(projectId,_driverId,loc),
+    connectTimeout:10000,readTimeout:10000
+  });
+  if(!res||res.status<200||res.status>=300)throw new Error('HTTP '+(res&&res.status));
 }
 
 // ── What the client can see ────────────────────────────────────────────────
@@ -874,25 +911,68 @@ function _gpsOnError(err){
     navigator.geolocation.getCurrentPosition(p=>_gpsOnFix(p),e=>{if(e&&e.code===1)_gpsOnError(e);else if(S._gps.state==='live'&&Date.now()-S._gps.at>60000)_setGps('weak');},{enableHighAccuracy:true,timeout:8000,maximumAge:3000});
   },8000);
 }
+// ── ApexVIP Driver app (native) ────────────────────────────────────────────
+// Inside the app (driver-ios-app/, a Capacitor shell loading this page) the
+// BackgroundGeolocation plugin supplies the location. Unlike a web page, it
+// keeps updating with the phone locked or Maps in front (iOS: the location
+// background mode; Android: a notification while sharing).
+function _nativePlugins(){
+  const cap=window.Capacitor;
+  return cap&&cap.isNativePlatform&&cap.isNativePlatform()&&cap.Plugins||null;
+}
+function _bgGeo(){const p=_nativePlugins();return p&&p.BackgroundGeolocation||null;}
+function _nativeHttp(){const p=_nativePlugins();return p&&p.CapacitorHttp||null;}
+let _bgWatcher=null; // Promise of the plugin's watcher id
+function _startNativeGps(bg){
+  _setGps('searching');
+  const w=_bgWatcher=Promise.resolve(bg.addWatcher({
+    backgroundTitle:'ApexVIP is sharing your location',
+    backgroundMessage:'Your client can see you arriving. Sharing stops when you go offline with no trip.',
+    requestPermissions:true,stale:false,distanceFilter:10
+  },(loc,err)=>{
+    if(_bgWatcher!==w)return; // stopped since — a late update must not turn sharing back on
+    if(err){
+      console.warn('GPS error:',err.code||err.message);
+      if(err.code==='NOT_AUTHORIZED'){_stopNativeGps();_setGps('denied');}
+      else _setGps(S._gps.at?'weak':'searching');
+      return;
+    }
+    if(loc&&Number.isFinite(loc.latitude)&&Number.isFinite(loc.longitude))
+      _gpsOnFix({coords:{latitude:loc.latitude,longitude:loc.longitude,accuracy:loc.accuracy,heading:loc.bearing,speed:loc.speed}});
+  }));
+  w.catch(e=>{console.warn('GPS watcher:',e&&e.message);if(_bgWatcher!==w)return;_bgWatcher=null;_setGps('unsupported');});
+}
+function _stopNativeGps(){
+  const w=_bgWatcher,bg=_bgGeo();_bgWatcher=null;
+  if(w&&bg)w.then(id=>bg.removeWatcher({id})).catch(()=>{});
+}
+function openLocationSettings(){const bg=_bgGeo();if(bg)bg.openSettings().catch(()=>{});}
+
 function startGPSStream(){
   if(!FIREBASE_ENABLED||!_driverId)return;
   _acquireWakeLock(); // a sleeping screen suspends the page and its GPS
-  if(_gpsWatchId!=null||_gpsInterval)return; // already running
-  if(!navigator.geolocation){_setGps('unsupported');return;}
-  _setGps('searching');
-  _gpsWatchId=navigator.geolocation.watchPosition(p=>_gpsOnFix(p),_gpsOnError,{enableHighAccuracy:true,timeout:15000,maximumAge:3000});
+  if(_gpsWatchId!=null||_gpsInterval||_bgWatcher)return; // already running
+  const bg=_bgGeo();
+  if(bg)_startNativeGps(bg);
+  else{
+    if(!navigator.geolocation){_setGps('unsupported');return;}
+    _setGps('searching');
+    _gpsWatchId=navigator.geolocation.watchPosition(p=>_gpsOnFix(p),_gpsOnError,{enableHighAccuracy:true,timeout:15000,maximumAge:3000});
+  }
   if(!_gpsUiTimer)_gpsUiTimer=setInterval(paintGpsStatus,10000);
 }
 // "Try again" after allowing location in Settings.
 function restartGPS(){
   if(_gpsWatchId!=null){navigator.geolocation.clearWatch(_gpsWatchId);_gpsWatchId=null;}
   if(_gpsInterval){clearInterval(_gpsInterval);_gpsInterval=null;}
+  _stopNativeGps();
   startGPSStream();
 }
 
 function stopGPSStream(){
   if(_gpsWatchId!=null){navigator.geolocation.clearWatch(_gpsWatchId);_gpsWatchId=null;}
   if(_gpsInterval){clearInterval(_gpsInterval);_gpsInterval=null;}
+  _stopNativeGps();
   if(_gpsUiTimer){clearInterval(_gpsUiTimer);_gpsUiTimer=null;}
   _setGps('off',{at:0,acc:null});
   _releaseWakeLock();
@@ -903,19 +983,26 @@ function gpsStatusHtml(){
   const g=S._gps||{state:'off'};
   const age=g.at?Math.round((Date.now()-g.at)/1000):null;
   const line=(color,text,sub)=>`<div style="display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.45"><span style="width:8px;height:8px;border-radius:50%;background:${color};flex-shrink:0;margin-top:4px"></span><div><div style="font-weight:700;color:${color}">${text}</div>${sub?`<div style="color:var(--fg-dim);margin-top:2px">${sub}</div>`:''}</div></div>`;
-  const keepOpen='Keep this app open on screen during the trip. Your phone stops sharing location when the app is in the background.';
+  const app=!!_bgGeo(); // inside the ApexVIP Driver app: sharing survives a locked phone
+  const keepOpen=app
+    ?'Keeps sharing with your phone locked or Maps open. Don\'t swipe the app closed until the trip ends.'
+    :'Keep this app open on screen during the trip. Your phone stops sharing location when the app is in the background.';
   if(g.state==='live'&&age!=null&&age<60) return line('#22c55e','Sharing your live location with the client',`${g.acc?`Accurate to about ${g.acc} m. `:''}${keepOpen}`);
   if(g.state==='live'||g.state==='weak') return line('#f59e0b',`Weak GPS signal${age!=null?` · last fix ${age<120?age+'s':Math.round(age/60)+' min'} ago`:''}`,'Your client sees your last known position. '+keepOpen);
-  if(g.state==='searching') return line('var(--fg-dim)','Finding your location…','Allow location if your phone asks.');
+  if(g.state==='searching') return line('var(--fg-dim)','Finding your location…',app?'Choose "Allow While Using App" if your phone asks.':'Allow location if your phone asks.');
+  const btn=(label,fn,bg)=>`<button onclick="${fn}" style="background:${bg};border:none;border-radius:10px;color:#fff;font-size:12px;font-weight:700;padding:8px 14px;cursor:pointer;font-family:inherit">${label}</button>`;
   if(g.state==='denied') return `<div style="background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.3);border-radius:14px;padding:12px 14px">
     ${line('#ef4444','Location is off. Your client can\'t see where you are.','')}
-    <div style="font-size:12px;color:var(--fg-dim);line-height:1.55;margin:8px 0 10px">
-      <b>iPhone:</b> Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App. In Safari, also tap <b>aA</b> → Website Settings → Location → Allow.<br>
-      <b>Android:</b> tap the icon left of the address → Permissions → Location → Allow.
+    <div style="font-size:12px;color:var(--fg-dim);line-height:1.55;margin:8px 0 10px">${app
+      ?`Tap <b>Open Settings</b> → Location → <b>Always</b> (or While Using the App), then come back.`
+      :`<b>iPhone:</b> Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App. In Safari, also tap <b>aA</b> → Website Settings → Location → Allow.<br>
+      <b>Android:</b> tap the icon left of the address → Permissions → Location → Allow.`}
     </div>
-    <button onclick="restartGPS()" style="background:#ef4444;border:none;border-radius:10px;color:#fff;font-size:12px;font-weight:700;padding:8px 14px;cursor:pointer;font-family:inherit">Try again</button>
+    <div style="display:flex;gap:8px">${app?btn('Open Settings','openLocationSettings()','#ef4444')+btn('Try again','restartGPS()','rgba(255,255,255,.12)'):btn('Try again','restartGPS()','#ef4444')}</div>
   </div>`;
-  if(g.state==='unsupported') return line('#ef4444','This browser can\'t share your location.','Open the driver app in Safari or Chrome.');
+  if(g.state==='unsupported') return app
+    ?line('#ef4444','Couldn\'t start location sharing.','Close and reopen the app. If it keeps happening, update ApexVIP Driver.')
+    :line('#ef4444','This browser can\'t share your location.','Open the driver app in Safari or Chrome.');
   return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">${line('#ef4444','Location sharing is off','')}<button onclick="restartGPS()" style="background:var(--surface);border:1px solid var(--border);border-radius:10px;color:var(--fg);font-size:12px;font-weight:700;padding:7px 12px;cursor:pointer;font-family:inherit">Turn on</button></div>`;
 }
 function paintGpsStatus(){
@@ -941,6 +1028,8 @@ function _releaseWakeLock(){ try{ if(_wakeLock){_wakeLock.release();_wakeLock=nu
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState!=='visible')return;
   if(S.online||S.activeJob) _acquireWakeLock();
+  // Back from Settings after allowing location: start sharing without a tap.
+  if(S._gps.state==='denied'&&(S.online||S.activeJob)){restartGPS();return;}
   if((_gpsWatchId!=null||_gpsInterval)&&navigator.geolocation)
     navigator.geolocation.getCurrentPosition(p=>_gpsOnFix(p,true),()=>{},{enableHighAccuracy:true,timeout:8000,maximumAge:0});
   paintGpsStatus();

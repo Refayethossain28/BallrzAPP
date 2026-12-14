@@ -1,0 +1,21 @@
+{
+  "name": "apexvip-driver-ios",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ApexVIP Driver iOS shell — Capacitor wrapper around the live driver app at apexvip.uk, with background location for trips",
+  "scripts": {
+    "sync": "cap sync ios",
+    "open": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor-community/background-geolocation": "1.2.26",
+    "@capacitor/app": "^6.0.0",
+    "@capacitor/core": "^6.0.0",
+    "@capacitor/ios": "^6.0.0",
+    "@capacitor/splash-screen": "^6.0.0",
+    "@capacitor/status-bar": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0"
+  }
+}
