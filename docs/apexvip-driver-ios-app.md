@@ -22,8 +22,9 @@ app can keep location running in the background.
 | Scene start-up | iOS 27 needs it: `UIApplicationSceneManifest` in `Info.plist` and a `SceneDelegate` in `AppDelegate.swift`. Without them the app opens to a black screen |
 | Background location | `@capacitor-community/background-geolocation` 1.2.26 (pinned), `UIBackgroundModes: location`, the permission text in `Info.plist` |
 | Icon and splash | Same as the client app |
+| Job alerts (push) | `@capacitor/push-notifications`, plus the FirebaseMessaging pod to turn the APNs token into an FCM token in `AppDelegate.swift`. The push entitlement (`App/App.entitlements`) is on Release builds only. See "Job alerts" below |
 | Other plugins | App, Splash Screen, Status Bar |
-| Firebase | None native. Sign-in, Firestore and the rest run in the page, as on the web |
+| Firebase | FirebaseMessaging only, for job alerts. Sign-in, Firestore and the rest run in the page, as on the web |
 
 The page decides what to use: inside the app it uses the plugin and native
 HTTP for location writes; in a browser it uses the browser's location as
@@ -36,7 +37,8 @@ app build. A new build is only needed for native changes: plugins, icon,
 Prereqs: the current Xcode (App Store Connect only accepts builds from recent
 versions), CocoaPods (`brew install cocoapods`), Node 20+.
 
-No `GoogleService-Info.plist` is needed: this app has no native Firebase.
+The app builds and runs without a `GoogleService-Info.plist`. It only needs one
+for job alerts (see "Job alerts" below).
 
 ```bash
 cd driver-ios-app
@@ -57,6 +59,53 @@ In Xcode:
    a driver chooses Take Photo.
 3. Run it on a real iPhone. The simulator can fake a location, but only a phone
    shows real background behaviour.
+
+## Job alerts (push)
+
+The server pushes:
+
+- **a new job** to every driver who could take it now: online, in the job's
+  market, and not off the road with an expired document. Drivers who are
+  offline or on a trip aren't told. That covers jobs dispatched for a client
+  booking, jobs broadcast from the admin console, and jobs put back on offer.
+- **a job the team assigns by hand** (admin console → Assign) to that driver,
+  online or not, until they accept it.
+
+The app rings a new job itself while it's on screen. The push is for a phone
+that's locked or has another app in front. Tapping it opens Home, where the
+offer rings, or Jobs → Upcoming for an assigned job. A driver who's offline is
+told to go online first.
+
+Drivers are asked to allow notifications the first time they go online. The
+same alerts reach drivers using the website in a browser that supports web
+push: Chrome on Android or a computer, or the site added to an iPhone's Home
+Screen.
+
+### Setting it up (once, needs a paid Apple Developer account)
+
+A free Apple account (Personal Team) can't use push. The app still builds and
+works on one, just without alerts.
+
+1. **Register the app in Firebase.** Firebase console → Project settings →
+   General → Add app → iOS, bundle ID `uk.apexvip.driver`. Download its
+   `GoogleService-Info.plist` and drag it into Xcode's **App** folder, with
+   "Copy items if needed" and the **App** target ticked. It's ignored by Git;
+   don't commit it.
+2. **Give Firebase an APNs key.** The client app's key works for this app too,
+   if there is one. Otherwise, Apple Developer → Keys → create a key with
+   **Apple Push Notifications service (APNs)** and download the `.p8`. You can
+   only download it once. Then Firebase console → Project settings → Cloud
+   Messaging → the `uk.apexvip.driver` app → **APNs Authentication Key** →
+   upload it with its Key ID and your Team ID.
+3. **Build with Release.** Archive (for TestFlight or the App Store) uses
+   Release, which carries the push entitlement. Running from Xcode uses Debug,
+   which leaves it out so a free account can still build the app. To try
+   alerts from Xcode with a paid team, set Product → Scheme → Edit Scheme →
+   Run → Build Configuration to **Release**.
+
+To check: sign in on the phone and go online. Allow notifications, lock the
+phone, then broadcast a job from the admin console. The alert should arrive
+within a few seconds.
 
 ## Checking it on a phone
 
@@ -109,6 +158,12 @@ Include a demo driver account that has a test trip assigned.
   - building in Android Studio.
 
 ## Tests
+
+- `functions/test/push.emulator.mjs`, part of `npm run test:emulator`, runs the
+  real alert triggers in the emulator. A new job reaches exactly the online
+  drivers in its market with a device. A claim or an edit reaches no one, and
+  a job put back on offer alerts the drivers again. A dispatched client booking
+  alerts them with the driver's pay. An assigned job reaches that driver only.
 
 - `npm test` and the e2e checks cover the page in a browser.
 - The in-app path, with a fake Capacitor bridge, was checked headless:

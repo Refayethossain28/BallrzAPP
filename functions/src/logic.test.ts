@@ -9,6 +9,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import * as vm from 'node:vm';
 import {
   bookingNeedsDriver, openJobCloseReason, OPEN_JOB_GRACE_MS,
+  jobAlertRecipients, jobAlertMessage, moneyLabel, shortPlace, jobWhen,
   cleanDriverInvite,
   round5, isoPlusDays, computeFareBounds, driverEarning, dispatchPay, congestionPass, MAX_CONGESTION_PASS,
   bookingEvent, bookingMessage, daysUntil, shouldRemind, flightHHMM,
@@ -487,4 +488,50 @@ test('cleanDriverInvite: tidies the Add Driver form and names the first problem'
   assert.equal(problem({ name: 'Ana Silva', email: 'a@b.co', name2: 1, role: 'admin' }), '');
   // Non-strings are ignored, never coerced into the record.
   assert.match(problem({ name: ['Ana', 'Silva'], email: 'a@b.co' }), /full name/);
+});
+
+test('jobAlertRecipients: online drivers in the market, not off the road', () => {
+  const drivers = [
+    { id: 'a', status: 'online', market: 'london' },
+    { id: 'b', status: 'online' }, // no market: London's
+    { id: 'c', status: 'offline', market: 'london' },
+    { id: 'd', status: 'ontrip', market: 'london' },
+    { id: 'e', status: 'online', market: 'dubai' },
+    { id: 'f', status: 'online', market: 'london', compliance: { compliant: false } },
+    { id: 'g', status: 'online', market: 'london', compliance: { compliant: true } },
+    { id: 'a', status: 'online', market: 'london' }, // duplicate
+    { id: '', status: 'online' },
+  ];
+  assert.deepEqual(jobAlertRecipients(drivers, 'london'), ['a', 'b', 'g']);
+  assert.deepEqual(jobAlertRecipients(drivers, undefined), ['a', 'b', 'g']); // a job with no market is London's
+  assert.deepEqual(jobAlertRecipients(drivers, 'dubai'), ['e']);
+  assert.deepEqual(jobAlertRecipients(drivers, 'paris'), []);
+  assert.deepEqual(jobAlertRecipients([], 'london'), []);
+});
+
+test('jobAlertMessage: pay, route and time, short enough for a lock screen', () => {
+  const job = {
+    pay: 96, serviceLabel: 'Airport Transfer', date: '2026-12-15', time: '09:30',
+    pickup: 'Heathrow Terminal 5, Hounslow TW6 2GA, UK', dropoff: 'The Connaught, Carlos Place, Mayfair, London',
+  };
+  assert.deepEqual(jobAlertMessage(job, 'open'), {
+    title: 'New job · £96',
+    body: 'Airport Transfer · Heathrow Terminal 5 → The Connaught · 15 Dec, 09:30',
+  });
+  assert.deepEqual(jobAlertMessage(job, 'assigned'), {
+    title: 'Job assigned to you · £96',
+    body: 'Airport Transfer · Heathrow Terminal 5 → The Connaught · 15 Dec, 09:30. Open the app to accept it.',
+  });
+  assert.deepEqual(jobAlertMessage({ pickup: 'Soho', time: 'Now' }, 'open'), { title: 'New job', body: 'Soho · Now' });
+  assert.equal(jobAlertMessage({ pay: 685, currency: 'AED' }, 'open').title, 'New job · AED 685');
+  assert.equal(moneyLabel(95.6), '£96');
+  assert.equal(moneyLabel(0), '');
+  assert.equal(moneyLabel('junk'), '');
+  assert.equal(moneyLabel(120, 'usd'), '$120');
+  assert.equal(shortPlace('  A   very long street name that keeps going and going, London'), 'A very long street name that keeps goin…');
+  assert.equal(shortPlace(undefined), '');
+  assert.equal(jobWhen('2026-01-05', ''), '5 Jan');
+  assert.equal(jobWhen('', '14:00'), '14:00');
+  assert.equal(jobWhen('2026-13-01', 'Now'), 'Now');
+  assert.equal(jobWhen(undefined, undefined), 'Now');
 });

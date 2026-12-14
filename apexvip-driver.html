@@ -29,6 +29,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-functions-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-messaging-compat.js"></script>
 <script src="firebase.js"></script>
 <script src="apexvip-core.js"></script>
 <style>
@@ -657,6 +658,10 @@ function setupDriverListeners(uid){
   watchBusinessModel();
   // Business settings may not have arrived yet — try again once they have.
   setTimeout(ensureDriverSubscription, 1500);
+  // Job alerts: refresh this device's token if alerts are already allowed (the
+  // prompt comes on going online), and follow an alert tapped before sign-in.
+  registerDriverPush(false);
+  if(S._pendingPushAlert)setTimeout(()=>openPushAlert(S._pendingPushAlert),0);
   // Live driver document statuses
   db.collection('drivers').doc(uid).onSnapshot(snap=>{
     if(snap.exists){
@@ -1320,28 +1325,77 @@ async function doUploadDoc(type, input){
   input.value='';
 }
 
-async function registerDriverFCM(){
+// ── Job alerts (push) ──────────────────────────────────────────────────────
+// The server pushes a new open job to every online driver in its market, and
+// a job the team assigns to that driver (functions: alertDriversNewJob,
+// alertDriverAssignedJob). This registers the device: inside the ApexVIP
+// Driver app through the PushNotifications plugin (APNs, turned into an FCM
+// token by the app), in a browser through the service worker. Either way the
+// token joins fcm_tokens/{uid}.tokens. `ask` shows the permission prompt
+// (going online); without it, only a device already allowed re-registers.
+function _nativePush(){const p=_nativePlugins();return p&&p.PushNotifications||null;}
+function _savePushToken(token,platform){
+  if(!token||!FIREBASE_ENABLED||!_driverId)return;
+  S._pushToken=token;
+  db.collection('fcm_tokens').doc(_driverId).set({
+    tokens:firebase.firestore.FieldValue.arrayUnion(token),
+    // The old single-token field: sign-out couldn't take a token out of it.
+    // Any device it held is in `tokens` once it signs in again.
+    token:firebase.firestore.FieldValue.delete(),
+    role:'driver',platform,updatedAt:firebase.firestore.FieldValue.serverTimestamp()
+  },{merge:true}).catch(reportError);
+}
+// A tapped alert: an assigned job waits in Jobs → Upcoming; a new open job
+// rings on Home, but only for a driver who's online.
+function openPushAlert(data){
+  if(!_driverId||S.screen==='login'){S._pendingPushAlert=data||{};return;}
+  S._pendingPushAlert=null;
+  if(data&&data.kind==='job_assigned'){S.jobsTab='upcoming';go('jobs');return;}
+  go('home');
+  if(data&&data.kind==='new_job'&&!S.online&&!S.activeJob)showToast('Go online to see the new job','info');
+}
+function _listenNativePush(PN){
+  if(S._pushListening)return;
+  S._pushListening=true;
+  PN.addListener('registration',t=>_savePushToken(t&&t.value,'ios'));
+  PN.addListener('registrationError',e=>reportError(new Error('push registration: '+((e&&e.error)||JSON.stringify(e||{})))));
+  PN.addListener('pushNotificationActionPerformed',a=>openPushAlert((a&&a.notification&&a.notification.data)||{}));
+}
+// Listen from the start: a tap that opened the app is handed over once.
+if(_nativePush())_listenNativePush(_nativePush());
+
+async function registerDriverPush(ask){
   if(!FIREBASE_ENABLED||!_driverId) return;
+  const PN=_nativePush();
+  if(PN){
+    try{
+      _listenNativePush(PN);
+      let p=await PN.checkPermissions();
+      if(p&&p.receive!=='granted'&&p.receive!=='denied'&&ask)p=await PN.requestPermissions();
+      if(p&&p.receive==='granted')await PN.register();
+    }catch(e){reportError(e,'push-register');}
+    return;
+  }
   try{
-    if(!('Notification' in window)) return;
-    const perm = await Notification.requestPermission();
-    if(perm !== 'granted') return;
-    if('serviceWorker' in navigator){
-      // Relative path — on GitHub Pages the site lives under /BallrzAPP/, so a
-      // domain-absolute '/firebase-messaging-sw.js' 404s and no token is minted.
-      const reg = await navigator.serviceWorker.register('firebase-messaging-sw.js');
-      const messaging = firebase.messaging();
-      const token = await messaging.getToken({
-        vapidKey: (typeof APEXVIP_VAPID_KEY !== 'undefined' && APEXVIP_VAPID_KEY ? APEXVIP_VAPID_KEY : ''),
-        serviceWorkerRegistration: reg
-      });
-      if(token){
-        await db.collection('fcm_tokens').doc(_driverId).set({
-          token, role:'driver', updatedAt:firebase.firestore.FieldValue.serverTimestamp()
-        });
-      }
-    }
-  }catch(e){ console.warn('Driver FCM registration failed:', e.message); }
+    if(!('Notification' in window)||!('serviceWorker' in navigator)||typeof firebase.messaging!=='function') return;
+    let perm=Notification.permission;
+    if(perm==='default'&&ask) perm=await Notification.requestPermission();
+    if(perm!=='granted') return;
+    // Relative path — on GitHub Pages the site lives under /BallrzAPP/, so a
+    // domain-absolute '/firebase-messaging-sw.js' 404s and no token is minted.
+    const reg = await navigator.serviceWorker.register('firebase-messaging-sw.js');
+    const token = await firebase.messaging().getToken({
+      vapidKey: (typeof APEXVIP_VAPID_KEY !== 'undefined' && APEXVIP_VAPID_KEY ? APEXVIP_VAPID_KEY : ''),
+      serviceWorkerRegistration: reg
+    });
+    _savePushToken(token,'web');
+  }catch(e){ console.warn('Driver push registration failed:', e.message); }
+}
+// Signing out: this device stops getting this driver's alerts.
+function forgetPushToken(){
+  const t=S._pushToken;S._pushToken=null;
+  if(!t||!FIREBASE_ENABLED||!_driverId)return Promise.resolve();
+  return db.collection('fcm_tokens').doc(_driverId).set({tokens:firebase.firestore.FieldValue.arrayRemove(t)},{merge:true}).catch(()=>{});
 }
 
 // Required credentials + whether each tracks expiry (mirror of the admin model).
@@ -1382,7 +1436,7 @@ function driverSignOut(){
   const done=()=>go('login');
   if(FIREBASE_ENABLED&&_driverId){
     db.collection('drivers').doc(_driverId).set({status:'offline'},{merge:true})
-      .catch(()=>{}).then(()=>auth.signOut()).then(done,done);
+      .catch(()=>{}).then(forgetPushToken).then(()=>auth.signOut()).then(done,done);
   }else done();
 }
 
@@ -1410,7 +1464,7 @@ function goOnline(){
   const _onTs=Date.now(); track(S.online?'driver_online':'driver_offline',{ts:_onTs,src:'driver'});
   if(FIREBASE_ENABLED&&_driverId){
     db.collection('drivers').doc(_driverId).set({status:S.online?'online':'offline'},{merge:true}).catch(reportError);
-    if(S.online){ startGPSStream(); registerDriverFCM(); }
+    if(S.online){ startGPSStream(); registerDriverPush(true); }
     else if(!S.activeJob) stopGPSStream(); // a trip under way keeps sharing
   }
   if(S.online||S.activeJob)_acquireWakeLock(); else _releaseWakeLock();

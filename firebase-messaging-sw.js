@@ -143,9 +143,14 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging();
 
-// Handle background messages
+// Handle background messages. A message with a `notification` (everything the
+// backend's sendPush sends) is already shown by the Firebase SDK, which opens
+// the message's webpush link (the client or the driver app) when tapped.
+// Showing it here too would put it on screen twice: only data-only messages
+// are shown here.
 messaging.onBackgroundMessage(payload => {
-  const { title, body } = payload.notification || {};
+  if (payload.notification) return;
+  const { title, body } = payload.data || {};
   const screen = payload.data?.screen || 'home';
 
   self.registration.showNotification(title || 'ApexVIP', {

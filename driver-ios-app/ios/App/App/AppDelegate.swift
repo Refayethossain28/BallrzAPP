@@ -1,10 +1,14 @@
 import UIKit
 import Capacitor
+import FirebaseCore
+import FirebaseMessaging
 
 // ApexVIP Driver — Capacitor shell around https://apexvip.uk/apexvip-driver.html.
 // Background location comes from the BackgroundGeolocation plugin (registered by
 // `cap sync`); Info.plist carries the location permission text and the
-// `location` background mode it needs. Nothing else native lives here yet.
+// `location` background mode it needs. Job alerts come from the
+// PushNotifications plugin, with Firebase turning the APNs token into the FCM
+// token the backend sends to.
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
 
@@ -14,7 +18,38 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // The plugin picks the best GPS accuracy while the phone is charging,
         // which it reads from the battery state.
         UIDevice.current.isBatteryMonitoringEnabled = true
+        // Firebase is only used for job alerts. Guarded so the app still runs
+        // before this app's GoogleService-Info.plist has been added.
+        if Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil {
+            FirebaseApp.configure()
+        }
         return true
+    }
+
+    // APNs registration succeeded: hand the page the FCM token for it, which is
+    // what it saves to fcm_tokens/{uid} and what admin.messaging() sends to.
+    // Without Firebase there's no FCM token, and a raw APNs token would only be
+    // saved and then rejected, so report a failure instead.
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        guard FirebaseApp.app() != nil else {
+            NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications,
+                                            object: NSError(domain: "ApexVIP", code: 1,
+                                                            userInfo: [NSLocalizedDescriptionKey: "GoogleService-Info.plist is not in the app"]))
+            return
+        }
+        Messaging.messaging().apnsToken = deviceToken
+        Messaging.messaging().token { token, error in
+            if let token = token {
+                NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: token)
+            } else {
+                NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications,
+                                                object: error ?? NSError(domain: "FCM", code: -1))
+            }
+        }
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications, object: error)
     }
 
     func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {

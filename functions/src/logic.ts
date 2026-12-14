@@ -275,6 +275,81 @@ export function bookingMessage(event: string, b: Booking): [string, string] | nu
   return M[event] || null;
 }
 
+// ── Driver job alerts (push) ───────────────────────────────────────────────
+// A new open job is pushed to the drivers who could take it right now: online
+// (the app only offers jobs to online drivers; a driver on a trip reads
+// 'ontrip'), in the job's market, and not taken off the road by an expired
+// document. A job the team assigns by hand is pushed to that driver alone.
+
+/** A drivers/{id} doc, as far as job alerts care. */
+export interface AlertDriver {
+  id: string;
+  status?: unknown;
+  market?: unknown;
+  compliance?: { compliant?: unknown } | null;
+}
+
+/** Driver ids to alert about a new open job in `market`. Drivers with no market are London's, as in the driver app. */
+export function jobAlertRecipients(drivers: AlertDriver[], market: unknown): string[] {
+  const m = String(market || 'london');
+  const ids = new Set<string>();
+  for (const d of drivers) {
+    if (!d || !d.id || d.status !== 'online') continue;
+    if (String(d.market || 'london') !== m) continue;
+    if (d.compliance && d.compliance.compliant === false) continue;
+    ids.add(d.id);
+  }
+  return [...ids];
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const CURRENCY_SIGN: Record<string, string> = { GBP: '£', USD: '$', EUR: '€' };
+
+/** '£96', '$120', 'AED 685'; '' when there's no amount. */
+export function moneyLabel(amount: unknown, currency: unknown = 'GBP'): string {
+  const n = Math.round(Number(amount));
+  if (!Number.isFinite(n) || n <= 0) return '';
+  const code = String(currency || 'GBP').toUpperCase();
+  return CURRENCY_SIGN[code] ? `${CURRENCY_SIGN[code]}${n}` : `${code} ${n}`;
+}
+
+/** The first part of an address, kept short for a notification: 'Terminal 5, Heathrow' → 'Terminal 5'. */
+export function shortPlace(address: unknown, max = 40): string {
+  const first = String(address || '').split(',')[0].replace(/\s+/g, ' ').trim();
+  return first.length > max ? first.slice(0, max - 1).trimEnd() + '…' : first;
+}
+
+/** When a job is: '15 Dec, 09:30', '15 Dec', or 'Now'. */
+export function jobWhen(date: unknown, time: unknown): string {
+  const t = String(time || '').trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date || '').trim());
+  const month = m ? MONTHS[Number(m[2]) - 1] : undefined;
+  if (!m || !month) return t && t.toLowerCase() !== 'now' ? t : 'Now';
+  const day = `${Number(m[3])} ${month}`;
+  return t && t.toLowerCase() !== 'now' ? `${day}, ${t}` : day;
+}
+
+/** An open_jobs or jobs doc, as far as the alert text cares. */
+export interface AlertJob {
+  pay?: unknown;
+  currency?: unknown;
+  serviceLabel?: unknown;
+  pickup?: unknown;
+  dropoff?: unknown;
+  date?: unknown;
+  time?: unknown;
+}
+
+/** The notification for a new open job ('open') or one the team assigned to the driver ('assigned'). */
+export function jobAlertMessage(job: AlertJob, kind: 'open' | 'assigned'): { title: string; body: string } {
+  const pay = moneyLabel(job.pay, job.currency);
+  const route = [shortPlace(job.pickup), shortPlace(job.dropoff)].filter(Boolean).join(' → ');
+  const parts = [String(job.serviceLabel || '').trim(), route, jobWhen(job.date, job.time)].filter(Boolean);
+  const title = (kind === 'assigned' ? 'Job assigned to you' : 'New job') + (pay ? ` · ${pay}` : '');
+  const body = parts.join(' · ') + (kind === 'assigned' ? '. Open the app to accept it.' : '');
+  return { title, body };
+}
+
 /** Whole days from `now` (UTC midnight) until an ISO date; null if unparseable. */
 export function daysUntil(iso: string | undefined, now: Date = new Date()): number | null {
   if (!iso || typeof iso !== 'string') return null;

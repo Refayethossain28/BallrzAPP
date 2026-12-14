@@ -59,6 +59,7 @@ import {
   secretValue,
   toMinor, autoPayoutsOn, connectAccountState, liveAccountId, planSettlement,
   cleanDriverInvite,
+  jobAlertRecipients, jobAlertMessage, type AlertDriver, type AlertJob,
 } from './logic.js';
 
 /**
@@ -992,11 +993,19 @@ async function sendSms(to: string, body: string): Promise<void> {
   if (!res.ok) logger.warn('Twilio', res.status, await res.text().catch(() => ''));
 }
 
-// FCM push to every device the client has registered (web SW tokens and the
-// iOS shell both write into fcm_tokens/{uid}: legacy single `token` field plus
-// a `tokens` array). Dead registrations are pruned so the doc self-heals as
-// devices are wiped or reinstalled.
-async function sendPush(uid: string, title: string, body: string, data: Record<string, string>): Promise<void> {
+const CLIENT_APP_URL = process.env.CLIENT_APP_URL || 'https://apexvip.uk/apexvip-client.html';
+// There's no FCM emulator: emulator tests set PUSH_TEST_OUTBOX=1 and read each
+// push from push_outbox instead. FUNCTIONS_EMULATOR is only set by the
+// emulator, so this can't switch pushes off in production.
+const PUSH_OUTBOX = process.env.FUNCTIONS_EMULATOR === 'true' && process.env.PUSH_TEST_OUTBOX === '1';
+
+// FCM push to every device the user has registered (web SW tokens and the iOS
+// apps all write into fcm_tokens/{uid}: legacy single `token` field plus a
+// `tokens` array). Dead registrations are pruned so the doc self-heals as
+// devices are wiped or reinstalled. `link` is the page a browser opens when
+// the notification is tapped: the client app unless a driver is being told.
+async function sendPush(uid: string, title: string, body: string, data: Record<string, string>,
+  link: string = CLIENT_APP_URL): Promise<void> {
   if (!uid) return;
   const ref = admin.firestore().collection('fcm_tokens').doc(uid);
   const snap = await ref.get();
@@ -1007,11 +1016,18 @@ async function sendPush(uid: string, title: string, body: string, data: Record<s
     ...(typeof d.token === 'string' && d.token ? [d.token] : []),
   ])).filter((t): t is string => typeof t === 'string' && t.length > 0);
   if (!tokens.length) return;
+  if (PUSH_OUTBOX) {
+    await admin.firestore().collection('push_outbox').add({ uid, title, body, data, link, tokens });
+    return;
+  }
   const res = await admin.messaging().sendEachForMulticast({
     tokens,
     notification: { title, body },
     data,
     apns: { payload: { aps: { sound: 'default' } } },
+    // A browser shows the notification itself (firebase-messaging-sw.js leaves
+    // notification messages alone, or it would show twice) and opens `link`.
+    webpush: { fcmOptions: { link } },
   });
   const dead = tokens.filter((_, i) => {
     const err = res.responses[i].error;
@@ -1026,6 +1042,47 @@ async function sendPush(uid: string, title: string, body: string, data: Record<s
   }
   logger.info('push sent', { uid, devices: tokens.length - dead.length, pruned: dead.length });
 }
+
+// ── Driver job alerts ───────────────────────────────────────────────────────
+// The driver app rings a new job itself while it's open on screen. A push
+// reaches the driver whose phone is locked or in another app: every driver who
+// could take a new open job now (online, in its market, on the road; see
+// jobAlertRecipients), and the driver the team assigns a job to by hand.
+
+async function pushDrivers(ids: string[], msg: { title: string; body: string }, data: Record<string, string>): Promise<void> {
+  const results = await Promise.allSettled(ids.map((id) => sendPush(id, msg.title, msg.body, data, DRIVER_APP_URL)));
+  results.forEach((r, i) => {
+    if (r.status === 'rejected') logger.warn('driver push failed', { driver: ids[i], err: errMessage(r.reason) });
+  });
+}
+
+// A job goes on offer: dispatched by onBookingCreated, broadcast from the admin
+// console, or put back on offer. Only the server and admins can do that (see
+// the open_jobs rules); a driver's claim moves it off 'open' and alerts no one.
+export const alertDriversNewJob = onDocumentWritten(
+  { document: 'open_jobs/{jobId}', region: 'us-central1' },
+  async (event) => {
+    const before = event.data?.before?.exists ? (event.data.before.data() as { status?: string }) : null;
+    const after = event.data?.after?.exists ? (event.data.after.data() as AlertJob & { status?: string; market?: string }) : null;
+    if (!after || after.status !== 'open' || before?.status === 'open') return;
+    const online = await admin.firestore().collection('drivers').where('status', '==', 'online').limit(500).get();
+    const ids = jobAlertRecipients(
+      online.docs.map((d) => ({ ...(d.data() as Omit<AlertDriver, 'id'>), id: d.id })), after.market);
+    logger.info('new job alert', { job: event.params.jobId, market: after.market || 'london', drivers: ids.length });
+    if (!ids.length) return;
+    await pushDrivers(ids, jobAlertMessage(after, 'open'), { kind: 'new_job', screen: 'home', jobId: event.params.jobId });
+  });
+
+// The team assigned a job by hand (admin console → Assign): the jobs doc starts
+// 'pending' until the driver accepts. A driver's own claim starts 'accepted'.
+export const alertDriverAssignedJob = onDocumentCreated(
+  { document: 'jobs/{jobId}', region: 'us-central1' },
+  async (event) => {
+    const j = event.data?.data() as (AlertJob & { status?: string; driverId?: string }) | undefined;
+    if (!j || j.status !== 'pending' || !j.driverId) return;
+    logger.info('assigned job alert', { job: event.params.jobId, driver: j.driverId });
+    await pushDrivers([String(j.driverId)], jobAlertMessage(j, 'assigned'), { kind: 'job_assigned', screen: 'jobs', jobId: event.params.jobId });
+  });
 
 // Takes open_jobs/{bookingId} off the Available list (status 'closed'), unless
 // a driver claimed it first: only an 'open' job is touched, in a transaction.
