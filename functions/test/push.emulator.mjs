@@ -12,8 +12,9 @@
  *   2. A claim alerts no one; putting the job back on offer alerts again; an
  *      edit to a job already on offer doesn't.
  *   3. A booking dispatched by onBookingCreated alerts the same drivers.
- *   4. A job the team assigns by hand alerts that driver alone, online or not;
- *      a driver's own claim alerts no one.
+ *   4. In quiet hours a new job alerts online drivers only.
+ *   5. A job the team assigns by hand alerts that driver alone, online or not,
+ *      quiet hours or not; a driver's own claim alerts no one.
  *
  * Run:  npm run test:emulator   (from functions/)
  */
@@ -63,6 +64,9 @@ async function main() {
     if (id !== 'push-nodevice') await db.doc(`fcm_tokens/${id}`).set({ tokens: [`tok-${id}`], role: 'driver' });
   }
   const alerted = ['push-london', 'push-nomarket', 'push-offline-ok'];
+  // Quiet hours off (the same start and end), so the time the test runs at
+  // doesn't matter; section 4 turns them on around now.
+  await db.doc('settings/dispatch').set({ quietHours: { start: '00:00', end: '00:00' } }, { merge: true });
 
   // 1) A new open job, as the admin console's Broadcast writes it.
   console.log('→ a job goes on offer…');
@@ -105,8 +109,21 @@ async function main() {
   check(same(got.map((x) => x.uid), alerted), `a dispatched booking alerts the same drivers (got ${got.map((x) => x.uid).join(', ') || 'none'})`);
   check((got[0] || {}).title === 'New job · £160', `pay is the driver's share (got "${(got[0] || {}).title}")`);
 
-  // 4) Assigned by hand: that driver only, even offline. A driver's own claim: none.
-  console.log('→ the team assigns a job by hand…');
+  // 4) Quiet hours around now, London time: offline drivers are left alone.
+  console.log('→ quiet hours: a job goes on offer overnight…');
+  const london = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date());
+  const nowMin = Number(london.find((x) => x.type === 'hour').value) * 60 + Number(london.find((x) => x.type === 'minute').value);
+  const hhmm = (m) => { const x = ((m % 1440) + 1440) % 1440; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
+  await db.doc('settings/dispatch').set({ quietHours: { start: hhmm(nowMin - 60), end: hhmm(nowMin + 60) } }, { merge: true });
+  await db.doc('open_jobs/push-job-quiet').set({ ...job, bookingDocId: 'push-job-quiet' });
+  got = await pushesFor('push-job-quiet', { expect: 2 });
+  check(same(got.map((x) => x.uid), ['push-london', 'push-nomarket']),
+    `in quiet hours only the online drivers hear (got ${got.map((x) => x.uid).join(', ') || 'none'})`);
+
+  // 5) Assigned by hand: that driver only, even offline, even in quiet hours.
+  //    A driver's own claim: none.
+  console.log('→ the team assigns a job by hand (still quiet hours)…');
   const assigned = await db.collection('jobs').add({
     driverId: 'push-offline', status: 'pending', serviceLabel: 'Hourly Hire', pickup: 'Claridge\'s, Brook Street',
     dropoff: '', date: '2026-12-20', time: '18:00', pay: 120, market: 'london',

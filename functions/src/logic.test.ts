@@ -10,6 +10,7 @@ import * as vm from 'node:vm';
 import {
   bookingNeedsDriver, openJobCloseReason, OPEN_JOB_GRACE_MS,
   jobAlertRecipients, jobAlertMessage, moneyLabel, shortPlace, jobWhen,
+  inQuietHours, localMinutes, hhmmMinutes, quietHoursSetting, marketTimeZone, DEFAULT_QUIET_HOURS,
   cleanDriverInvite,
   round5, isoPlusDays, computeFareBounds, driverEarning, dispatchPay, congestionPass, MAX_CONGESTION_PASS,
   bookingEvent, bookingMessage, daysUntil, shouldRemind, flightHHMM,
@@ -513,6 +514,48 @@ test('jobAlertRecipients: drivers in the market who could take it, online or not
   assert.deepEqual(jobAlertRecipients(drivers, 'dubai'), ['e', 'k']);
   assert.deepEqual(jobAlertRecipients(drivers, 'paris'), []);
   assert.deepEqual(jobAlertRecipients([], 'london'), []);
+});
+
+test('jobAlertRecipients: quiet hours leave offline drivers alone, not online ones', () => {
+  const ok = { compliance: { compliant: true } };
+  const drivers = [
+    { id: 'on', status: 'online', market: 'london' },
+    { id: 'off', status: 'offline', market: 'london', ...ok },
+    { id: 'never', market: 'london', ...ok },
+  ];
+  assert.deepEqual(jobAlertRecipients(drivers, 'london', { quiet: true }), ['on']);
+  assert.deepEqual(jobAlertRecipients(drivers, 'london', { quiet: false }), ['on', 'off', 'never']);
+  assert.deepEqual(jobAlertRecipients(drivers, 'london'), ['on', 'off', 'never']);
+});
+
+test('quiet hours: overnight by default, in the market\'s own time', () => {
+  assert.deepEqual(DEFAULT_QUIET_HOURS, { start: '22:00', end: '07:00' });
+  const at = (hhmm: string) => hhmmMinutes(hhmm) as number;
+  // Default 22:00–07:00, across midnight: from 22:00 up to (not including) 07:00.
+  for (const t of ['22:00', '23:59', '00:00', '03:30', '06:59']) assert.equal(inQuietHours(at(t), undefined), true, t);
+  for (const t of ['07:00', '12:00', '21:59']) assert.equal(inQuietHours(at(t), undefined), false, t);
+  // Saved hours, within one day and across midnight.
+  assert.equal(inQuietHours(at('13:00'), { start: '12:00', end: '14:00' }), true);
+  assert.equal(inQuietHours(at('14:00'), { start: '12:00', end: '14:00' }), false);
+  assert.equal(inQuietHours(at('05:00'), { start: '23:30', end: '6:15' }), true);
+  // The same start and end: no quiet hours. Junk: the default.
+  assert.equal(inQuietHours(at('03:00'), { start: '00:00', end: '00:00' }), false);
+  assert.equal(inQuietHours(at('03:00'), { start: '25:00', end: '07:00' }), true);
+  assert.deepEqual(quietHoursSetting({ start: '9:05', end: '17:30' }), { start: '09:05', end: '17:30' });
+  assert.deepEqual(quietHoursSetting({ start: '22:00' }), DEFAULT_QUIET_HOURS);
+  assert.deepEqual(quietHoursSetting('22:00-07:00'), DEFAULT_QUIET_HOURS);
+  assert.equal(hhmmMinutes('24:00'), null);
+  assert.equal(hhmmMinutes('7:60'), null);
+  assert.equal(hhmmMinutes(null), null);
+  // London's clock: GMT in winter, BST in summer. Dubai is UTC+4 all year.
+  assert.equal(localMinutes(new Date('2026-12-14T22:30:00Z'), 'Europe/London'), at('22:30'));
+  assert.equal(localMinutes(new Date('2026-07-01T21:30:00Z'), 'Europe/London'), at('22:30'));
+  assert.equal(localMinutes(new Date('2026-07-01T00:15:00Z'), 'Asia/Dubai'), at('04:15'));
+  assert.equal(localMinutes(new Date('2026-12-14T00:05:00Z'), 'Europe/London'), at('00:05'));
+  assert.equal(marketTimeZone('london'), 'Europe/London');
+  assert.equal(marketTimeZone(undefined), 'Europe/London');
+  assert.equal(marketTimeZone('dubai'), 'Asia/Dubai');
+  assert.equal(marketTimeZone('atlantis'), 'Europe/London');
 });
 
 test('jobAlertMessage: pay, route and time, short enough for a lock screen', () => {

@@ -73,6 +73,14 @@ The server pushes:
 - **a job the team assigns by hand** (admin console → Assign) to that driver,
   online or not, until they accept it.
 
+**Quiet hours.** Overnight, offline drivers aren't told about new jobs. By
+default that's 22:00 to 07:00 in the job's market time: UK time for London,
+Gulf time for Dubai. Online drivers still hear every new job, and a job the
+team assigns still alerts its driver, whatever the hour. The team sets the
+hours in the admin console → Bookings → Quiet hours, saved in
+`settings/dispatch.quietHours`. Setting the same start and end turns quiet
+hours off.
+
 The app rings a new job itself while it's on screen. The push is for a phone
 that's locked, has another app in front, or is offline. Tapping it opens Home,
 where the offer rings, or Jobs → Upcoming for an assigned job. A driver who's
@@ -167,7 +175,8 @@ Include a demo driver account that has a test trip assigned.
   its market with a device who could take it: online, or offline and approved.
   It doesn't reach a driver on a trip, off the road, or not yet approved. A claim or an edit reaches no one, and
   a job put back on offer alerts the drivers again. A dispatched client booking
-  alerts them with the driver's pay. An assigned job reaches that driver only.
+  alerts them with the driver's pay. In quiet hours a new job reaches online
+  drivers only. An assigned job reaches that driver only, even in quiet hours.
 
 - `npm test` and the e2e checks cover the page in a browser.
 - The in-app path, with a fake Capacitor bridge, was checked headless:

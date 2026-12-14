@@ -277,11 +277,12 @@ export function bookingMessage(event: string, b: Booking): [string, string] | nu
 
 // ── Driver job alerts (push) ───────────────────────────────────────────────
 // A new open job is pushed to every driver in its market who could take it:
-// online, or offline (a tap tells them to go online for it). Not a driver on a
-// trip (status 'ontrip'), and not one off the road: an online driver unless
-// the team marked them not compliant (an expired document), an offline one
-// only once the team has approved them, as the app won't let anyone else go
-// online. A job the team assigns by hand is pushed to that driver alone.
+// online, or offline (a tap tells them to go online for it), except offline
+// drivers during quiet hours. Not a driver on a trip (status 'ontrip'), and not
+// one off the road: an online driver unless the team marked them not compliant
+// (an expired document), an offline one only once the team has approved them,
+// as the app won't let anyone else go online. A job the team assigns by hand
+// is pushed to that driver alone, whatever the time.
 
 /** A drivers/{id} doc, as far as job alerts care. */
 export interface AlertDriver {
@@ -291,18 +292,66 @@ export interface AlertDriver {
   compliance?: { compliant?: unknown } | null;
 }
 
-/** Driver ids to alert about a new open job in `market`. Drivers with no market are London's, as in the driver app. */
-export function jobAlertRecipients(drivers: AlertDriver[], market: unknown): string[] {
+/**
+ * Driver ids to alert about a new open job in `market`. Drivers with no market
+ * are London's, as in the driver app. `quiet`: it's quiet hours, so offline
+ * drivers are left alone.
+ */
+export function jobAlertRecipients(drivers: AlertDriver[], market: unknown, opts: { quiet?: boolean } = {}): string[] {
   const m = String(market || 'london');
   const ids = new Set<string>();
   for (const d of drivers) {
     if (!d || !d.id || d.status === 'ontrip') continue;
     if (String(d.market || 'london') !== m) continue;
+    const online = d.status === 'online';
+    if (!online && opts.quiet) continue;
     const compliant = d.compliance ? d.compliance.compliant : undefined;
-    if (d.status === 'online' ? compliant === false : compliant !== true) continue;
+    if (online ? compliant === false : compliant !== true) continue;
     ids.add(d.id);
   }
   return [...ids];
+}
+
+// Quiet hours: offline drivers aren't alerted about new jobs overnight, in the
+// market's own time. settings/dispatch.quietHours = { start, end } ('HH:MM'),
+// set from the admin console; the same start and end turns them off.
+export const DEFAULT_QUIET_HOURS = { start: '22:00', end: '07:00' };
+const MARKET_TIME_ZONES: Record<string, string> = { london: 'Europe/London', dubai: 'Asia/Dubai' };
+
+/** The time zone a market's quiet hours are in. Unknown markets use London's. */
+export function marketTimeZone(market: unknown): string {
+  return MARKET_TIME_ZONES[String(market || 'london')] || 'Europe/London';
+}
+
+/** Minutes after midnight for 'HH:MM' (00:00–23:59), or null. */
+export function hhmmMinutes(v: unknown): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(v ?? '').trim());
+  if (!m) return null;
+  const h = Number(m[1]), min = Number(m[2]);
+  return h < 24 && min < 60 ? h * 60 + min : null;
+}
+
+/** The quiet hours to use: the saved ones if both times are valid, else the default. */
+export function quietHoursSetting(saved: unknown): { start: string; end: string } {
+  const q = (saved && typeof saved === 'object' ? saved : {}) as { start?: unknown; end?: unknown };
+  return hhmmMinutes(q.start) != null && hhmmMinutes(q.end) != null
+    ? { start: String(q.start).trim().padStart(5, '0'), end: String(q.end).trim().padStart(5, '0') }
+    : { ...DEFAULT_QUIET_HOURS };
+}
+
+/** Minutes after midnight at `now` on the clock in `timeZone`. */
+export function localMinutes(now: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+  return (get('hour') % 24) * 60 + get('minute');
+}
+
+/** Whether `minutes` after midnight falls in quiet hours: from start up to (not including) end, across midnight when start is later. */
+export function inQuietHours(minutes: number, saved: unknown): boolean {
+  const q = quietHoursSetting(saved);
+  const start = hhmmMinutes(q.start) as number, end = hhmmMinutes(q.end) as number;
+  if (start === end) return false;
+  return start < end ? minutes >= start && minutes < end : minutes >= start || minutes < end;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
