@@ -17,6 +17,9 @@
  *   7. Payout status refresh, and a mock-mode account replaced by a real one.
  *   8. A payout interrupted part-way is settled against Stripe: recorded as
  *      paid if the money went, owed again if it didn't.
+ *   9. The team collects a held fare before the trip completes: taken once,
+ *      completing the trip doesn't charge again, the driver is still paid
+ *      from that charge.
  *
  * Run:  npm run test:emulator:payout   (from functions/)
  */
@@ -50,6 +53,7 @@ const fake = {
   idem: new Map(),        // idempotency key → [status, body]
   balanceMinor: 0,        // available balance for transfers without a source
   loseAnswerFor: new Set(), // bookingIds whose transfer is made but answered with a 500
+  captures: [],           // pi id of every successful capture
   seq: 0,
 };
 const nextId = (p) => `${p}_${(++fake.seq).toString().padStart(6, '0')}`;
@@ -84,6 +88,7 @@ function route(method, path, query, body) {
     if (!pi || pi.status !== 'requires_capture') return err(400, 'PaymentIntent cannot be captured');
     const amount = Number(body.amount_to_capture) || pi.amount;
     Object.assign(pi, { status: 'succeeded', amount_received: amount, latest_charge: 'ch_' + pi.id.slice(3) });
+    fake.captures.push(pi.id);
     return [200, pi];
   }
   if (method === 'GET' && (m = path.match(/^\/v1\/accounts\/([^/]+)$/))) {
@@ -392,6 +397,26 @@ async function main() {
   check(x2.status === 'paid' && x2.transferId !== autoSent.id && x2.sourceCharge === null, `one that never went is owed again, then paid by this Pay out (${x2.status})`);
   check(pr.count === 1 && pr.paid === 40 && fake.transfers.length === before + 1, `only that one is sent now (${JSON.stringify(pr)})`);
   check(x4.status === 'settling' && x5.status === 'settling', 'a payout still in progress, and old claims with no timestamp, are left alone');
+
+  // ── 9. The team collects a held fare before the trip completes ────────────
+  console.log('→ admin collects a held fare early…');
+  const pi9 = hold('p-client-9', 'APX-P009', 15000);
+  const t9 = await addBooking(booking('p-client-9', 'APX-P009', { stripePaymentIntentId: pi9.id }), { verified: true });
+  check((await bookingData(t9)).paymentStatus === 'authorized', 'card held at booking ("Card held")');
+  const byDriver = await callRaw('manageBookingPayment', 'p-driver-a', { bookingId: t9, action: 'collect', idempotencyKey: 'k9-driver' });
+  check(!byDriver.ok && pi9.status === 'requires_capture', 'only the team can collect');
+  const c9 = await call('manageBookingPayment', 'p-admin', { bookingId: t9, action: 'collect', idempotencyKey: 'k9' });
+  const b9 = await bookingData(t9);
+  check(c9.paymentStatus === 'captured' && b9.paymentStatus === 'captured' && !!b9.paymentCapturedAt, `fare collected ("Charged") before the trip (${c9.paymentStatus})`);
+  check(pi9.status === 'succeeded' && pi9.amount_received === 15000, 'the full £150 taken from the hold');
+  const twice = await callRaw('manageBookingPayment', 'p-admin', { bookingId: t9, action: 'collect', idempotencyKey: 'k9-again' });
+  check(!twice.ok && /already charged/.test(JSON.stringify(twice.body)), 'collecting again is refused');
+  await complete(t9, 'p-driver-a');
+  const r9 = await settledRow(t9);
+  check(fake.captures.filter((id) => id === pi9.id).length === 1 && (await bookingData(t9)).paymentStatus === 'captured', 'completing the trip doesn\'t charge again');
+  const tr9 = tripTransfers(t9);
+  check(r9 && r9.status === 'paid' && tr9.length === 1 && tr9[0].amount === 12000 && tr9[0].source_transaction === pi9.latest_charge,
+    `driver still paid £120 from that charge (${r9 && r9.status} ${JSON.stringify(tr9.map((t) => t.amount))})`);
 }
 
 main()
