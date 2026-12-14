@@ -14,6 +14,32 @@ import type { ScreenshotAnalysis, SignalType } from './types'
 const MODEL = 'claude-fable-5'
 const FALLBACK_MODEL = 'claude-opus-4-8'
 
+// App Hosting cuts a request off at about 60 seconds, and the browser then
+// gets an HTML error page instead of JSON. The whole analysis therefore has
+// its own budget, a little under that, so we can always answer in JSON.
+// Override with APEXFX_VISION_BUDGET_MS if the platform limit changes.
+const TOTAL_BUDGET_MS = Number(process.env.APEXFX_VISION_BUDGET_MS) || 55_000
+// If the search attempt runs out of time, a chart-only retry needs at least
+// this much of the budget left to be worth starting.
+const MIN_RETRY_MS = 15_000
+// Several screenshots take longer to read, so with them the search attempt
+// stops early enough to leave room for a chart-only retry.
+const MULTI_RETRY_RESERVE_MS = 22_000
+
+const TIMEOUT_SINGLE = 'The analysis took too long. Please try again.'
+const TIMEOUT_MULTI = 'This took too long. Try fewer screenshots, or try again.'
+
+class DeadlineError extends Error {
+  constructor() {
+    super('Vision analysis ran out of time')
+    this.name = 'DeadlineError'
+  }
+}
+
+function isTimeout(err: unknown): boolean {
+  return err instanceof DeadlineError || err instanceof Anthropic.APIConnectionTimeoutError
+}
+
 export type ImageMediaType = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp'
 
 // Structured-output schema. Numeric min/max constraints aren't supported by
@@ -119,16 +145,27 @@ export async function analyzeScreenshot(
 
   try {
     const client = new Anthropic({ apiKey })
+    const deadline = Date.now() + TOTAL_BUDGET_MS
+    const multi = images.length > 1
+    // One screenshot: the search attempt may use the whole budget. Several:
+    // stop it early so a chart-only retry still fits.
+    const searchDeadline = multi ? deadline - MULTI_RETRY_RESERVE_MS : deadline
 
     let response: Anthropic.Beta.BetaMessage
     try {
-      response = await runModel(client, images, true)
+      response = await runModel(client, images, true, searchDeadline)
     } catch (err) {
       // If the web-search combination is ever rejected, degrade gracefully to
-      // a chart-only analysis rather than failing the request.
-      if (err instanceof Anthropic.BadRequestError && !isOutOfCredits(err)) {
-        console.warn('Web search request rejected, retrying without search:', err.message)
-        response = await runModel(client, images, false)
+      // a chart-only analysis rather than failing the request. Same if the
+      // search attempt ran out of time and there's still room for a retry.
+      const rejected = err instanceof Anthropic.BadRequestError && !isOutOfCredits(err)
+      const timedOut = isTimeout(err) && deadline - Date.now() >= MIN_RETRY_MS
+      if (rejected || timedOut) {
+        console.warn(
+          rejected ? 'Web search request rejected, retrying without search:' : 'Search attempt timed out, retrying without search:',
+          (err as Error).message,
+        )
+        response = await runModel(client, images, false, deadline)
       } else {
         throw err
       }
@@ -169,8 +206,8 @@ export async function analyzeScreenshot(
     if (err instanceof Anthropic.NotFoundError || err instanceof Anthropic.PermissionDeniedError) {
       return { error: `This API key can't use ${MODEL}. Check the model is enabled for the key's organization.` }
     }
-    if (err instanceof Anthropic.APIConnectionTimeoutError) {
-      return { error: 'The analysis took too long. Please try again.' }
+    if (isTimeout(err)) {
+      return { error: images.length > 1 ? TIMEOUT_MULTI : TIMEOUT_SINGLE }
     }
     return { error: 'Failed to analyze the screenshot. Please try again.' }
   }
@@ -184,7 +221,9 @@ async function runModel(
   client: Anthropic,
   images: AnalyzableImage[],
   withSearch: boolean,
+  deadline: number,
 ): Promise<Anthropic.Beta.BetaMessage> {
+  const multi = images.length > 1
   let messages: Anthropic.Beta.BetaMessageParam[] = [
     {
       role: 'user',
@@ -196,9 +235,10 @@ async function runModel(
         {
           type: 'text',
           text:
-            images.length > 1
+            (multi
               ? `Analyze these ${images.length} screenshots (same instrument, different timeframes) and return one trade plan.`
-              : 'Analyze this trading screenshot and return your trade plan.',
+              : 'Analyze this trading screenshot and return your trade plan.') +
+            (withSearch && multi ? ' Keep web searching to one quick check of the live price and news.' : ''),
         },
       ],
     },
@@ -216,15 +256,22 @@ async function runModel(
       format: { type: 'json_schema' as const, schema: OUTPUT_SCHEMA },
     },
     ...(withSearch
-      ? { tools: [{ type: 'web_search_20260209' as const, name: 'web_search' as const, max_uses: 3 }] }
+      ? { tools: [{ type: 'web_search_20260209' as const, name: 'web_search' as const, max_uses: multi ? 1 : 3 }] }
       : {}),
   }
 
-  let response = await client.beta.messages.create({ ...baseParams, messages })
+  // Each call gets only the time left before the deadline.
+  const create = () => {
+    const timeout = deadline - Date.now()
+    if (timeout < 3_000) throw new DeadlineError()
+    return client.beta.messages.create({ ...baseParams, messages }, { timeout, maxRetries: 0 })
+  }
+
+  let response = await create()
 
   for (let i = 0; i < 3 && response.stop_reason === 'pause_turn'; i++) {
     messages = [...messages, { role: 'assistant', content: response.content }]
-    response = await client.beta.messages.create({ ...baseParams, messages })
+    response = await create()
   }
 
   return response
