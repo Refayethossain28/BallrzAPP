@@ -18,6 +18,7 @@ app can keep location running in the background.
 | Piece | Detail |
 | --- | --- |
 | App ID / name | `uk.apexvip.driver` / ApexVIP Driver |
+| Minimum iOS | 17.0 (Xcode 27 won't build for 13). The Podfile's `post_install` raises every pod to match |
 | Background location | `@capacitor-community/background-geolocation` 1.2.26 (pinned), `UIBackgroundModes: location`, the permission text in `Info.plist` |
 | Icon and splash | Same as the client app |
 | Other plugins | App, Splash Screen, Status Bar |
