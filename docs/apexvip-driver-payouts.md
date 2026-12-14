@@ -34,7 +34,10 @@ driver's Stripe account → their bank on Stripe's payout schedule
 | Driver hasn't finished Stripe setup | Waits; the admin list says so. Pay out re-checks Stripe, so it works as soon as they finish. |
 
 The share is the driver's percentage of the fare before any voucher
-(`driverEarning`: 80% under the commission model). The reason a trip is waiting
+(`driverEarning`: 80% under the commission model). A London Congestion Charge
+in the fare (`congestionCharge` on the booking) isn't split: the driver pays it,
+so they get all of it on top of their percentage of the rest. It's capped at
+£30 and at the fare, because the client writes it. The reason a trip is waiting
 is saved on its row (`autoPayNote`) and shown on the admin Payouts screen.
 
 ## Pieces

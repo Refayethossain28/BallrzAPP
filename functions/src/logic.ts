@@ -46,14 +46,33 @@ export function normalizeCommissionPct(pct: unknown): number {
  * subscription model the admin-set commission is passed in instead.
  */
 export function driverEarning(b: Booking, commissionPct = 20): number {
-  const keep = (100 - normalizeCommissionPct(commissionPct)) / 100;
-  return Math.round((Number(b.baseFare) || Number(b.price) || 0) * keep);
+  return splitFare(Number(b.baseFare) || Number(b.price) || 0, b, commissionPct);
 }
 
 /** Driver pay shown on a dispatched open_job (same split, default £95 base). */
 export function dispatchPay(b: Booking, commissionPct = 20): number {
+  return splitFare(Number(b.baseFare) || Number(b.price) || 95, b, commissionPct);
+}
+
+/**
+ * Most a booking may pass to its driver as the London Congestion Charge (TfL
+ * charges £18 a day). The field is written by the client, so it is capped
+ * here and can never exceed the fare itself.
+ */
+export const MAX_CONGESTION_PASS = 30;
+
+/** The congestion charge inside a fare that goes to the driver in full. */
+export function congestionPass(b: Booking, fare: number): number {
+  const cc = Number(b.congestionCharge);
+  if (!Number.isFinite(cc) || cc <= 0) return 0;
+  return Math.min(cc, MAX_CONGESTION_PASS, Math.max(0, fare));
+}
+
+/** Driver's share of a fare: the split, plus any congestion charge in full (the driver pays it). */
+function splitFare(fare: number, b: Booking, commissionPct: number): number {
   const keep = (100 - normalizeCommissionPct(commissionPct)) / 100;
-  return Math.round((Number(b.baseFare) || Number(b.price) || 95) * keep);
+  const cc = congestionPass(b, fare);
+  return Math.round((fare - cc) * keep + cc);
 }
 
 /*

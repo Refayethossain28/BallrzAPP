@@ -10,7 +10,7 @@ import * as vm from 'node:vm';
 import {
   bookingNeedsDriver, openJobCloseReason, OPEN_JOB_GRACE_MS,
   cleanDriverInvite,
-  round5, isoPlusDays, computeFareBounds, driverEarning, dispatchPay,
+  round5, isoPlusDays, computeFareBounds, driverEarning, dispatchPay, congestionPass, MAX_CONGESTION_PASS,
   bookingEvent, bookingMessage, daysUntil, shouldRemind, flightHHMM,
   normalizeCommissionPct, clientCoinsEarned, driverCoinsEarned,
   clampCoinRedemption, round2, coinEarnRates, apexTierForBalance,
@@ -91,6 +91,20 @@ test('driverEarning is 80%, baseFare preferred over price', () => {
   assert.equal(driverEarning({ price: 50 }), 40);
   assert.equal(driverEarning({ baseFare: 100, price: 50 }), 80);
   assert.equal(driverEarning({}), 0);
+});
+
+test('the congestion charge goes to the driver in full, capped', () => {
+  // £118 fare including £18 charge: 80% of £100 + £18.
+  assert.equal(driverEarning({ baseFare: 118, congestionCharge: 18 }), 98);
+  assert.equal(dispatchPay({ baseFare: 118, congestionCharge: 18 }), 98);
+  assert.equal(driverEarning({ baseFare: 118, congestionCharge: 18 }, 10), 108);
+  // Junk or none: the plain split.
+  assert.equal(driverEarning({ baseFare: 100, congestionCharge: -5 }), 80);
+  assert.equal(driverEarning({ baseFare: 100, congestionCharge: 'x' as never }), 80);
+  // Client-written, so capped at £30 and never more than the fare.
+  assert.equal(congestionPass({ congestionCharge: 500 }, 1000), MAX_CONGESTION_PASS);
+  assert.equal(driverEarning({ baseFare: 1000, congestionCharge: 500 }), Math.round(970 * 0.8 + 30));
+  assert.equal(driverEarning({ baseFare: 10, congestionCharge: 18 }), 10);
 });
 
 test('dispatchPay is 80% with a £95 default base', () => {

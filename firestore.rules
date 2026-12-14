@@ -59,7 +59,9 @@ service cloud.firestore {
                 'voucherCode',
                 'squarePaymentId', 'paymentStatus', 'ref', 'currency',
                 'paymentProvider', 'stripePaymentIntentId', 'stripeSetupIntentId',
-                'apexRedeemed', 'convoyId', 'convoyVan', 'convoyTotal']
+                'apexRedeemed', 'convoyId', 'convoyVan', 'convoyTotal',
+                // Paid to the driver in full (driverEarning), so it is money too.
+                'congestionCharge']
           .concat(serverPaymentFields());
       }
       // Written only by Cloud Functions once the payment is checked at Stripe;
