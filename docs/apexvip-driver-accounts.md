@@ -83,6 +83,53 @@ doc with `status: 'pending'`:
 The client's booking forms (Airport, By the Hour, Full Day) need a pickup, date
 and time before a vehicle can be chosen.
 
+## Live location
+
+On a trip, the driver app streams the phone's GPS to `driver_locations/<uid>`.
+Each write holds `lat`, `lng`, `heading`, `speed`, `accuracy` (metres) and
+`updatedAt` (server time). It writes at most every 4 s, or every 30 s while
+parked.
+
+**Driver app.** The Active Trip screen says whether the client can see them:
+
+| What the driver sees | When |
+| --- | --- |
+| "Sharing your live location with the client" and the accuracy | A fix in the last minute |
+| "Weak GPS signal · last fix 90s ago" | No fix for over a minute, or the phone reports a weak signal |
+| "Location is off" with iPhone and Android steps and **Try again** | Location is blocked for the site |
+| "Location sharing is off" with **Turn on** | Sharing stopped mid-trip |
+
+- The screen stays awake during a trip (Wake Lock).
+- Going offline mid-trip keeps sharing until the trip ends.
+- Coming back to the app sends a fresh fix straight away.
+
+**Client app.** From `en_route` the tracker shows:
+- the chauffeur's real position, and a gold marker for the pickup (or, once
+  onboard, the drop-off);
+- the ETA from a road route, OSRM's public router, from where the chauffeur
+  is now. It re-routes after 60 s or 250 m of movement, and between re-routes
+  it's scaled by the distance left. Until a route comes back it's a
+  straight-line estimate, labelled "estimate". It says **Arriving** within
+  150 m.
+- how fresh the position is: "Live GPS · updated 12s ago". After 2 minutes
+  with no update it turns amber: "Last seen 3 min ago · signal may be weak".
+
+Nothing is simulated with Firebase on. With no fix yet, the client sees
+"Waiting for your chauffeur's location". The shared tracking link does the same.
+Fixes with impossible coordinates, or accuracy worse than 1.5 km, are ignored.
+The demo build (no Firebase) keeps the simulated car.
+
+ETA maths: `apexvip-web/src/trips/eta.ts` (tests in `eta.test.ts`), bundled
+into `apexvip-engine.js`.
+
+**Limits:**
+- The driver app is a web page. Phones stop sharing location when it's in
+  the background or the screen is locked, so the driver keeps it open on
+  screen. Background tracking needs a native driver app.
+- OSRM's ETA has no live traffic.
+- Any signed-in user can read `driver_locations`. Limiting it to the client
+  on that driver's active booking is a follow-up.
+
 ## Document uploads
 
 Drivers upload their documents and in-car photos to Storage under

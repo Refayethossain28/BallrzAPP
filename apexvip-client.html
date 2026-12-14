@@ -868,17 +868,40 @@ function calcFare(distKm, durationMin, cls, booking) {
   return Math.ceil(fare/5)*5; // round up to nearest £5
 }
 
+async function geocodeAddress(addr) {
+  const q = encodeURIComponent(addr.includes('UK')||addr.includes('London')||addr.includes('Heathrow')||addr.includes('Gatwick')||addr.includes('Stansted')||addr.includes('Luton') ? addr : addr+', UK');
+  const r = await fetch('https://nominatim.openstreetmap.org/search?q='+q+'&format=json&limit=1',
+    {headers:{'Accept-Language':'en','User-Agent':'ApexVIP/1.0'}});
+  const d = await r.json();
+  if (!d.length) throw new Error('Cannot geocode: '+addr);
+  return {lat:+d[0].lat, lng:+d[0].lon};
+}
+// Pickups don't move: look each address up once (memory + a small local cache).
+const _geoCache = {};
+function geocodeCached(addr) {
+  const k = String(addr||'').trim().toLowerCase();
+  if (!k) return Promise.resolve(null);
+  if (_geoCache[k]) return _geoCache[k];
+  try { const c = JSON.parse(localStorage.getItem('apex_geo')||'{}'); if (c[k] && isFinite(c[k].lat)) return (_geoCache[k] = Promise.resolve(c[k])); } catch(_) {}
+  _geoCache[k] = geocodeAddress(addr).then(ll => {
+    try { const c = JSON.parse(localStorage.getItem('apex_geo')||'{}'); c[k] = ll; const ks = Object.keys(c); if (ks.length > 40) delete c[ks[0]]; localStorage.setItem('apex_geo', JSON.stringify(c)); } catch(_) {}
+    return ll;
+  }).catch(() => { delete _geoCache[k]; return null; });
+  return _geoCache[k];
+}
+// Driving time and distance by road (OSRM). null when routing is unavailable.
+async function fetchRoadEta(from, to) {
+  try {
+    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=false`);
+    const d = await r.json();
+    const rt = d && d.routes && d.routes[0];
+    return rt && typeof ApexEngine !== 'undefined' ? ApexEngine.roadEta(rt.duration, rt.distance) : null;
+  } catch(_) { return null; }
+}
+
 async function getRouteData(from, to) {
   if (!from || !to) throw new Error('Missing addresses');
-  async function geocode(addr) {
-    const q = encodeURIComponent(addr.includes('UK')||addr.includes('London')||addr.includes('Heathrow')||addr.includes('Gatwick')||addr.includes('Stansted')||addr.includes('Luton') ? addr : addr+', UK');
-    const r = await fetch('https://nominatim.openstreetmap.org/search?q='+q+'&format=json&limit=1',
-      {headers:{'Accept-Language':'en','User-Agent':'ApexVIP/1.0'}});
-    const d = await r.json();
-    if (!d.length) throw new Error('Cannot geocode: '+addr);
-    return {lat:+d[0].lat, lng:+d[0].lon};
-  }
-  const [A, B] = await Promise.all([geocode(from), geocode(to)]);
+  const [A, B] = await Promise.all([geocodeAddress(from), geocodeAddress(to)]);
 
   // Try OSRM public routing API
   try {
@@ -1579,29 +1602,47 @@ function initTrackingMap(){
   function placeOrMoveDriver(pos){
     if(driverMarker){driverMarker.setLatLng(pos);}
     else{driverMarker=L.marker(pos,{icon:driverIcon()}).addTo(trackingMap).bindPopup('Your chauffeur');}
+    if(_liveMode){fitLive();return;}
     if(trackingMap)trackingMap.panTo(pos,{animate:true,duration:.5});
     const now=new Date();
     const t=now.getHours().toString().padStart(2,'0')+':'+now.getMinutes().toString().padStart(2,'0')+':'+now.getSeconds().toString().padStart(2,'0');
     const el2=_locEl();
-    if(el2) el2.innerHTML=_liveMode
-      ?`<span style="display:inline-flex;align-items:center;gap:4px"><span style="width:6px;height:6px;border-radius:50%;background:#22c55e;display:inline-block"></span> Live GPS · ${t}</span>`
-      :`<span style="color:var(--fg-4)">Demo mode · ${t}</span>`;
+    if(el2) el2.innerHTML=`<span style="color:var(--fg-4)">Demo mode · ${t}</span>`;
   }
 
-  const driverDocId=state._activeBooking?.driverId;
-  if(FIREBASE_ENABLED&&!chauffeurOnTheWay(state._activeBooking?.status)){
+  const b=state._activeBooking||{};
+  const driverDocId=b.driverId;
+  if(FIREBASE_ENABLED&&!chauffeurOnTheWay(b.status)){
     // Assigned or not yet: nothing to track. The driver's position stays
     // private until they set off for this trip.
-  } else if(FIREBASE_ENABLED&&driverDocId){
+  } else if(FIREBASE_ENABLED){
+    // Live: the chauffeur's real GPS (driver_locations, streamed by the driver
+    // app while the trip is under way). No simulated car, no invented ETA.
     _liveMode=true;
-    const el2=_locEl();
-    if(el2) el2.innerHTML='<span style="color:var(--fg-4)">Connecting to driver GPS…</span>';
-    _trackingUnsub=db.collection('driver_locations').doc(driverDocId).onSnapshot(doc=>{
-      if(!doc.exists||!trackingMap)return;
-      const d=doc.data();
-      if(!d.lat||!d.lng)return;
-      placeOrMoveDriver([d.lat,d.lng]);
-    },err=>reportError(err,'driver-track-listener'));
+    const lt=liveTrack();
+    if(lt.fix) placeOrMoveDriver([lt.fix.lat,lt.fix.lng]);
+    if(lt.target) placeTargetMarker(lt.target);
+    paintLiveTrack();
+    if(lt.targetKind&&!lt.target){
+      const addr=lt.targetKind==='dropoff'?b._dropoffRaw:b._pickupRaw;
+      geocodeCached(addr).then(ll=>{
+        if(!ll||state._live!==lt)return;
+        lt.target=ll;
+        if(trackingMap)placeTargetMarker(ll);
+        updateLiveEta();
+      });
+    }
+    if(driverDocId){
+      _trackingUnsub=db.collection('driver_locations').doc(driverDocId).onSnapshot(doc=>{
+        if(!doc.exists||!trackingMap||state._live!==lt)return;
+        const d=doc.data();
+        if(typeof ApexEngine==='undefined'||!ApexEngine.isValidFix(d.lat,d.lng,d.accuracy))return;
+        const at=(d.updatedAt&&typeof d.updatedAt.toMillis==='function')?d.updatedAt.toMillis():Date.now();
+        lt.fix={lat:Number(d.lat),lng:Number(d.lng),at};
+        placeOrMoveDriver([lt.fix.lat,lt.fix.lng]);
+        updateLiveEta();
+      },err=>reportError(err,'driver-track-listener'));
+    }
   } else {
     // Simulation — driver starts near pickup and moves toward client
     let dLat=51.5074+(Math.random()-.5)*.018;
@@ -1628,6 +1669,85 @@ function initTrackingMap(){
       clientMarker=L.marker(pu,{icon:ic2}).addTo(trackingMap).bindPopup('You');
     },()=>{});
   }
+}
+
+// ── Live trip tracking ──────────────────────────────────────────────────────
+// One record per tracked trip + driver + destination; survives re-renders (the
+// map is rebuilt on each render) so the last fix and ETA never blink away.
+function liveTrack(){
+  const b=state._activeBooking||{};
+  const kind=b.status==='onboard'?'dropoff':b.status==='arrived'?null:'pickup';
+  const key=[b.docId||'',b.driverId||'',kind||''].join('|');
+  if(!state._live||state._live.key!==key) state._live={key,targetKind:kind,target:null,fix:null,route:null,routedAt:null,eta:null,fitted:false,routing:false};
+  return state._live;
+}
+function placeTargetMarker(ll){
+  if(!trackingMap||!ll)return;
+  if(trackingMap._apexTarget){trackingMap._apexTarget.setLatLng([ll.lat,ll.lng]);return;}
+  const ic=L.divIcon({className:'',html:'<div style="width:16px;height:16px;border-radius:4px;background:var(--gold,#C8A97E);border:3px solid #0c0b09;box-shadow:0 0 0 2px var(--gold,#C8A97E)"></div>',iconSize:[16,16],iconAnchor:[8,8]});
+  trackingMap._apexTarget=L.marker([ll.lat,ll.lng],{icon:ic}).addTo(trackingMap).bindPopup(state._live&&state._live.targetKind==='dropoff'?'Destination':'Pickup');
+}
+// Keep the chauffeur (and the pickup, once known) in view above the sheet.
+function fitLive(){
+  const lt=state._live;
+  if(!trackingMap||!lt||!lt.fix)return;
+  const sheetH=(document.querySelector('.sheet')||{}).offsetHeight||300;
+  const pts=[[lt.fix.lat,lt.fix.lng]];
+  if(lt.target)pts.push([lt.target.lat,lt.target.lng]);
+  const inView=trackingMap.getBounds&&trackingMap.getBounds().contains&&trackingMap.getBounds().contains(pts[0]);
+  if(lt.fitted&&inView)return;
+  if(pts.length>1&&L.latLngBounds) trackingMap.fitBounds(L.latLngBounds(pts),{paddingTopLeft:[40,100],paddingBottomRight:[40,sheetH+30],maxZoom:16});
+  else trackingMap.setView(pts[0],15);
+  lt.fitted=pts.length>1;
+}
+function updateLiveEta(){
+  const lt=state._live,E=(typeof ApexEngine!=='undefined')?ApexEngine:null;
+  if(!lt||!E)return;
+  if(lt.fix&&lt.target){
+    lt.eta=E.currentEta(lt.fix,lt.target,lt.route);
+    lt.arriving=lt.targetKind==='pickup'&&E.isArriving(lt.fix,lt.target);
+    if(!lt.routing&&E.needsReroute(lt.routedAt,lt.fix,Date.now())){
+      const from={lat:lt.fix.lat,lng:lt.fix.lng};
+      lt.routing=true;lt.routedAt={...from,at:Date.now()};
+      fetchRoadEta(from,lt.target).then(r=>{
+        if(state._live!==lt)return;
+        if(r) lt.route={...r,fromKm:E.haversineKm(from.lat,from.lng,lt.target.lat,lt.target.lng)};
+        lt.routing=false;
+        if(lt.fix&&lt.target) lt.eta=E.currentEta(lt.fix,lt.target,lt.route);
+        paintLiveTrack();
+      });
+    }
+    if(lt.target)fitLive();
+  }
+  paintLiveTrack();
+}
+// The ETA block + freshness line, written straight into the DOM so a GPS fix
+// never re-renders (and rebuilds) the whole screen.
+function liveTrackText(){
+  const lt=state._live,E=(typeof ApexEngine!=='undefined')?ApexEngine:null;
+  const b=state._activeBooking||{};
+  if(b.status==='arrived') return {big:'Here',sub:'Your chauffeur has arrived',dist:''};
+  const sub=lt&&lt.targetKind==='dropoff'?'To your destination':'Estimated arrival';
+  if(!lt||!lt.fix||!E) return {big:'—',sub,dist:'Waiting for your chauffeur\'s location'};
+  if(lt.arriving) return {big:'Arriving',sub:'Your chauffeur is almost there',dist:''};
+  if(!lt.eta) return {big:'—',sub,dist:lt.targetKind?'Finding the '+(lt.targetKind==='dropoff'?'destination':'pickup')+' on the map…':''};
+  return {big:E.etaLabel(lt.eta.minutes),sub,dist:E.distanceLabel(lt.eta.km)+(lt.eta.source==='estimate'?' · estimate':'')};
+}
+function paintLiveTrack(){
+  const t=liveTrackText();
+  const big=document.getElementById('eta-countdown'),sub=document.getElementById('eta-sub'),dist=document.getElementById('eta-dist');
+  if(big)big.textContent=t.big;
+  if(sub)sub.textContent=t.sub;
+  if(dist)dist.textContent=t.dist;
+  paintFreshness();
+}
+function paintFreshness(){
+  const el=document.getElementById('drv-loc-time'),lt=state._live;
+  if(!el||!lt||typeof ApexEngine==='undefined')return;
+  if(!(state._activeBooking||{}).driverId){el.textContent='Waiting for your chauffeur\'s location…';return;}
+  const f=ApexEngine.locationFreshness(lt.fix&&lt.fix.at,Date.now());
+  const c=!lt.fix?'var(--fg-4)':f.stale?'#f59e0b':'#22c55e';
+  el.innerHTML=`<span style="display:inline-flex;align-items:center;gap:5px;color:${f.stale&&lt.fix?'#f59e0b':'var(--fg-4)'}"><span style="width:6px;height:6px;border-radius:50%;background:${c};display:inline-block"></span>${esc(f.label)}${f.stale&&lt.fix?' · signal may be weak':''}</span>`;
 }
 
 function getSurge(dateStr,timeStr,vehicle){
@@ -2591,6 +2711,7 @@ function applyTrackedBooking(docId,d){
   b.driverId=d.driverId||null;b.driverName=d.driverName?esc(d.driverName):null;
   b.driverPlate=esc(d.driverPlate||'');b.vehicle=esc(d.vehicle||'');
   b.date=esc(d.date||'');b.time=esc(d.time||'');
+  b._pickupRaw=String(d.pickup||'');b._dropoffRaw=String(d.airport||d.dropoff||'');
   state._chatDocId=docId;
   if(d.status==='completed'&&state.screen==='active-trip'){
     state._lastTrip={ref:esc(d.ref),pickup:esc(d.pickup),dropoff:esc(d.dropoff||d.airport),base:d.baseFare||d.price,discount:d.discount||0,vat:d.vat||0,price:d.price,convoyVan:d.convoyVan||null,convoySize:d.convoySize||null,convoyTotal:Number(d.convoyTotal)||null};
@@ -2613,7 +2734,7 @@ function tripWhen(date,time){
   return day+(tm?' · '+tm:'');
 }
 function _tripAsBooking(t){
-  return {...t, status:t.rawStatus||'confirmed', driverName:t.driverName||null, driverPlate:t.plate, driverId:t.driverId||null, docId:t.docId||null};
+  return {...t, status:t.rawStatus||'confirmed', driverName:t.driverName||null, driverPlate:t.plate, driverId:t.driverId||null, docId:t.docId||null, _pickupRaw:t.pickupRaw||'', _dropoffRaw:t.dropoffRaw||''};
 }
 function trackTrip() {
   const t = state.selectedTrip || TRIPS[0];
@@ -2723,6 +2844,14 @@ async function submitTripRating() {
 let _etaTimer = null;
 function startEtaCountdown() {
   if (_etaTimer || !document.getElementById('eta-countdown')) return;
+  if (FIREBASE_ENABLED) {
+    // Live: the ETA comes from GPS fixes; just keep "updated Xs ago" honest.
+    _etaTimer = setInterval(() => {
+      if (state.screen !== 'active-trip') { clearInterval(_etaTimer); _etaTimer = null; return; }
+      paintFreshness();
+    }, 5000);
+    return;
+  }
   if (!state._etaSeconds) state._etaSeconds = (4 + Math.floor(Math.random() * 7)) * 60;
   _etaTimer = setInterval(() => {
     if (state.screen !== 'active-trip') { clearInterval(_etaTimer); _etaTimer = null; return; }
@@ -5164,10 +5293,11 @@ profile: () => {
           ${i<5?`<div style="flex:1;height:2px;background:${i<curStep?'#ffffff':'var(--border)'};margin:0 2px"></div>`:''}
         </div>`).join('')}
       </div>
-      ${moving?`<div style="text-align:center;padding:16px;border-bottom:1px solid var(--divider)">
-        <div id="eta-countdown" style="font-family:var(--font-serif);font-size:36px;font-weight:300;color:var(--gold);letter-spacing:1px">${state._etaSeconds>0?Math.floor(state._etaSeconds/60)+' min':'8 min'}</div>
-        <div style="font-size:10px;color:var(--fg-4);letter-spacing:2px;text-transform:uppercase;margin-top:4px">Estimated arrival</div>
-      </div>`:`<div style="text-align:center;padding:16px;border-bottom:1px solid var(--divider)">
+      ${moving?(()=>{const lv=FIREBASE_ENABLED?(liveTrack(),liveTrackText()):{big:state._etaSeconds>0?Math.floor(state._etaSeconds/60)+' min':'8 min',sub:'Estimated arrival · demo',dist:''};return`<div style="text-align:center;padding:16px;border-bottom:1px solid var(--divider)">
+        <div id="eta-countdown" style="font-family:var(--font-serif);font-size:36px;font-weight:300;color:var(--gold);letter-spacing:1px">${lv.big}</div>
+        <div id="eta-sub" style="font-size:10px;color:var(--fg-4);letter-spacing:2px;text-transform:uppercase;margin-top:4px">${lv.sub}</div>
+        <div id="eta-dist" style="font-size:12px;color:var(--fg-3);margin-top:4px;min-height:15px">${lv.dist}</div>
+      </div>`;})():`<div style="text-align:center;padding:16px;border-bottom:1px solid var(--divider)">
         <div id="pickup-when" style="font-family:var(--font-serif);font-size:30px;font-weight:300;color:var(--gold);letter-spacing:.5px">${tripWhen(b.date,b.time)}</div>
         <div style="font-size:10px;color:var(--fg-4);letter-spacing:2px;text-transform:uppercase;margin-top:4px">Pickup</div>
       </div>`}
@@ -5642,7 +5772,7 @@ profile: () => {
   const ref = state._trackRef || '';
   const live = !!state._trackDriverId;
   const dotStyle = live ? '' : 'background:#6b7280;box-shadow:none;animation:none';
-  const lbl = live ? 'Your driver is on the way' : 'Simulated · Your driver is on the way';
+  const lbl = live ? 'Connecting to live location…' : 'Simulated · Your driver is on the way';
   return `
 <div style="position:relative;height:100vh;overflow:hidden;background:var(--bg)">
   <div id="track-map" style="position:absolute;inset:0;z-index:0"></div>
@@ -5670,7 +5800,7 @@ profile: () => {
     <div style="display:flex;align-items:center;gap:10px;padding:14px 16px;background:var(--surface);border:1px solid var(--border);border-radius:18px;margin-bottom:14px">
       <div id="track-dot" style="width:10px;height:10px;border-radius:50%;background:#22c55e;flex-shrink:0;box-shadow:0 0 8px rgba(34,197,94,.5);animation:pulse 2s ease-in-out infinite;${dotStyle}"></div>
       <span id="track-lbl" style="font-size:14px;font-weight:600;flex:1">${lbl}</span>
-      <span id="track-eta" style="font-size:13px;font-weight:700;color:var(--gold);background:var(--gold-3);border:1px solid var(--gold-2);border-radius:10px;padding:4px 10px">${formatEtaMin(state._trackEta)}</span>
+      ${live?'':`<span id="track-eta" style="font-size:13px;font-weight:700;color:var(--gold);background:var(--gold-3);border:1px solid var(--gold-2);border-radius:10px;padding:4px 10px">${formatEtaMin(state._trackEta)}</span>`}
     </div>
     ${ref?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px">
       <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px 16px">
@@ -7393,6 +7523,7 @@ if(FIREBASE_ENABLED){
               pickup:esc(d.pickup||''),dropoff:esc(d.airport||d.dropoff||''),
               date:esc(d.date||''),time:esc(d.time||''),vehicle:esc(d.vehicle||'Mercedes S-Class'),
               status:dispStatus,rawStatus:raw,price:'£'+(Number(d.price)||0),
+              pickupRaw:String(d.pickup||''),dropoffRaw:String(d.airport||d.dropoff||''),
               driver:esc(d.driverName||'TBA'),driverName:esc(d.driverName||''),driverId:d.driverId||null,rating:Number(d.driverRating)||4.9,
               myRating:d.rating||null,
               plate:esc(d.driverPlate||''),flight:esc(d.flight||''),
@@ -7536,10 +7667,15 @@ function initTrackScreen(){
   state._trackMap=tMap;
   L.tileLayer(tiles,{maxZoom:19,maxNativeZoom:16}).addTo(tMap);
 
+  const _liveLink=FIREBASE_ENABLED&&!!state._trackDriverId;
   const dIcon=L.divIcon({className:'',html:`<div style="width:38px;height:38px;border-radius:50%;background:#0c0b09;border:2.5px solid var(--gold,#C8A97E);display:flex;align-items:center;justify-content:center;box-shadow:0 0 20px rgba(200,169,126,.4)"><svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="#C8A97E" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h11a2 2 0 012 2v3m-1 9h-5m-1 0a2 2 0 100 4 2 2 0 000-4zm8 0a2 2 0 100 4 2 2 0 000-4zm-6-9h5l3 5"/></svg></div>`,iconSize:[38,38],iconAnchor:[19,19]});
-  let dMarker=L.marker([dLat,dLng],{icon:dIcon}).addTo(tMap);
-
-  L.polyline([[dLat,dLng],[tLat,tLng]],{color:'rgba(200,169,126,.45)',weight:2,dashArray:'6,8'}).addTo(tMap);
+  // Live link: no marker until the first real fix (a random start point would
+  // put the car somewhere it isn't). Demo: the simulated car and route line.
+  let dMarker=null;
+  if(!_liveLink){
+    dMarker=L.marker([dLat,dLng],{icon:dIcon}).addTo(tMap);
+    L.polyline([[dLat,dLng],[tLat,tLng]],{color:'rgba(200,169,126,.45)',weight:2,dashArray:'6,8'}).addTo(tMap);
+  }
 
   // Live Firebase tracking
   if(FIREBASE_ENABLED&&state._trackDriverId){
@@ -7547,18 +7683,13 @@ function initTrackScreen(){
       state._trackUnsub=db.collection('driver_locations').doc(state._trackDriverId).onSnapshot(doc=>{
         if(!doc.exists)return;
         const d=doc.data();
-        if(!d.lat||!d.lng)return;
-        if(!state._trackLive){
-          state._trackLive=true;
-          if(state._trackSimInterval){clearInterval(state._trackSimInterval);state._trackSimInterval=null;}
-          const dot=document.getElementById('track-dot');
-          const lbl=document.getElementById('track-lbl');
-          if(dot){dot.style.background='#22c55e';dot.style.boxShadow='0 0 8px rgba(34,197,94,.5)';}
-          if(lbl)lbl.textContent='Live · Your driver is on the way';
-        }
-        const pos=[d.lat,d.lng];
-        dMarker.setLatLng(pos);
-        if(!tMap.getBounds().contains(pos))tMap.panTo(pos,{animate:true});
+        if(typeof ApexEngine==='undefined'||!ApexEngine.isValidFix(d.lat,d.lng,d.accuracy))return;
+        state._trackLive=true;
+        state._trackFixAt=(d.updatedAt&&typeof d.updatedAt.toMillis==='function')?d.updatedAt.toMillis():Date.now();
+        paintTrackLinkFreshness();
+        const pos=[Number(d.lat),Number(d.lng)];
+        if(!dMarker){dMarker=L.marker(pos,{icon:dIcon}).addTo(tMap);tMap.setView(pos,15);}
+        else{dMarker.setLatLng(pos);if(!tMap.getBounds().contains(pos))tMap.panTo(pos,{animate:true});}
       },err=>reportError(err,'driver-track-listener2'));
     };
     // May need anonymous auth for non-logged-in viewers
@@ -7577,13 +7708,27 @@ function initTrackScreen(){
     },3000);
   }
 
-  // ETA countdown (handle kept on state so re-renders clear it above)
+  // Live: keep "updated Xs ago" honest. Demo: the countdown (handle kept on
+  // state so re-renders clear it above).
+  if(_liveLink){
+    state._trackFixAt=null;state._trackLive=false;
+    state._trackEtaInterval=setInterval(paintTrackLinkFreshness,5000);
+    return;
+  }
   state._trackEtaInterval=setInterval(()=>{
     state._trackEta=Math.max(0,state._trackEta-3);
     const el=document.getElementById('track-eta');
     if(el)el.textContent=formatEtaMin(state._trackEta);
     if(state._trackEta===0){clearInterval(state._trackEtaInterval);state._trackEtaInterval=null;}
   },3000);
+}
+function paintTrackLinkFreshness(){
+  const lbl=document.getElementById('track-lbl'),dot=document.getElementById('track-dot');
+  if(!lbl||typeof ApexEngine==='undefined')return;
+  if(!state._trackFixAt){lbl.textContent='Connecting to live location…';return;}
+  const f=ApexEngine.locationFreshness(state._trackFixAt,Date.now());
+  lbl.textContent=f.stale?f.label:'Live · '+f.label.replace(/^Live GPS · /,'');
+  if(dot){const c=f.stale?'#f59e0b':'#22c55e';dot.style.background=c;dot.style.boxShadow='0 0 8px '+(f.stale?'rgba(245,158,11,.5)':'rgba(34,197,94,.5)');}
 }
 function formatEtaMin(s){
   if(s<=0)return'Arriving now';

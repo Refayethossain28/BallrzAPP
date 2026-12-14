@@ -822,10 +822,10 @@ function syncBookingStatus(job,status,extra){
 }
 
 let _gpsLastLat=null,_gpsLastLng=null;
-function _writeLocation(pos){
+function _writeLocation(pos,force){
   if(!FIREBASE_ENABLED||!_driverId)return;
   const now=Date.now();
-  if(now-_gpsLastWrite<4000)return; // max 1 Firestore write per 4 s
+  if(!force&&now-_gpsLastWrite<4000)return; // max 1 Firestore write per 4 s
   // Stationary-aware: a driver parked at a rank shouldn't stream identical
   // coordinates every 4 s (≈900 writes/hour + constant radio wakeups).
   // If we've moved less than ~15 m, drop to a 30 s heartbeat.
@@ -833,7 +833,7 @@ function _writeLocation(pos){
     const dLat=(pos.coords.latitude-_gpsLastLat)*111320;
     const dLng=(pos.coords.longitude-_gpsLastLng)*111320*Math.cos(pos.coords.latitude*Math.PI/180);
     const moved=Math.sqrt(dLat*dLat+dLng*dLng);
-    if(moved<15&&now-_gpsLastWrite<30000)return;
+    if(!force&&moved<15&&now-_gpsLastWrite<30000)return;
   }
   _gpsLastWrite=now;
   _gpsLastLat=pos.coords.latitude;_gpsLastLng=pos.coords.longitude;
@@ -843,32 +843,84 @@ function _writeLocation(pos){
   db.collection('driver_locations').doc(_driverId).set({
     lat:pos.coords.latitude,lng:pos.coords.longitude,
     heading:pos.coords.heading||0,speed:pos.coords.speed||0,
+    accuracy:Math.round(pos.coords.accuracy||0),
     updatedAt:firebase.firestore.FieldValue.serverTimestamp()
   },{merge:true}).catch(reportError);
 }
 
+// ── What the client can see ────────────────────────────────────────────────
+// The GPS stream's state, shown on the Active Trip screen so a driver knows
+// when their client can't see them (permission off, no signal) and how to fix
+// it — before, a denied permission failed silently.
+S._gps={state:'off',at:0,acc:null};
+let _gpsUiTimer=null;
+function _setGps(state,extra){S._gps={...S._gps,state,...(extra||{})};paintGpsStatus();}
+function _gpsOnFix(pos,force){
+  _setGps('live',{at:Date.now(),acc:Math.round(pos.coords.accuracy||0)});
+  _writeLocation(pos,force);
+}
+function _gpsOnError(err){
+  console.warn('GPS error:',err&&err.message);
+  if(err&&err.code===1){ // PERMISSION_DENIED — retrying won't help until they allow it
+    if(_gpsWatchId!=null){navigator.geolocation.clearWatch(_gpsWatchId);_gpsWatchId=null;}
+    if(_gpsInterval){clearInterval(_gpsInterval);_gpsInterval=null;}
+    _setGps('denied');
+    return;
+  }
+  // No fix / timed out — fall back to polling and keep trying.
+  _setGps(S._gps.at?'weak':'searching');
+  if(_gpsWatchId!=null){navigator.geolocation.clearWatch(_gpsWatchId);_gpsWatchId=null;}
+  if(!_gpsInterval) _gpsInterval=setInterval(()=>{
+    navigator.geolocation.getCurrentPosition(p=>_gpsOnFix(p),e=>{if(e&&e.code===1)_gpsOnError(e);else if(S._gps.state==='live'&&Date.now()-S._gps.at>60000)_setGps('weak');},{enableHighAccuracy:true,timeout:8000,maximumAge:3000});
+  },8000);
+}
 function startGPSStream(){
   if(!FIREBASE_ENABLED||!_driverId)return;
+  _acquireWakeLock(); // a sleeping screen suspends the page and its GPS
   if(_gpsWatchId!=null||_gpsInterval)return; // already running
-  if(navigator.geolocation){
-    _gpsWatchId=navigator.geolocation.watchPosition(
-      pos=>_writeLocation(pos),
-      err=>{ // watchPosition failed — fall back to polling
-        console.warn('GPS watch error:',err.message);
-        if(_gpsWatchId!=null){navigator.geolocation.clearWatch(_gpsWatchId);_gpsWatchId=null;}
-        if(!_gpsInterval) _gpsInterval=setInterval(()=>{
-          navigator.geolocation.getCurrentPosition(_writeLocation,()=>{},{enableHighAccuracy:true,timeout:8000,maximumAge:3000});
-        },8000);
-      },
-      {enableHighAccuracy:true,timeout:10000,maximumAge:3000}
-    );
-  }
+  if(!navigator.geolocation){_setGps('unsupported');return;}
+  _setGps('searching');
+  _gpsWatchId=navigator.geolocation.watchPosition(p=>_gpsOnFix(p),_gpsOnError,{enableHighAccuracy:true,timeout:15000,maximumAge:3000});
+  if(!_gpsUiTimer)_gpsUiTimer=setInterval(paintGpsStatus,10000);
+}
+// "Try again" after allowing location in Settings.
+function restartGPS(){
+  if(_gpsWatchId!=null){navigator.geolocation.clearWatch(_gpsWatchId);_gpsWatchId=null;}
+  if(_gpsInterval){clearInterval(_gpsInterval);_gpsInterval=null;}
+  startGPSStream();
 }
 
 function stopGPSStream(){
   if(_gpsWatchId!=null){navigator.geolocation.clearWatch(_gpsWatchId);_gpsWatchId=null;}
   if(_gpsInterval){clearInterval(_gpsInterval);_gpsInterval=null;}
+  if(_gpsUiTimer){clearInterval(_gpsUiTimer);_gpsUiTimer=null;}
+  _setGps('off',{at:0,acc:null});
   _releaseWakeLock();
+}
+
+function gpsStatusHtml(){
+  if(!FIREBASE_ENABLED||!S.activeJob)return'';
+  const g=S._gps||{state:'off'};
+  const age=g.at?Math.round((Date.now()-g.at)/1000):null;
+  const line=(color,text,sub)=>`<div style="display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.45"><span style="width:8px;height:8px;border-radius:50%;background:${color};flex-shrink:0;margin-top:4px"></span><div><div style="font-weight:700;color:${color}">${text}</div>${sub?`<div style="color:var(--fg-dim);margin-top:2px">${sub}</div>`:''}</div></div>`;
+  const keepOpen='Keep this app open on screen during the trip. Your phone stops sharing location when the app is in the background.';
+  if(g.state==='live'&&age!=null&&age<60) return line('#22c55e','Sharing your live location with the client',`${g.acc?`Accurate to about ${g.acc} m. `:''}${keepOpen}`);
+  if(g.state==='live'||g.state==='weak') return line('#f59e0b',`Weak GPS signal${age!=null?` · last fix ${age<120?age+'s':Math.round(age/60)+' min'} ago`:''}`,'Your client sees your last known position. '+keepOpen);
+  if(g.state==='searching') return line('var(--fg-dim)','Finding your location…','Allow location if your phone asks.');
+  if(g.state==='denied') return `<div style="background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.3);border-radius:14px;padding:12px 14px">
+    ${line('#ef4444','Location is off. Your client can\'t see where you are.','')}
+    <div style="font-size:12px;color:var(--fg-dim);line-height:1.55;margin:8px 0 10px">
+      <b>iPhone:</b> Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App. In Safari, also tap <b>aA</b> → Website Settings → Location → Allow.<br>
+      <b>Android:</b> tap the icon left of the address → Permissions → Location → Allow.
+    </div>
+    <button onclick="restartGPS()" style="background:#ef4444;border:none;border-radius:10px;color:#fff;font-size:12px;font-weight:700;padding:8px 14px;cursor:pointer;font-family:inherit">Try again</button>
+  </div>`;
+  if(g.state==='unsupported') return line('#ef4444','This browser can\'t share your location.','Open the driver app in Safari or Chrome.');
+  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">${line('#ef4444','Location sharing is off','')}<button onclick="restartGPS()" style="background:var(--surface);border:1px solid var(--border);border-radius:10px;color:var(--fg);font-size:12px;font-weight:700;padding:7px 12px;cursor:pointer;font-family:inherit">Turn on</button></div>`;
+}
+function paintGpsStatus(){
+  const el=document.getElementById('gps-status');
+  if(el)el.innerHTML=gpsStatusHtml();
 }
 
 // ── Screen wake lock ───────────────────────────────────────────────────────
@@ -887,7 +939,11 @@ async function _acquireWakeLock(){
 }
 function _releaseWakeLock(){ try{ if(_wakeLock){_wakeLock.release();_wakeLock=null;} }catch(_){} }
 document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='visible' && S.online) _acquireWakeLock();
+  if(document.visibilityState!=='visible')return;
+  if(S.online||S.activeJob) _acquireWakeLock();
+  if((_gpsWatchId!=null||_gpsInterval)&&navigator.geolocation)
+    navigator.geolocation.getCurrentPosition(p=>_gpsOnFix(p,true),()=>{},{enableHighAccuracy:true,timeout:8000,maximumAge:0});
+  paintGpsStatus();
 });
 
 function nav(){
@@ -1246,9 +1302,9 @@ function goOnline(){
   if(FIREBASE_ENABLED&&_driverId){
     db.collection('drivers').doc(_driverId).set({status:S.online?'online':'offline'},{merge:true}).catch(reportError);
     if(S.online){ startGPSStream(); registerDriverFCM(); }
-    else stopGPSStream();
+    else if(!S.activeJob) stopGPSStream(); // a trip under way keeps sharing
   }
-  if(S.online)_acquireWakeLock(); else _releaseWakeLock();
+  if(S.online||S.activeJob)_acquireWakeLock(); else _releaseWakeLock();
   if(!S.online){clearTimeout(S._timer);clearInterval(S._cdTimer);S.jobOverlay=false;S._offeredJob=null;render();return;}
   // Coming online — first check the in-memory list from the listener
   if(FIREBASE_ENABLED&&S._openJobs?.length&&!S.jobOverlay&&!S.activeJob){
@@ -1775,7 +1831,8 @@ active:()=>{
   const btnLabels={2:'I Have Arrived',3:'Passenger Onboard',4:'Complete Trip',5:'Done'};
   return`<div class="screen">
     <div class="back-row"><button class="back-btn" onclick="go('home')">‹ Home</button></div>
-    <div style="font-size:20px;font-weight:700;margin-bottom:18px">Active Trip</div>
+    <div style="font-size:20px;font-weight:700;margin-bottom:${FIREBASE_ENABLED?10:18}px">Active Trip</div>
+    <div id="gps-status" style="margin-bottom:${FIREBASE_ENABLED?14:0}px">${gpsStatusHtml()}</div>
 
     <div class="card" style="padding:18px 20px;margin-bottom:12px;background:var(--gold-3);border-color:var(--gold-2)">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:${S._showPrefs?'12px':'0'}">

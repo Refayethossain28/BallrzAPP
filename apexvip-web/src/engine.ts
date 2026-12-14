@@ -20,6 +20,10 @@ export { normalizeReferralCode, demoReferralCode, referralErrorMessage } from '.
 export { isValidRating, clampComment } from './trips/rating.ts';
 export { prepareChauffeurMessage } from './trips/chat.ts';
 export { normalizeFlightNumber, isValidFlightNumber, demoFlightStatus } from './trips/flight.ts';
+export {
+  isValidFix, straightLineEta, roadEta, needsReroute, currentEta, isArriving,
+  etaLabel, distanceLabel, locationFreshness,
+} from './trips/eta.ts';
 export { membershipState, keepPercent, trialEndDate, normalizeCommissionPct } from './membership/membership.ts';
 export { escapeHtml } from './security/escape.ts';
 export { buildBookingPayload, SERVICE_LABELS } from './payments/booking.ts';
