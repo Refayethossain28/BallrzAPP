@@ -179,13 +179,14 @@ export function bookingEvent(before: Booking | null, after: Booking | null): str
   if (before.status !== after.status) {
     switch (after.status) {
       case 'confirmed':       return 'confirmed';
-      // The driver app writes 'accepted' when a chauffeur claims the job —
-      // that IS the driver-assigned moment for the client's email/SMS.
+      // 'accepted' is set when a chauffeur is assigned (admin dispatch or a
+      // driver claiming an open job); the driver app writes 'en_route' when
+      // they set off for the pickup.
       case 'accepted':
       case 'driver_assigned': return 'driver_assigned';
       case 'en_route':
-      case 'arrived':
       case 'arriving':        return 'en_route';
+      case 'arrived':         return 'arrived';
       case 'completed':       return 'completed';
       case 'cancelled':       return 'cancelled';
       default: return null;
@@ -205,6 +206,7 @@ export function bookingMessage(event: string, b: Booking): [string, string] | nu
     confirmed:       ['Your booking is confirmed', `Your ApexVIP journey ${ref} is confirmed. ${route}${when ? ' · ' + when : ''}.`],
     driver_assigned: ['Your chauffeur is assigned', `${b.driverName || 'Your chauffeur'} will be looking after you for booking ${ref}${b.vehicle ? ' in a ' + b.vehicle : ''}.`],
     en_route:        ['Your chauffeur is on the way', `Your ApexVIP chauffeur is en route for booking ${ref}. ${route}.`],
+    arrived:         ['Your chauffeur has arrived', `${b.driverName || 'Your chauffeur'} has arrived${b.pickup ? ' at ' + b.pickup : ''} for booking ${ref}${b.vehicle ? ' in a ' + b.vehicle : ''}.`],
     completed:       ['Thank you for travelling with ApexVIP', `Your journey ${ref} is complete. A receipt is available in the app. We hope to welcome you again soon.`],
     cancelled:       ['Your booking has been cancelled', `Your ApexVIP booking ${ref} has been cancelled. Any eligible refund will follow per our cancellation policy.`],
   };

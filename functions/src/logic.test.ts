@@ -111,9 +111,12 @@ test('bookingEvent: create / delete / status transitions', () => {
   assert.equal(bookingEvent(null, { status: 'pending' }), 'received');
   assert.equal(bookingEvent({ status: 'pending' }, null), null);
   assert.equal(bookingEvent({ status: 'pending' }, { status: 'confirmed' }), 'confirmed');
-  // The driver app's real vocabulary: claim → 'accepted', at pickup → 'arrived'.
+  // The driver app's vocabulary: assigned → 'accepted', sets off →
+  // 'en_route', at pickup → 'arrived'. One message each, never "on the way" twice.
   assert.equal(bookingEvent({ status: 'confirmed' }, { status: 'accepted' }), 'driver_assigned');
-  assert.equal(bookingEvent({ status: 'accepted' }, { status: 'arrived' }), 'en_route');
+  assert.equal(bookingEvent({ status: 'accepted' }, { status: 'en_route' }), 'en_route');
+  assert.equal(bookingEvent({ status: 'en_route' }, { status: 'arrived' }), 'arrived');
+  assert.equal(bookingEvent({ status: 'accepted' }, { status: 'arrived' }), 'arrived');
   assert.equal(bookingEvent({ status: 'confirmed' }, { status: 'en_route' }), 'en_route');
   assert.equal(bookingEvent({ status: 'confirmed' }, { status: 'arriving' }), 'en_route');
   assert.equal(bookingEvent({ status: 'en_route' }, { status: 'completed' }), 'completed');
@@ -131,6 +134,9 @@ test('bookingMessage builds subject + body, unknown → null', () => {
   assert.match(body, /APX-1/);
   assert.match(body, /Mayfair → Heathrow T5/);
   assert.equal(bookingMessage('nonsense', {}), null);
+  const [arrSubject, arrBody] = bookingMessage('arrived', { ref: 'APX-2', pickup: 'Mayfair', driverName: 'Sam', vehicle: 'V-Class' })!;
+  assert.match(arrSubject, /has arrived/i);
+  assert.equal(arrBody, 'Sam has arrived at Mayfair for booking APX-2 in a V-Class.');
 });
 
 test('daysUntil from a fixed clock', () => {

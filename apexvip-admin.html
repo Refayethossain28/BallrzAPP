@@ -712,7 +712,7 @@ function safeUrl(u){return /^https?:\/\//i.test(String(u||''));}
 function badge(s){
   const m={
     pending:'tag-amber Pending',confirmed:'tag-blue Confirmed',active:'tag-green Active',
-    offered:'tag-gold Offered',accepted:'tag-green Accepted',
+    offered:'tag-gold Offered',accepted:'tag-blue Assigned',
     en_route:'tag-green En Route',arrived:'tag-green Arrived',onboard:'tag-green On Board',
     completed:'tag-gray Completed',cancelled:'tag-red Cancelled',declined:'tag-red Declined',
     online:'tag-green Online',ontrip:'tag-amber On Trip',offline:'tag-gray Offline',
@@ -839,7 +839,9 @@ dashboard:()=>`<div class="screen">
       const isToday=b=>b._created&&b._created.toDateString()===today;
       const priceNum=b=>parseFloat(String(b.price).replace(/[^0-9.]/g,''))||0;
       const todays=BOOKINGS.filter(isToday);
-      const active=BOOKINGS.filter(b=>['active','accepted','en_route','arrived','onboard'].includes(b.status));
+      // 'accepted' = chauffeur assigned, possibly days ahead; a ride is under
+      // way once the driver sets off (en_route).
+      const active=BOOKINGS.filter(b=>['active','en_route','arrived','onboard'].includes(b.status));
       const revToday=Math.round(todays.filter(b=>b.status!=='cancelled'&&(b.currency||'GBP')==='GBP').reduce((a,b)=>a+priceNum(b),0));
       const online=DRIVERS.filter(d=>['online','available','ontrip'].includes(d.status));
       const onTrip=DRIVERS.filter(d=>d.status==='ontrip').length;

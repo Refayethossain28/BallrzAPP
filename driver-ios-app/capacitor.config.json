@@ -1,0 +1,34 @@
+{
+  "appId": "uk.apexvip.driver",
+  "appName": "ApexVIP Driver",
+  "webDir": "www",
+  "server": {
+    "url": "https://apexvip.uk/apexvip-driver.html?native=1",
+    "errorPath": "offline.html",
+    "allowNavigation": [
+      "apexvip.uk",
+      "*.firebaseapp.com",
+      "*.googleapis.com",
+      "*.google.com",
+      "*.gstatic.com"
+    ]
+  },
+  "backgroundColor": "#050403",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": true,
+    "backgroundColor": "#050403"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "launchAutoHide": true,
+      "backgroundColor": "#050403",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#050403"
+    }
+  }
+}

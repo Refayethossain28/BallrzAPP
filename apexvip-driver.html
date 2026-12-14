@@ -761,8 +761,10 @@ function ringOffer(job){
   startCountdown();haptic&&haptic('medium');render();
 }
 
-// First-to-accept claim — the transaction guarantees only one driver wins
-async function claimBroadcastJob(job){
+// First-to-accept claim — the transaction guarantees only one driver wins.
+// Claiming assigns the driver (booking 'accepted'); `startNow` also stamps
+// the job as started, for a job due now.
+async function claimBroadcastJob(job,startNow){
   try{
     await db.runTransaction(async tx=>{
       const ref=db.collection('open_jobs').doc(job._openId);
@@ -792,10 +794,10 @@ async function claimBroadcastJob(job){
       flight:raw.flight??job.flight??'',notes:raw.notes??job.notes??'',market:job.market||'london',
       status:'accepted',
       acceptedAt:firebase.firestore.FieldValue.serverTimestamp(),
-      startedAt:firebase.firestore.FieldValue.serverTimestamp(),
+      ...(startNow?{startedAt:firebase.firestore.FieldValue.serverTimestamp()}:{}),
       createdAt:firebase.firestore.FieldValue.serverTimestamp()
     });
-    return {...job,id:jobDoc.id};
+    return {...job,id:jobDoc.id,status:'accepted',acceptedAt:true,startedAt:!!startNow};
   }catch(e){
     // Only a lost race reads as 'taken'; anything else (rules, network) is a
     // real failure the driver + telemetry must hear about.
@@ -820,10 +822,10 @@ function syncBookingStatus(job,status,extra){
 }
 
 let _gpsLastLat=null,_gpsLastLng=null;
-function _writeLocation(pos){
+function _writeLocation(pos,force){
   if(!FIREBASE_ENABLED||!_driverId)return;
   const now=Date.now();
-  if(now-_gpsLastWrite<4000)return; // max 1 Firestore write per 4 s
+  if(!force&&now-_gpsLastWrite<4000)return; // max 1 Firestore write per 4 s
   // Stationary-aware: a driver parked at a rank shouldn't stream identical
   // coordinates every 4 s (≈900 writes/hour + constant radio wakeups).
   // If we've moved less than ~15 m, drop to a 30 s heartbeat.
@@ -831,42 +833,181 @@ function _writeLocation(pos){
     const dLat=(pos.coords.latitude-_gpsLastLat)*111320;
     const dLng=(pos.coords.longitude-_gpsLastLng)*111320*Math.cos(pos.coords.latitude*Math.PI/180);
     const moved=Math.sqrt(dLat*dLat+dLng*dLng);
-    if(moved<15&&now-_gpsLastWrite<30000)return;
+    if(!force&&moved<15&&now-_gpsLastWrite<30000)return;
   }
   _gpsLastWrite=now;
   _gpsLastLat=pos.coords.latitude;_gpsLastLng=pos.coords.longitude;
   // Coordinates go to driver_locations, NOT the drivers record: the tracking
   // map is readable by every signed-in user, while the drivers doc carries
   // compliance/payout data that must stay staff/self-only.
-  db.collection('driver_locations').doc(_driverId).set({
+  const loc={
     lat:pos.coords.latitude,lng:pos.coords.longitude,
     heading:pos.coords.heading||0,speed:pos.coords.speed||0,
-    updatedAt:firebase.firestore.FieldValue.serverTimestamp()
+    accuracy:Math.round(pos.coords.accuracy||0)
+  };
+  const http=_nativeHttp();
+  if(http&&auth&&auth.currentUser){
+    _writeLocationRest(http,loc).catch(e=>{console.warn('native location write:',e&&e.message);_writeLocationSdk(loc);});
+    return;
+  }
+  _writeLocationSdk(loc);
+}
+function _writeLocationSdk(loc){
+  db.collection('driver_locations').doc(_driverId).set({
+    ...loc,updatedAt:firebase.firestore.FieldValue.serverTimestamp()
   },{merge:true}).catch(reportError);
 }
+// In the ApexVIP Driver app the write goes through native HTTP to Firestore's
+// REST API. With the phone locked, the web view's own network calls get
+// throttled (Android) or paused; native requests keep going. Same document,
+// same security rules (the request carries the driver's ID token), and
+// updatedAt is still the server's clock.
+function locationCommitBody(projectId,uid,loc){
+  const num=v=>({doubleValue:Number(v)||0});
+  const fields={lat:num(loc.lat),lng:num(loc.lng),heading:num(loc.heading),speed:num(loc.speed),
+    accuracy:{integerValue:String(Math.round(Number(loc.accuracy)||0))}};
+  return {writes:[{
+    update:{name:`projects/${projectId}/databases/(default)/documents/driver_locations/${uid}`,fields},
+    updateMask:{fieldPaths:Object.keys(fields)},
+    updateTransforms:[{fieldPath:'updatedAt',setToServerValue:'REQUEST_TIME'}]
+  }]};
+}
+async function _writeLocationRest(http,loc){
+  const token=await auth.currentUser.getIdToken();
+  const projectId=firebase.app().options.projectId;
+  const res=await http.request({
+    method:'POST',
+    url:`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:commit`,
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+    data:locationCommitBody(projectId,_driverId,loc),
+    connectTimeout:10000,readTimeout:10000
+  });
+  if(!res||res.status<200||res.status>=300)throw new Error('HTTP '+(res&&res.status));
+}
+
+// ── What the client can see ────────────────────────────────────────────────
+// The GPS stream's state, shown on the Active Trip screen so a driver knows
+// when their client can't see them (permission off, no signal) and how to fix
+// it — before, a denied permission failed silently.
+S._gps={state:'off',at:0,acc:null};
+let _gpsUiTimer=null;
+function _setGps(state,extra){S._gps={...S._gps,state,...(extra||{})};paintGpsStatus();}
+function _gpsOnFix(pos,force){
+  _setGps('live',{at:Date.now(),acc:Math.round(pos.coords.accuracy||0)});
+  _writeLocation(pos,force);
+}
+function _gpsOnError(err){
+  console.warn('GPS error:',err&&err.message);
+  if(err&&err.code===1){ // PERMISSION_DENIED — retrying won't help until they allow it
+    if(_gpsWatchId!=null){navigator.geolocation.clearWatch(_gpsWatchId);_gpsWatchId=null;}
+    if(_gpsInterval){clearInterval(_gpsInterval);_gpsInterval=null;}
+    _setGps('denied');
+    return;
+  }
+  // No fix / timed out — fall back to polling and keep trying.
+  _setGps(S._gps.at?'weak':'searching');
+  if(_gpsWatchId!=null){navigator.geolocation.clearWatch(_gpsWatchId);_gpsWatchId=null;}
+  if(!_gpsInterval) _gpsInterval=setInterval(()=>{
+    navigator.geolocation.getCurrentPosition(p=>_gpsOnFix(p),e=>{if(e&&e.code===1)_gpsOnError(e);else if(S._gps.state==='live'&&Date.now()-S._gps.at>60000)_setGps('weak');},{enableHighAccuracy:true,timeout:8000,maximumAge:3000});
+  },8000);
+}
+// ── ApexVIP Driver app (native) ────────────────────────────────────────────
+// Inside the app (driver-ios-app/, a Capacitor shell loading this page) the
+// BackgroundGeolocation plugin supplies the location. Unlike a web page, it
+// keeps updating with the phone locked or Maps in front (iOS: the location
+// background mode; Android: a notification while sharing).
+function _nativePlugins(){
+  const cap=window.Capacitor;
+  return cap&&cap.isNativePlatform&&cap.isNativePlatform()&&cap.Plugins||null;
+}
+function _bgGeo(){const p=_nativePlugins();return p&&p.BackgroundGeolocation||null;}
+function _nativeHttp(){const p=_nativePlugins();return p&&p.CapacitorHttp||null;}
+let _bgWatcher=null; // Promise of the plugin's watcher id
+function _startNativeGps(bg){
+  _setGps('searching');
+  const w=_bgWatcher=Promise.resolve(bg.addWatcher({
+    backgroundTitle:'ApexVIP is sharing your location',
+    backgroundMessage:'Your client can see you arriving. Sharing stops when you go offline with no trip.',
+    requestPermissions:true,stale:false,distanceFilter:10
+  },(loc,err)=>{
+    if(_bgWatcher!==w)return; // stopped since — a late update must not turn sharing back on
+    if(err){
+      console.warn('GPS error:',err.code||err.message);
+      if(err.code==='NOT_AUTHORIZED'){_stopNativeGps();_setGps('denied');}
+      else _setGps(S._gps.at?'weak':'searching');
+      return;
+    }
+    if(loc&&Number.isFinite(loc.latitude)&&Number.isFinite(loc.longitude))
+      _gpsOnFix({coords:{latitude:loc.latitude,longitude:loc.longitude,accuracy:loc.accuracy,heading:loc.bearing,speed:loc.speed}});
+  }));
+  w.catch(e=>{console.warn('GPS watcher:',e&&e.message);if(_bgWatcher!==w)return;_bgWatcher=null;_setGps('unsupported');});
+}
+function _stopNativeGps(){
+  const w=_bgWatcher,bg=_bgGeo();_bgWatcher=null;
+  if(w&&bg)w.then(id=>bg.removeWatcher({id})).catch(()=>{});
+}
+function openLocationSettings(){const bg=_bgGeo();if(bg)bg.openSettings().catch(()=>{});}
 
 function startGPSStream(){
   if(!FIREBASE_ENABLED||!_driverId)return;
-  if(_gpsWatchId!=null||_gpsInterval)return; // already running
-  if(navigator.geolocation){
-    _gpsWatchId=navigator.geolocation.watchPosition(
-      pos=>_writeLocation(pos),
-      err=>{ // watchPosition failed — fall back to polling
-        console.warn('GPS watch error:',err.message);
-        if(_gpsWatchId!=null){navigator.geolocation.clearWatch(_gpsWatchId);_gpsWatchId=null;}
-        if(!_gpsInterval) _gpsInterval=setInterval(()=>{
-          navigator.geolocation.getCurrentPosition(_writeLocation,()=>{},{enableHighAccuracy:true,timeout:8000,maximumAge:3000});
-        },8000);
-      },
-      {enableHighAccuracy:true,timeout:10000,maximumAge:3000}
-    );
+  _acquireWakeLock(); // a sleeping screen suspends the page and its GPS
+  if(_gpsWatchId!=null||_gpsInterval||_bgWatcher)return; // already running
+  const bg=_bgGeo();
+  if(bg)_startNativeGps(bg);
+  else{
+    if(!navigator.geolocation){_setGps('unsupported');return;}
+    _setGps('searching');
+    _gpsWatchId=navigator.geolocation.watchPosition(p=>_gpsOnFix(p),_gpsOnError,{enableHighAccuracy:true,timeout:15000,maximumAge:3000});
   }
+  if(!_gpsUiTimer)_gpsUiTimer=setInterval(paintGpsStatus,10000);
+}
+// "Try again" after allowing location in Settings.
+function restartGPS(){
+  if(_gpsWatchId!=null){navigator.geolocation.clearWatch(_gpsWatchId);_gpsWatchId=null;}
+  if(_gpsInterval){clearInterval(_gpsInterval);_gpsInterval=null;}
+  _stopNativeGps();
+  startGPSStream();
 }
 
 function stopGPSStream(){
   if(_gpsWatchId!=null){navigator.geolocation.clearWatch(_gpsWatchId);_gpsWatchId=null;}
   if(_gpsInterval){clearInterval(_gpsInterval);_gpsInterval=null;}
+  _stopNativeGps();
+  if(_gpsUiTimer){clearInterval(_gpsUiTimer);_gpsUiTimer=null;}
+  _setGps('off',{at:0,acc:null});
   _releaseWakeLock();
+}
+
+function gpsStatusHtml(){
+  if(!FIREBASE_ENABLED||!S.activeJob)return'';
+  const g=S._gps||{state:'off'};
+  const age=g.at?Math.round((Date.now()-g.at)/1000):null;
+  const line=(color,text,sub)=>`<div style="display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.45"><span style="width:8px;height:8px;border-radius:50%;background:${color};flex-shrink:0;margin-top:4px"></span><div><div style="font-weight:700;color:${color}">${text}</div>${sub?`<div style="color:var(--fg-dim);margin-top:2px">${sub}</div>`:''}</div></div>`;
+  const app=!!_bgGeo(); // inside the ApexVIP Driver app: sharing survives a locked phone
+  const keepOpen=app
+    ?'Keeps sharing with your phone locked or Maps open. Don\'t swipe the app closed until the trip ends.'
+    :'Keep this app open on screen during the trip. Your phone stops sharing location when the app is in the background.';
+  if(g.state==='live'&&age!=null&&age<60) return line('#22c55e','Sharing your live location with the client',`${g.acc?`Accurate to about ${g.acc} m. `:''}${keepOpen}`);
+  if(g.state==='live'||g.state==='weak') return line('#f59e0b',`Weak GPS signal${age!=null?` · last fix ${age<120?age+'s':Math.round(age/60)+' min'} ago`:''}`,'Your client sees your last known position. '+keepOpen);
+  if(g.state==='searching') return line('var(--fg-dim)','Finding your location…',app?'Choose "Allow While Using App" if your phone asks.':'Allow location if your phone asks.');
+  const btn=(label,fn,bg)=>`<button onclick="${fn}" style="background:${bg};border:none;border-radius:10px;color:#fff;font-size:12px;font-weight:700;padding:8px 14px;cursor:pointer;font-family:inherit">${label}</button>`;
+  if(g.state==='denied') return `<div style="background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.3);border-radius:14px;padding:12px 14px">
+    ${line('#ef4444','Location is off. Your client can\'t see where you are.','')}
+    <div style="font-size:12px;color:var(--fg-dim);line-height:1.55;margin:8px 0 10px">${app
+      ?`Tap <b>Open Settings</b> → Location → <b>Always</b> (or While Using the App), then come back.`
+      :`<b>iPhone:</b> Settings → Privacy &amp; Security → Location Services → Safari Websites → While Using the App. In Safari, also tap <b>aA</b> → Website Settings → Location → Allow.<br>
+      <b>Android:</b> tap the icon left of the address → Permissions → Location → Allow.`}
+    </div>
+    <div style="display:flex;gap:8px">${app?btn('Open Settings','openLocationSettings()','#ef4444')+btn('Try again','restartGPS()','rgba(255,255,255,.12)'):btn('Try again','restartGPS()','#ef4444')}</div>
+  </div>`;
+  if(g.state==='unsupported') return app
+    ?line('#ef4444','Couldn\'t start location sharing.','Close and reopen the app. If it keeps happening, update ApexVIP Driver.')
+    :line('#ef4444','This browser can\'t share your location.','Open the driver app in Safari or Chrome.');
+  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">${line('#ef4444','Location sharing is off','')}<button onclick="restartGPS()" style="background:var(--surface);border:1px solid var(--border);border-radius:10px;color:var(--fg);font-size:12px;font-weight:700;padding:7px 12px;cursor:pointer;font-family:inherit">Turn on</button></div>`;
+}
+function paintGpsStatus(){
+  const el=document.getElementById('gps-status');
+  if(el)el.innerHTML=gpsStatusHtml();
 }
 
 // ── Screen wake lock ───────────────────────────────────────────────────────
@@ -885,7 +1026,13 @@ async function _acquireWakeLock(){
 }
 function _releaseWakeLock(){ try{ if(_wakeLock){_wakeLock.release();_wakeLock=null;} }catch(_){} }
 document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='visible' && S.online) _acquireWakeLock();
+  if(document.visibilityState!=='visible')return;
+  if(S.online||S.activeJob) _acquireWakeLock();
+  // Back from Settings after allowing location: start sharing without a tap.
+  if(S._gps.state==='denied'&&(S.online||S.activeJob)){restartGPS();return;}
+  if((_gpsWatchId!=null||_gpsInterval)&&navigator.geolocation)
+    navigator.geolocation.getCurrentPosition(p=>_gpsOnFix(p,true),()=>{},{enableHighAccuracy:true,timeout:8000,maximumAge:0});
+  paintGpsStatus();
 });
 
 function nav(){
@@ -1244,9 +1391,9 @@ function goOnline(){
   if(FIREBASE_ENABLED&&_driverId){
     db.collection('drivers').doc(_driverId).set({status:S.online?'online':'offline'},{merge:true}).catch(reportError);
     if(S.online){ startGPSStream(); registerDriverFCM(); }
-    else stopGPSStream();
+    else if(!S.activeJob) stopGPSStream(); // a trip under way keeps sharing
   }
-  if(S.online)_acquireWakeLock(); else _releaseWakeLock();
+  if(S.online||S.activeJob)_acquireWakeLock(); else _releaseWakeLock();
   if(!S.online){clearTimeout(S._timer);clearInterval(S._cdTimer);S.jobOverlay=false;S._offeredJob=null;render();return;}
   // Coming online — first check the in-memory list from the listener
   if(FIREBASE_ENABLED&&S._openJobs?.length&&!S.jobOverlay&&!S.activeJob){
@@ -1285,18 +1432,7 @@ async function acceptJob(){
   const offered=S._offeredJob;
   if(!offered){S.jobOverlay=false;render();return;}
   // Broadcast job: race against other drivers — transaction decides the winner
-  if(FIREBASE_ENABLED&&offered?._broadcast){
-    const won=await claimBroadcastJob(offered);
-    S.jobOverlay=false;S._offeredJob=null;
-    if(!won){
-      showToast('That job was taken by another driver','error');haptic('error');
-      render();return;
-    }
-    S.activeJob=won;S.tripStep=2;S.tripTimer=0;
-    if(_driverId) db.collection('drivers').doc(_driverId).set({status:'ontrip'},{merge:true}).catch(reportError);
-    startGPSStream();
-    go('active');return;
-  }
+  if(FIREBASE_ENABLED&&offered?._broadcast){await takeBroadcastJob(offered);return;}
   S.jobOverlay=false;
   S._offeredJob=null;
   if(S.activeJob||!jobIsSoon(offered)){confirmAssignedJob(offered);return;}
@@ -1314,7 +1450,10 @@ function startAssignedTrip(job){
   if(FIREBASE_ENABLED&&job.id){
     const ts=firebase.firestore.FieldValue.serverTimestamp();
     db.collection('jobs').doc(job.id).update(firstAccept?{status:'accepted',acceptedAt:ts,startedAt:ts}:{status:'accepted',startedAt:ts}).catch(reportError);
-    syncBookingStatus(job,'accepted');
+    // 'en_route' is the client's cue that their chauffeur has set off: live
+    // tracking starts and they get the "on the way" message. 'accepted'
+    // (set when the driver was assigned) only means assigned.
+    syncBookingStatus(job,'en_route');
     if(_driverId) db.collection('drivers').doc(_driverId).set({status:'ontrip'},{merge:true}).catch(reportError);
   }
   startGPSStream();
@@ -1328,11 +1467,32 @@ function confirmAssignedJob(job){
   if(FIREBASE_ENABLED&&job.id){
     db.collection('jobs').doc(job.id).update({status:'accepted',acceptedAt:firebase.firestore.FieldValue.serverTimestamp()}).catch(reportError);
   }
+  acceptedForLater(job);
+}
+function acceptedForLater(job){
   track('job_accepted_for_later',{src:'driver'});
   showToast(`Accepted · ${jobWhen(job)}. It's in Jobs → Upcoming.`,'success',4500);
   haptic('success');
   S.jobsTab='upcoming';
   go('jobs');
+}
+
+// Claim an open (broadcast) job. Due now: set off straight away. Later: it's
+// ours and waits in Jobs → Upcoming like any assigned job.
+async function takeBroadcastJob(job){
+  const soon=!S.activeJob&&jobIsSoon(job);
+  const won=await claimBroadcastJob(job,soon);
+  clearInterval(S._cdTimer);S.jobOverlay=false;S._offeredJob=null;
+  if(!won){
+    showToast('That job was taken by another driver','error');haptic('error');
+    render();return;
+  }
+  if(!soon){acceptedForLater(won);return;}
+  S.activeJob=won;S.tripStep=2;S.tripTimer=0;
+  syncBookingStatus(won,'en_route');
+  if(_driverId) db.collection('drivers').doc(_driverId).set({status:'ontrip'},{merge:true}).catch(reportError);
+  startGPSStream();
+  go('active');
 }
 
 // Hand an assigned job back to the dispatcher: the job is declined and the
@@ -1429,15 +1589,7 @@ async function claimAndActivate(openJobId){
   const job=S._openJobs?.find(j=>j._openId===openJobId);
   if(!job)return;
   S._offeredJob=job;
-  const won=await claimBroadcastJob(job);
-  if(!won){showToast('Job already taken','error');haptic('error');render();return;}
-  S.activeJob=won;S.jobOverlay=false;S._offeredJob=null;S.tripStep=2;S.tripTimer=0;
-  if(FIREBASE_ENABLED&&won.id){
-    db.collection('jobs').doc(won.id).update({status:'accepted'}).catch(reportError);
-    syncBookingStatus(won,'accepted');
-    if(_driverId) db.collection('drivers').doc(_driverId).set({status:'ontrip'},{merge:true}).catch(reportError);
-  }
-  startGPSStream();go('active');
+  await takeBroadcastJob(job);
 }
 
 function nextStep(){
@@ -1768,7 +1920,8 @@ active:()=>{
   const btnLabels={2:'I Have Arrived',3:'Passenger Onboard',4:'Complete Trip',5:'Done'};
   return`<div class="screen">
     <div class="back-row"><button class="back-btn" onclick="go('home')">‹ Home</button></div>
-    <div style="font-size:20px;font-weight:700;margin-bottom:18px">Active Trip</div>
+    <div style="font-size:20px;font-weight:700;margin-bottom:${FIREBASE_ENABLED?10:18}px">Active Trip</div>
+    <div id="gps-status" style="margin-bottom:${FIREBASE_ENABLED?14:0}px">${gpsStatusHtml()}</div>
 
     <div class="card" style="padding:18px 20px;margin-bottom:12px;background:var(--gold-3);border-color:var(--gold-2)">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:${S._showPrefs?'12px':'0'}">

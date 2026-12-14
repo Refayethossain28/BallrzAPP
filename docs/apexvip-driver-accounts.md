@@ -67,9 +67,77 @@ doc with `status: 'pending'`:
   - A later job is accepted for later (`acceptedAt`) and starts when the driver
     taps **Start trip** (`startedAt`).
   - Only a started trip is resumed after the app reloads.
+- **Open jobs** (Jobs → Available) follow the same rule: claiming one assigns
+  the driver, and the trip only starts now if it's due soon.
+
+**Booking statuses the client sees:**
+
+| Status | Set when | Client app | Message sent |
+| --- | --- | --- | --- |
+| `accepted` | A chauffeur is assigned | "Chauffeur assigned" and the pickup time. No ETA, and the driver's position stays private. | "Your chauffeur is assigned" |
+| `en_route` | The driver taps Start trip, or accepts a job that's due now | "Chauffeur en route to you", with live GPS | "Your chauffeur is on the way" |
+| `arrived` | The driver taps I Have Arrived | "Chauffeur arrived" | "Your chauffeur has arrived" |
+
+"Track driver" on a trip follows that booking, even when a newer one exists.
 
 The client's booking forms (Airport, By the Hour, Full Day) need a pickup, date
 and time before a vehicle can be chosen.
+
+## Live location
+
+On a trip, the driver app streams the phone's GPS to `driver_locations/<uid>`.
+Each write holds `lat`, `lng`, `heading`, `speed`, `accuracy` (metres) and
+`updatedAt` (server time). It writes at most every 4 s, or every 30 s while
+parked.
+
+**Driver app.** The Active Trip screen says whether the client can see them:
+
+| What the driver sees | When |
+| --- | --- |
+| "Sharing your live location with the client" and the accuracy | A fix in the last minute |
+| "Weak GPS signal · last fix 90s ago" | No fix for over a minute, or the phone reports a weak signal |
+| "Location is off" with iPhone and Android steps and **Try again** | Location is blocked for the site |
+| "Location sharing is off" with **Turn on** | Sharing stopped mid-trip |
+
+- The screen stays awake during a trip (Wake Lock).
+- Going offline mid-trip keeps sharing until the trip ends.
+- Coming back to the app sends a fresh fix straight away.
+
+**Client app.** From `en_route` the tracker shows:
+- the chauffeur's real position, and a gold marker for the pickup (or, once
+  onboard, the drop-off);
+- the ETA from a road route, OSRM's public router, from where the chauffeur
+  is now. It re-routes after 60 s or 250 m of movement, and between re-routes
+  it's scaled by the distance left. Until a route comes back it's a
+  straight-line estimate, labelled "estimate". It says **Arriving** within
+  150 m.
+- how fresh the position is: "Live GPS · updated 12s ago". After 2 minutes
+  with no update it turns amber: "Last seen 3 min ago · signal may be weak".
+
+Nothing is simulated with Firebase on. With no fix yet, the client sees
+"Waiting for your chauffeur's location". The shared tracking link does the same.
+Fixes with impossible coordinates, or accuracy worse than 1.5 km, are ignored.
+The demo build (no Firebase) keeps the simulated car.
+
+ETA maths: `apexvip-web/src/trips/eta.ts` (tests in `eta.test.ts`), bundled
+into `apexvip-engine.js`.
+
+**In the browser vs the ApexVIP Driver app.** In Safari or Chrome, the phone
+stops sharing location when the page is in the background or the screen locks,
+so the driver keeps it open on screen. The **ApexVIP Driver** iPhone app
+(`driver-ios-app/`, see `docs/apexvip-driver-ios-app.md`) loads the same page
+but keeps sharing with the phone locked or Maps in front. In the app:
+- location comes from the BackgroundGeolocation plugin;
+- writes go through native HTTP to Firestore's REST API, under the same rules
+  and with the same fields;
+- a blocked permission shows **Open Settings**, and sharing restarts on its own
+  when the driver comes back.
+
+**Limits:**
+- Swiping the app closed stops sharing, in the app as well as the browser.
+- OSRM's ETA has no live traffic.
+- Any signed-in user can read `driver_locations`. Limiting it to the client
+  on that driver's active booking is a follow-up.
 
 ## Document uploads
 
