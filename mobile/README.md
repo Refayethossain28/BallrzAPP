@@ -1,5 +1,11 @@
 # ApexVIP — iOS apps (Capacitor)
 
+> **Superseded — don't build from this folder.** The iOS apps are
+> `ios-app/` (client, `uk.apexvip.app`, see `docs/apexvip-ios-app.md`) and
+> `driver-ios-app/` (driver, `uk.apexvip.driver`, see
+> `docs/apexvip-driver-ios-app.md`). This older setup bundles the HTML into the
+> app and uses different bundle IDs (`com.apexvip.*`).
+
 Wraps the existing **client** and **driver** web apps as native iOS apps you can run
 on a device and submit to the App Store. It reuses 100% of the current code — the
 app HTML is bundled into a native shell (WKWebView); Firebase/maps/payments still

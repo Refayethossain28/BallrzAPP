@@ -31,7 +31,10 @@ app build. A new build is only needed for native changes: plugins, icon,
 
 ## Building on a Mac (first time)
 
-Prereqs: Xcode 15+, CocoaPods (`brew install cocoapods`), Node 20+.
+Prereqs: the current Xcode (App Store Connect only accepts builds from recent
+versions), CocoaPods (`brew install cocoapods`), Node 20+.
+
+No `GoogleService-Info.plist` is needed: this app has no native Firebase.
 
 ```bash
 cd driver-ios-app
@@ -46,7 +49,10 @@ In Xcode:
    register the bundle ID `uk.apexvip.driver`.
 2. Background location is already on (`Info.plist` → `UIBackgroundModes` →
    `location`). If Xcode lists **Background Modes**, "Location updates" is
-   ticked. Nothing else to add.
+   ticked. Nothing else to add. The camera message (for document and
+   car-interior photos) and `ITSAppUsesNonExemptEncryption = NO` are in
+   `Info.plist` too. Without the camera message, iOS closes the app the moment
+   a driver chooses Take Photo.
 3. Run it on a real iPhone. The simulator can fake a location, but only a phone
    shows real background behaviour.
 
