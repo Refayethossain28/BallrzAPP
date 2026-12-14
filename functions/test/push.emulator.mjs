@@ -6,8 +6,9 @@
  * emulator: with PUSH_TEST_OUTBOX=1 the functions write each push to
  * push_outbox instead of sending it, and this test reads them back.
  *
- *   1. A new open job alerts the online drivers in its market who are on the
- *      road and have a device registered, and nobody else.
+ *   1. A new open job alerts the drivers in its market who could take it and
+ *      have a device registered: online, or offline and approved. Not a
+ *      driver on a trip, off the road, or not yet approved.
  *   2. A claim alerts no one; putting the job back on offer alerts again; an
  *      edit to a job already on offer doesn't.
  *   3. A booking dispatched by onBookingCreated alerts the same drivers.
@@ -49,8 +50,10 @@ async function main() {
   const drivers = {
     'push-london': { status: 'online', market: 'london' },
     'push-nomarket': { status: 'online' },
-    'push-offline': { status: 'offline', market: 'london' },
-    'push-ontrip': { status: 'ontrip', market: 'london' },
+    'push-offline': { status: 'offline', market: 'london' }, // not approved yet
+    'push-offline-ok': { status: 'offline', market: 'london', compliance: { compliant: true } },
+    'push-offline-expired': { status: 'offline', market: 'london', compliance: { compliant: false } },
+    'push-ontrip': { status: 'ontrip', market: 'london', compliance: { compliant: true } },
     'push-dubai': { status: 'online', market: 'dubai' },
     'push-expired': { status: 'online', market: 'london', compliance: { compliant: false } },
     'push-nodevice': { status: 'online', market: 'london' },
@@ -59,7 +62,7 @@ async function main() {
     await db.doc(`drivers/${id}`).set({ name: id, ...d });
     if (id !== 'push-nodevice') await db.doc(`fcm_tokens/${id}`).set({ tokens: [`tok-${id}`], role: 'driver' });
   }
-  const alerted = ['push-london', 'push-nomarket'];
+  const alerted = ['push-london', 'push-nomarket', 'push-offline-ok'];
 
   // 1) A new open job, as the admin console's Broadcast writes it.
   console.log('→ a job goes on offer…');
@@ -70,7 +73,7 @@ async function main() {
   };
   await db.doc('open_jobs/push-job-1').set(job);
   let got = await pushesFor('push-job-1', { expect: alerted.length });
-  check(same(got.map((p) => p.uid), alerted), `alerts exactly the online London drivers with a device (got ${got.map((p) => p.uid).join(', ') || 'none'})`);
+  check(same(got.map((p) => p.uid), alerted), `alerts exactly the London drivers who could take it, online or offline (got ${got.map((p) => p.uid).join(', ') || 'none'})`);
   const p = got[0] || {};
   check(p.title === 'New job · £96', `title "${p.title}"`);
   check(p.body === 'Airport Transfer · Heathrow Terminal 5 → The Connaught · 15 Dec, 09:30', `body "${p.body}"`);

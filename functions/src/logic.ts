@@ -276,10 +276,12 @@ export function bookingMessage(event: string, b: Booking): [string, string] | nu
 }
 
 // ── Driver job alerts (push) ───────────────────────────────────────────────
-// A new open job is pushed to the drivers who could take it right now: online
-// (the app only offers jobs to online drivers; a driver on a trip reads
-// 'ontrip'), in the job's market, and not taken off the road by an expired
-// document. A job the team assigns by hand is pushed to that driver alone.
+// A new open job is pushed to every driver in its market who could take it:
+// online, or offline (a tap tells them to go online for it). Not a driver on a
+// trip (status 'ontrip'), and not one off the road: an online driver unless
+// the team marked them not compliant (an expired document), an offline one
+// only once the team has approved them, as the app won't let anyone else go
+// online. A job the team assigns by hand is pushed to that driver alone.
 
 /** A drivers/{id} doc, as far as job alerts care. */
 export interface AlertDriver {
@@ -294,9 +296,10 @@ export function jobAlertRecipients(drivers: AlertDriver[], market: unknown): str
   const m = String(market || 'london');
   const ids = new Set<string>();
   for (const d of drivers) {
-    if (!d || !d.id || d.status !== 'online') continue;
+    if (!d || !d.id || d.status === 'ontrip') continue;
     if (String(d.market || 'london') !== m) continue;
-    if (d.compliance && d.compliance.compliant === false) continue;
+    const compliant = d.compliance ? d.compliance.compliant : undefined;
+    if (d.status === 'online' ? compliant === false : compliant !== true) continue;
     ids.add(d.id);
   }
   return [...ids];

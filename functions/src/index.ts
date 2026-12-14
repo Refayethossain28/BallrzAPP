@@ -1045,9 +1045,10 @@ async function sendPush(uid: string, title: string, body: string, data: Record<s
 
 // ── Driver job alerts ───────────────────────────────────────────────────────
 // The driver app rings a new job itself while it's open on screen. A push
-// reaches the driver whose phone is locked or in another app: every driver who
-// could take a new open job now (online, in its market, on the road; see
-// jobAlertRecipients), and the driver the team assigns a job to by hand.
+// reaches the driver whose phone is locked, in another app, or offline: every
+// driver in the job's market who could take it (online or offline, not on a
+// trip, on the road; see jobAlertRecipients), and the driver the team assigns
+// a job to by hand.
 
 async function pushDrivers(ids: string[], msg: { title: string; body: string }, data: Record<string, string>): Promise<void> {
   const results = await Promise.allSettled(ids.map((id) => sendPush(id, msg.title, msg.body, data, DRIVER_APP_URL)));
@@ -1065,9 +1066,9 @@ export const alertDriversNewJob = onDocumentWritten(
     const before = event.data?.before?.exists ? (event.data.before.data() as { status?: string }) : null;
     const after = event.data?.after?.exists ? (event.data.after.data() as AlertJob & { status?: string; market?: string }) : null;
     if (!after || after.status !== 'open' || before?.status === 'open') return;
-    const online = await admin.firestore().collection('drivers').where('status', '==', 'online').limit(500).get();
+    const drivers = await admin.firestore().collection('drivers').limit(1000).get();
     const ids = jobAlertRecipients(
-      online.docs.map((d) => ({ ...(d.data() as Omit<AlertDriver, 'id'>), id: d.id })), after.market);
+      drivers.docs.map((d) => ({ ...(d.data() as Omit<AlertDriver, 'id'>), id: d.id })), after.market);
     logger.info('new job alert', { job: event.params.jobId, market: after.market || 'london', drivers: ids.length });
     if (!ids.length) return;
     await pushDrivers(ids, jobAlertMessage(after, 'open'), { kind: 'new_job', screen: 'home', jobId: event.params.jobId });

@@ -64,22 +64,25 @@ In Xcode:
 
 The server pushes:
 
-- **a new job** to every driver who could take it now: online, in the job's
-  market, and not off the road with an expired document. Drivers who are
-  offline or on a trip aren't told. That covers jobs dispatched for a client
-  booking, jobs broadcast from the admin console, and jobs put back on offer.
+- **a new job** to every driver in the job's market who could take it, online
+  or offline. Offline drivers are only told once the team has approved them
+  (the app won't let anyone else go online). Nobody on a trip is told, and
+  nobody off the road with an expired document. That covers jobs dispatched
+  for a client booking, jobs broadcast from the admin console, and jobs put
+  back on offer.
 - **a job the team assigns by hand** (admin console → Assign) to that driver,
   online or not, until they accept it.
 
 The app rings a new job itself while it's on screen. The push is for a phone
-that's locked or has another app in front. Tapping it opens Home, where the
-offer rings, or Jobs → Upcoming for an assigned job. A driver who's offline is
-told to go online first.
+that's locked, has another app in front, or is offline. Tapping it opens Home,
+where the offer rings, or Jobs → Upcoming for an assigned job. A driver who's
+offline is told to go online first. Drivers who don't want alerts while off
+duty can turn them off in iPhone Settings → Notifications → ApexVIP Driver.
 
-Drivers are asked to allow notifications the first time they go online. The
-same alerts reach drivers using the website in a browser that supports web
-push: Chrome on Android or a computer, or the site added to an iPhone's Home
-Screen.
+The app asks drivers to allow notifications when they sign in. The same alerts
+reach drivers using the website in a browser that supports web push: Chrome on
+Android or a computer, or the site added to an iPhone's Home Screen. A browser
+asks the first time the driver goes online.
 
 ### Setting it up (once, needs a paid Apple Developer account)
 
@@ -160,8 +163,9 @@ Include a demo driver account that has a test trip assigned.
 ## Tests
 
 - `functions/test/push.emulator.mjs`, part of `npm run test:emulator`, runs the
-  real alert triggers in the emulator. A new job reaches exactly the online
-  drivers in its market with a device. A claim or an edit reaches no one, and
+  real alert triggers in the emulator. A new job reaches exactly the drivers in
+  its market with a device who could take it: online, or offline and approved.
+  It doesn't reach a driver on a trip, off the road, or not yet approved. A claim or an edit reaches no one, and
   a job put back on offer alerts the drivers again. A dispatched client booking
   alerts them with the driver's pay. An assigned job reaches that driver only.
 

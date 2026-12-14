@@ -490,21 +490,27 @@ test('cleanDriverInvite: tidies the Add Driver form and names the first problem'
   assert.match(problem({ name: ['Ana', 'Silva'], email: 'a@b.co' }), /full name/);
 });
 
-test('jobAlertRecipients: online drivers in the market, not off the road', () => {
+test('jobAlertRecipients: drivers in the market who could take it, online or not', () => {
+  const ok = { compliance: { compliant: true } };
   const drivers = [
     { id: 'a', status: 'online', market: 'london' },
     { id: 'b', status: 'online' }, // no market: London's
-    { id: 'c', status: 'offline', market: 'london' },
-    { id: 'd', status: 'ontrip', market: 'london' },
+    { id: 'c', status: 'offline', market: 'london', ...ok },
+    { id: 'c2', market: 'london', ...ok }, // never set a status: offline
+    { id: 'd', status: 'ontrip', market: 'london', ...ok },
     { id: 'e', status: 'online', market: 'dubai' },
     { id: 'f', status: 'online', market: 'london', compliance: { compliant: false } },
-    { id: 'g', status: 'online', market: 'london', compliance: { compliant: true } },
+    { id: 'g', status: 'online', market: 'london', ...ok },
+    { id: 'h', status: 'offline', market: 'london' }, // not approved yet
+    { id: 'i', status: 'offline', market: 'london', compliance: { compliant: false } }, // expired document
+    { id: 'j', status: 'offline', market: 'london', compliance: null },
+    { id: 'k', status: 'offline', market: 'dubai', ...ok },
     { id: 'a', status: 'online', market: 'london' }, // duplicate
     { id: '', status: 'online' },
   ];
-  assert.deepEqual(jobAlertRecipients(drivers, 'london'), ['a', 'b', 'g']);
-  assert.deepEqual(jobAlertRecipients(drivers, undefined), ['a', 'b', 'g']); // a job with no market is London's
-  assert.deepEqual(jobAlertRecipients(drivers, 'dubai'), ['e']);
+  assert.deepEqual(jobAlertRecipients(drivers, 'london'), ['a', 'b', 'c', 'c2', 'g']);
+  assert.deepEqual(jobAlertRecipients(drivers, undefined), ['a', 'b', 'c', 'c2', 'g']); // a job with no market is London's
+  assert.deepEqual(jobAlertRecipients(drivers, 'dubai'), ['e', 'k']);
   assert.deepEqual(jobAlertRecipients(drivers, 'paris'), []);
   assert.deepEqual(jobAlertRecipients([], 'london'), []);
 });
