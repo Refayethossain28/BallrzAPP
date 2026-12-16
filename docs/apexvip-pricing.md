@@ -28,6 +28,27 @@ Fare = flag-fall + km × rate + minutes × rate, at least the minimum, plus the
 evening supplement (22:00–06:00) and the weekend surcharge (Friday–Sunday),
 rounded up to the next £5.
 
+## Busy-time pricing
+
+Off by default. The admin **Pricing** screen's **Supplements & Surcharges**
+box has **Busy-time pricing: most a fare can rise**, in percent (`surge_max_pct`):
+
+- **0** (the default) switches it off: fares never rise at busy times.
+- **1 to 200** switches it on. At busy times a one-way or airport fare is
+  multiplied by the demand model's figure (`ApexCore.apexYield`: hour of day,
+  day of week and event dates such as Christmas), but never by more than
+  1 + limit / 100. So 50 means at most 1.5×, and 200, the most allowed, 3×.
+
+The multiplier applies after the evening supplement and weekend surcharge and
+is rounded up to the next £5; the Congestion Charge is then added as it is.
+The fallback flat airport rate, used when the route can't be worked out, is
+multiplied the same way. Hourly and full-day hires never change.
+
+When it's in the price, the guest sees "Busy time · fares are 1.5× the usual"
+on the vehicle screen, a note under the live fare on the booking form, and an
+"incl. busy-time pricing" line on the review receipt. When it isn't, nothing
+is shown. `cappedSurge` in `apexvip-web/src/pricing/rateCard.ts` holds the rule.
+
 ## London Congestion Charge
 
 `apexvip-web/src/pricing/congestion.ts`. The admin amount (`cc_charge`, default
