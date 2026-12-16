@@ -7850,7 +7850,11 @@ if(state._voucherLanding) setTimeout(()=>showToast(`Voucher ${state._voucherLand
 // forever — install is the whole ballgame for a PWA, so we may ask again.
 (function(){
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const isInstalled = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+  // The ApexVIP iPhone app is already installed: it has no Safari Share
+  // button, so never ask it to add itself to the Home Screen.
+  const cap = window.Capacitor;
+  const isNativeApp = !!(cap && cap.isNativePlatform && cap.isNativePlatform()) || new URLSearchParams(location.search).get('native') === '1';
+  const isInstalled = isNativeApp || window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
   const fromQR = new URLSearchParams(location.search).has('join');
   const banner = document.getElementById('ios-install-banner');
   const SNOOZE_KEY = 'apexvip_pwa_snooze';
