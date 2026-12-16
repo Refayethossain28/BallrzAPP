@@ -55,17 +55,16 @@ async function newPage(seed = {}) {
 async function toPayment(page) {
   await page.goto(`${BASE}/apexvip-client.html`, { waitUntil: 'domcontentloaded' });
   await page.getByText('Explore as guest').click();
-  // Home is a two-door landing: enter the Chauffeur side first.
-  await page.locator(`[onclick="go('chauffeur')"]`).first().click();
+  // Home: the Hourly tile opens the booking form on its Hourly tab.
   await page.getByText('Where to?', { exact: true }).waitFor({ timeout: 5000 });
   await page.locator(`[onclick="goBook('hourly')"]`).first().click();
-  await page.locator('#bh_pu').waitFor({ timeout: 5000 });
-  await page.locator('#bh_pu').fill('Mayfair, London W1');
+  await page.locator('#bk_pu').waitFor({ timeout: 5000 });
+  await page.locator('#bk_pu').fill('Mayfair, London W1');
   // A booking needs a date and time before it moves on (tomorrow, 10:00).
-  await page.locator('#bh_dt').fill(new Date(Date.now() + 864e5).toISOString().slice(0, 10));
-  await page.locator('#bh_tm').fill('10:00');
-  await page.getByText('4h · £', { exact: false }).click();
-  await page.getByText('Select vehicle').click();
+  await page.locator('#bk_dt').fill(new Date(Date.now() + 864e5).toISOString().slice(0, 10));
+  await page.locator('#bk_tm').fill('10:00');
+  await page.locator('#bk_dur [data-hours="4"]').click();
+  await page.locator('button', { hasText: 'Choose vehicle' }).click();
   await page.locator('.vcard').first().waitFor({ timeout: 5000 });
   await page.locator('.vcard').first().click();
   await page.locator('button', { hasText: 'Continue · £' }).first().click();

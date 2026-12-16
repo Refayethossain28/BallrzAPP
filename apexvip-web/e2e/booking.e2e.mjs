@@ -62,28 +62,32 @@ try {
   await page.goto(`${BASE}/apexvip-client.html`, { waitUntil: 'domcontentloaded' });
 
   await page.getByText('Explore as guest').click();
-  // Home is a two-door landing: Chauffeur and Concierge.
-  await page.locator(`[onclick="go('chauffeur')"]`).first().waitFor({ timeout: 5000 });
-  await page.locator(`[onclick="go('concierge')"]`).first().waitFor({ timeout: 5000 });
-  pass('client: home renders for a guest (two-door landing)');
-
-  await page.locator(`[onclick="go('chauffeur')"]`).click();
+  // Home: booking starts with "Where to?", with Concierge one tap away.
   await page.getByText('Where to?', { exact: true }).waitFor({ timeout: 5000 });
-  pass('client: chauffeur hub renders');
+  await page.locator(`[onclick="go('concierge')"]`).first().waitFor({ timeout: 5000 });
+  pass('client: home renders for a guest (Where to? + Concierge)');
 
+  // The Hourly tile opens the one booking form on its Hourly tab.
   await page.locator(`[onclick="goBook('hourly')"]`).first().click();
-  await page.locator('#bh_pu').waitFor({ timeout: 5000 });
-  await page.locator('#bh_pu').fill('Mayfair, London W1');
+  await page.locator('#bk_pu').waitFor({ timeout: 5000 });
+  if ((await page.locator('.seg button.on').textContent())?.trim() !== 'Hourly') throw new Error('form did not open on the Hourly tab');
+  pass('client: booking form opens on the chosen service');
+  await page.locator('#bk_pu').fill('Mayfair, London W1');
   // No date or time yet: the form stays put and says what's missing.
-  await page.getByText('Select vehicle').click();
+  await page.locator('button', { hasText: 'Choose vehicle' }).click();
   await page.getByText('Choose the date of your journey.').waitFor({ timeout: 5000 });
-  if (!(await page.locator('#bh_pu').isVisible())) throw new Error('booking moved on without a date');
+  if (!(await page.locator('#bk_pu').isVisible())) throw new Error('booking moved on without a date');
   pass('client: booking form asks for the date before choosing a vehicle');
   // A booking needs a date and time before it moves on (tomorrow, 10:00).
-  await page.locator('#bh_dt').fill(new Date(Date.now() + 864e5).toISOString().slice(0, 10));
-  await page.locator('#bh_tm').fill('10:00');
-  await page.getByText('4h · £', { exact: false }).click();  // pick the 4-hour block
-  await page.getByText('Select vehicle').click();
+  await page.locator('#bk_dt').fill(new Date(Date.now() + 864e5).toISOString().slice(0, 10));
+  await page.locator('#bk_tm').fill('10:00');
+  await page.locator('#bk_dur [data-hours="4"]').click();  // pick the 4-hour block
+  // The live fare follows the hours chosen (4 × the hourly rate).
+  const fare = Number(((await page.locator('#bk_price .fare-amt').textContent()) || '').replace(/[^0-9]/g, ''));
+  const rate = await page.evaluate(() => PRICES.hourly_s_rate);
+  if (fare !== 4 * rate) throw new Error(`live fare £${fare}, want £${4 * rate}`);
+  pass(`client: live fare on the form (£${fare} for 4 hours)`);
+  await page.locator('button', { hasText: 'Choose vehicle' }).click();
   pass('client: hourly booking form accepts pickup + duration');
 
   await page.locator('.vcard').first().waitFor({ timeout: 5000 });
