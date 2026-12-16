@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RATE_CARD_DEFAULTS, RATE_CARD_KEYS, effectiveRateCard, rateCardProblems } from './rateCard.ts';
+import { RATE_CARD_DEFAULTS, RATE_CARD_KEYS, effectiveRateCard, rateCardProblems, cappedSurge } from './rateCard.ts';
 
 test('nothing saved: every price is the default', () => {
   assert.deepEqual(effectiveRateCard(null), { ...RATE_CARD_DEFAULTS });
@@ -48,4 +48,34 @@ test('rateCardProblems flags exactly the boxes that cannot be saved', () => {
   );
   // Keys that weren't on the form aren't checked.
   assert.deepEqual(rateCardProblems({ per_km_s: '2.4' }), []);
+});
+
+test('busy-time pricing is off unless the operator sets a limit', () => {
+  assert.equal(RATE_CARD_DEFAULTS.surge_max_pct, 0);
+  assert.equal(effectiveRateCard({}).surge_max_pct, 0);
+  assert.equal(effectiveRateCard({ surge_max_pct: 0 }).surge_max_pct, 0);
+  assert.equal(effectiveRateCard({ surge_max_pct: 50 }).surge_max_pct, 50);
+  assert.equal(effectiveRateCard({ surge_max_pct: '25' }).surge_max_pct, 25);
+  // Over the +200% limit, negative or junk: back to the default (off).
+  assert.equal(effectiveRateCard({ surge_max_pct: 250 }).surge_max_pct, 0);
+  assert.equal(effectiveRateCard({ surge_max_pct: -10 }).surge_max_pct, 0);
+  assert.equal(effectiveRateCard({ surge_max_pct: 'lots' }).surge_max_pct, 0);
+  assert.deepEqual(rateCardProblems({ surge_max_pct: 0 }), []);
+  assert.deepEqual(rateCardProblems({ surge_max_pct: 200 }), []);
+  assert.deepEqual(rateCardProblems({ surge_max_pct: 201 }), ['surge_max_pct']);
+  assert.deepEqual(rateCardProblems({ surge_max_pct: '' }), ['surge_max_pct']);
+});
+
+test('cappedSurge: off gives 1; on, the demand multiplier up to the limit', () => {
+  assert.equal(cappedSurge(3, 0), 1); // off: never surges
+  assert.equal(cappedSurge(3, undefined), 1);
+  assert.equal(cappedSurge(1.35, 50), 1.35); // under the cap: as computed
+  assert.equal(cappedSurge(1.55, 50), 1.5); // over it: the cap
+  assert.equal(cappedSurge(3, 50), 1.5); // capped at +50%
+  assert.equal(cappedSurge(3, 200), 3);
+  assert.equal(cappedSurge(3, 500), 3); // the limit can't exceed +200%
+  assert.equal(cappedSurge(1, 50), 1); // quiet time
+  assert.equal(cappedSurge(0.8, 50), 1); // never a discount
+  assert.equal(cappedSurge(NaN, 50), 1);
+  assert.equal(cappedSurge(2.25, 33), 1.33);
 });

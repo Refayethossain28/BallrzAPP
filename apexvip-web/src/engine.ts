@@ -42,7 +42,7 @@ export { matchScore, rankDrivers, vehicleFit, haversineKm } from './dispatch/mat
 export { buildPulse, heatAt, nextPeak, goOnlineAdvice, hourOfWeek } from './demand/pulse.ts';
 export { yieldMultiplier, YIELD_CAP, YIELD_FLOOR, YIELD_STEP } from './pricing/yield.ts';
 export {
-  RATE_CARD_DEFAULTS, RATE_CARD_KEYS, ZERO_ALLOWED, effectiveRateCard, rateCardProblems,
+  RATE_CARD_DEFAULTS, RATE_CARD_KEYS, ZERO_ALLOWED, RATE_CARD_MAX, effectiveRateCard, rateCardProblems, cappedSurge,
 } from './pricing/rateCard.ts';
 export {
   CONGESTION_ZONE, inCongestionZone, routeEntersCongestionZone, congestionHours, congestionCharge,

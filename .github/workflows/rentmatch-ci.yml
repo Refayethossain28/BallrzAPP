@@ -30,11 +30,11 @@ jobs:
           node-version: "22"
 
       - name: Set up Java (for the Firestore emulator)
-        # firebase-tools requires JDK 21+ for the emulator runtime.
+        # firebase-tools requires JDK 25+ for the emulator runtime.
         uses: actions/setup-java@v4
         with:
           distribution: "temurin"
-          java-version: "21"
+          java-version: "25"
 
       - name: Install workspace dependencies
         run: npm install

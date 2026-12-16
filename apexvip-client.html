@@ -844,6 +844,7 @@ const PRICES = {
   base_s:10, per_km_s:2.20, per_min_s:0.32, min_fare_s:38,
   base_v:13, per_km_v:2.75, per_min_v:0.40, min_fare_v:50,
   cc_charge:18, // London Congestion Charge, passed through (TfL £18 from Jan 2026)
+  surge_max_pct:0, // Busy-time pricing limit in %; 0 = off (see busySurge)
 };
 if (FIREBASE_ENABLED) {
   db.collection('settings').doc('pricing').get().then(d => {
@@ -1851,15 +1852,21 @@ function paintFreshness(){
   el.innerHTML=`<span style="display:inline-flex;align-items:center;gap:5px;color:${f.stale&&lt.fix?'#f59e0b':'var(--fg-4)'}"><span style="width:6px;height:6px;border-radius:50%;background:${c};display:inline-block"></span>${esc(f.label)}${f.stale&&lt.fix?' · signal may be weak':''}</span>`;
 }
 
-function getSurge(dateStr,timeStr,vehicle){
-  if(!dateStr||!timeStr||typeof ApexCore==='undefined')return 1.0;
-  const r=ApexCore.apexYield({date:dateStr,time:timeStr,vehicle:vehicle||'s',market:'london'});
-  return r.multiplier;
+// Busy-time pricing (Admin → Pricing → Supplements & Surcharges): the demand
+// model's multiplier, capped at the operator's limit (surge_max_pct; 0, the
+// default, switches it off). Only one-way and airport fares change; hourly
+// and full-day hires never do.
+function busySurge(bk){
+  const svc=bk.serviceType;
+  if(svc==='hourly'||svc==='day'||!bk.date||!bk.time) return 1;
+  if(typeof ApexCore==='undefined'||typeof ApexEngine==='undefined'||!ApexEngine.cappedSurge) return 1;
+  const d=ApexCore.apexYield({date:bk.date,time:bk.time,vehicle:'s',market:'london'}).multiplier;
+  return ApexEngine.cappedSurge(d,PRICES.surge_max_pct);
 }
-function surgeBadge(m,label){
-  if(m<=1.0)return'';
-  const txt=label||(m>=2.5?'Surge':m>=1.75?'High Demand':m>=1.25?'Peak':'');
-  return`<div style="display:inline-flex;align-items:center;gap:5px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.25);border-radius:8px;padding:4px 10px;font-size:11px;font-weight:700;color:#fbbf24;margin-bottom:14px">⚡ ${txt} · ${m}×</div>`;
+// Shown only when the prices below it include busy-time pricing.
+function surgeBadge(m){
+  if(!(m>1))return'';
+  return`<div style="display:inline-flex;align-items:center;gap:7px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.25);border-radius:8px;padding:5px 11px;font-size:12px;font-weight:600;color:#fbbf24;margin-bottom:14px">${lineIcon('clock',14,'#fbbf24')}Busy time · fares are ${m}× the usual</div>`;
 }
 
 // ── Aurora background (pure CSS, behind content) ──────────────────────────
@@ -4003,9 +4010,9 @@ book: () => {
   const fareBreakdown = q.breakdown;
   const cc = q.cc;
   const surge = q.surge;
-  const ySurge = {multiplier:q.surge, label:q.surgeLabel};
-  // Quoted with these prices; selectVehicle stores it alongside the price.
+  // Quoted with these prices; selectVehicle stores them alongside the price.
   bk._ccQuote = cc;
+  bk._surgeQuote = surge;
   // ── Capacity rules ────────────────────────────────────────────────────────
   // S-Class seats up to 3, V-Class up to 7. Parties of 4–7 are steered into
   // the V-Class automatically; parties beyond 7 travel as a convoy of
@@ -4018,6 +4025,7 @@ book: () => {
     bk.vehicle  = pax>7 ? vNeeded+'× Mercedes V-Class' : 'Mercedes V-Class';
     bk.price    = pax>7 ? sp.v*vNeeded : sp.v;
     bk.congestionCharge = cc;
+    bk.surge = surge;
   }
   const sel = state.booking.vehicleId||'';
   const sDisabledNote = pax>3 ? 'Seats up to 3 — your party is '+pax : null;
@@ -4043,7 +4051,7 @@ book: () => {
     </div>
   </div>
   <div class="stagger" style="padding:0 22px;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))">
-    ${surgeBadge(surge,ySurge.label)}
+    ${surgeBadge(surge)}
     ${isLoading ? `<div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px 18px;margin-bottom:14px;display:flex;align-items:center;gap:12px"><div style="width:18px;height:18px;border:2px solid var(--gold);border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite;flex-shrink:0"></div><div style="font-size:13px;color:var(--fg-3)">Calculating route &amp; fare…</div></div>` : ''}
     ${fareBreakdown ? `<div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px 18px;margin-bottom:14px">
       <div style="font-size:10px;font-weight:700;color:var(--fg-4);letter-spacing:.8px;text-transform:uppercase;margin-bottom:10px">Route · ${fareBreakdown.source==='osrm'?'Live route':'Estimate'}</div>
@@ -4257,6 +4265,7 @@ book: () => {
       ${eta?`<div class="rc-meta" style="display:flex;align-items:center;gap:6px"><span style="display:flex;color:var(--gold-ink)">${lineIcon('clock',14)}</span><span class="tnum">${eta.promise}</span></div>`:''}
       <div class="perf" aria-hidden="true"></div>
       <div class="rc-row"><span>Fare</span><span>£${base}</span></div>
+      ${bk.surge>1?`<div class="rc-row sub"><span>incl. busy-time pricing</span><span>${bk.surge}×</span></div>`:''}
       ${bk.congestionCharge>0?`<div class="rc-row sub"><span>incl. London Congestion Charge${bk.vehicleId==='vClassMulti'?' (per van)':''}</span><span>£${bk.congestionCharge}</span></div>`:''}
       ${disc>0?`<div class="rc-row good"><span>Voucher ${esc(vch?.code||'')}</span><span>−£${disc}</span></div>`:''}
       <div class="rc-row sub"><span>incl. VAT 20%</span><span>£${vat}</span></div>
@@ -6742,11 +6751,14 @@ function bookQuote(bk){
   const svc=bk.serviceType;
   const needsRoute=(svc==='airport'||svc==='point'||!svc)&&!!(String(bk.pickup||'').trim()&&String(bookingDest(bk)||'').trim());
   const rt=needsRoute?ensureRoute(bk):null;
-  const y=(typeof ApexCore!=='undefined')?ApexCore.apexYield({date:bk.date,time:bk.time,vehicle:'s',market:'london'}):{multiplier:1.0,label:'Standard'};
+  // Busy-time pricing: 1 unless switched on in Admin → Pricing. Applied
+  // before the Congestion Charge, which passes through as it is.
+  const m=busySurge(bk);
+  const up=x=>m>1?Math.ceil(x*m/5)*5:x;
   let s=0,v=0,cc=0,breakdown=null;
   if(rt){
-    s=calcFare(rt.distKm,rt.durationMin,'s',bk);
-    v=calcFare(rt.distKm,rt.durationMin,'v',bk);
+    s=up(calcFare(rt.distKm,rt.durationMin,'s',bk));
+    v=up(calcFare(rt.distKm,rt.durationMin,'v',bk));
     // London Congestion Charge: added as-is (after the £5 rounding) when the
     // route enters the zone during charging hours. Per vehicle, so a convoy
     // pays it once per van.
@@ -6761,9 +6773,9 @@ function bookQuote(bk){
     s=PRICES.day_s; v=PRICES.day_v;
   } else {
     // Flat airport rate (while the route loads, if it can't be found, or for aviation)
-    s=Math.round(PRICES.airport_s*y.multiplier); v=Math.round(PRICES.airport_v*y.multiplier);
+    s=up(PRICES.airport_s); v=up(PRICES.airport_v);
   }
-  return {s,v,cc,breakdown,needsRoute,surge:y.multiplier,surgeLabel:y.label,loading:needsRoute&&!rt&&!bk._routeErr};
+  return {s,v,cc,breakdown,needsRoute,surge:m,loading:needsRoute&&!rt&&!bk._routeErr};
 }
 function bookPriceHTML(){
   const bk=state.booking, svc=bk.serviceType;
@@ -6776,6 +6788,7 @@ function bookPriceHTML(){
   const amt=pax<=3?q.s:pax<=7?q.v:q.v*vans;
   const firm=!!(bk.date&&bk.time)&&(!q.needsRoute||!!q.breakdown);
   const bits=[cls];
+  if(q.surge>1) bits.push(`busy time, ${q.surge}× the usual fare`);
   if(q.cc>0) bits.push(`includes the £${q.cc} Congestion Charge`);
   const note=firm?bits.join(' · '):bits.join(' · ')+(bk.date&&bk.time?' · estimate':' · add the date and time for the exact fare');
   return `<div class="fare-l"><b>Fare</b>${note}</div><div class="fare-amt">£${amt}</div>`;
@@ -6816,7 +6829,7 @@ function bookingWhenProblem(pickup,date,time,now){
   if(m&&t&&new Date(+m[1],+m[2]-1,+m[3],+t[1],+t[2]).getTime()<(now||Date.now())-5*60e3) return ['That pickup time has already passed. Choose a later one.','tm'];
   return null;
 }
-function selectVehicle(id,price,name){state.booking.vehicleId=id;state.booking.price=price;state.booking.vehicle=name;state.booking.congestionCharge=state.booking._ccQuote||0;track('vehicle_selected',{vehicle:name,price,src:'client'});render();}
+function selectVehicle(id,price,name){state.booking.vehicleId=id;state.booking.price=price;state.booking.vehicle=name;state.booking.congestionCharge=state.booking._ccQuote||0;state.booking.surge=state.booking._surgeQuote||1;track('vehicle_selected',{vehicle:name,price,src:'client'});render();}
 function resetConcierge(){
   state._autoPlanned=false;
   state.booking.concierge={
