@@ -116,6 +116,25 @@ body.in-app :is(input,textarea,select,[contenteditable="true"]){-webkit-user-sel
 .nav-ghost{position:fixed;inset:0;pointer-events:none;overflow:hidden;background:var(--bg)}
 .nav-ghost-inner{position:relative;max-width:430px;margin:0 auto;height:100vh;height:100dvh;overflow:hidden}
 .nav-dim{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none}
+/* Screen titles: Cormorant carries the voice on every screen, at two sizes:
+   beside a Back button, and the large title on a tab's first screen. */
+.screen-title{font-family:var(--font-serif);font-size:27px;font-weight:500;line-height:1.08;letter-spacing:.1px}
+.large-title{font-family:var(--font-serif);font-size:40px;font-weight:400;line-height:1.04;letter-spacing:-.2px}
+/* In the app the screen slide is the one movement: screens don't also fade
+   or rise in on top of it. */
+body.in-app #app>:first-child{animation:none!important}
+/* Passenger count: a stepper row, as in iOS. */
+.pax-row{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:10px 10px 10px 18px}
+.pax-row .pax-label{font-size:15px;color:var(--fg-2)}
+.pax-ctrl{display:flex;align-items:center;gap:6px}
+.pax-btn{width:40px;height:40px;border-radius:50%;border:1px solid var(--border);background:var(--surface-2);color:var(--fg);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .15s var(--ease-spring),opacity .2s}
+.pax-btn:active{transform:scale(.9)}
+.pax-btn:disabled{opacity:.28;cursor:default}
+.pax-n{min-width:40px;text-align:center;font-family:var(--font-serif);font-size:28px;font-weight:500;line-height:1;font-variant-numeric:lining-nums}
+/* Date and time boxes say what they are (an empty one shows nothing on iPhone). */
+body{--gold-ink:var(--gold)}
+body.light{--gold-ink:#987226}
+.field[data-label]::before{content:attr(data-label);display:block;font-size:11px;font-weight:500;color:var(--fg-4);margin-bottom:3px}
 /* iOS: prevent input zoom (inputs must be ≥16px) */
 input,select,textarea{font-size:16px !important}
 /* Install ritual — a white-glove bottom sheet, not a toast */
@@ -417,8 +436,8 @@ body.light .nav{
 .nav-item{
   flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;
   cursor:pointer;color:var(--fg-4);
-  font-size:9.5px;font-weight:600;padding:6px 0;
-  letter-spacing:.6px;text-transform:uppercase;
+  font-size:10.5px;font-weight:500;padding:6px 0;
+  letter-spacing:.1px;
   transition:color .22s;
 }
 .nav-item.on{color:var(--gold)}
@@ -430,6 +449,7 @@ body.light .nav-item.on{color:var(--gold-b)}
   transform:scaleX(0);
 }
 .nav-item.on .nav-pip{opacity:1;transform:scaleX(1)}
+.nav-pip{display:none}
 
 /* ── Service grid ────────────────────────────────────────────────── */
 .svc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
@@ -631,7 +651,7 @@ body.light{
   --lg-rim:inset 0 1px .5px rgba(255,255,255,.9);
 }
 
-.card,.svc-card,.vcard,.field,.inp-card,.ss-card,.btn-glass{
+.card,.svc-card,.vcard,.field,.inp-card,.ss-card,.btn-glass,.pax-row{
   background:var(--lg-fill)!important;
   border:1px solid var(--lg-border)!important;
   box-shadow:var(--lg-shadow)!important;
@@ -1001,6 +1021,17 @@ function lineIcon(name,size=18,color='currentColor'){
   const P={
     car:'M2.5 12.5l1.3-3.8A2 2 0 015.7 7.3h8.6a2 2 0 011.9 1.4l1.3 3.8M2.5 12.5h15M2.5 12.5V16h2.2M17.5 12.5V16h-2.2M7.2 16a1.35 1.35 0 11-2.7 0M15.5 16a1.35 1.35 0 11-2.7 0',
     clock:'M10 6v4l2.8 1.8M10 2.5a7.5 7.5 0 110 15 7.5 7.5 0 010-15',
+    plane:'M10 2.5c.8 0 1.3.7 1.3 1.6v4.3l5.7 3.3v1.6l-5.7-1.7v3.3l1.7 1.3v1.3L10 16.6l-3 .9v-1.3l1.7-1.3v-3.3L3 13.3v-1.6l5.7-3.3V4.1c0-.9.5-1.6 1.3-1.6z',
+    sparkle:'M10 2.5l1.7 4.6 4.8 1.9-4.8 1.9L10 15.5l-1.7-4.6-4.8-1.9 4.8-1.9zM15.5 13.5l.6 1.6 1.4.5-1.4.5-.6 1.6-.6-1.6-1.4-.5 1.4-.5z',
+    home:'M3 9.5L10 3.5l7 6M5 8v8.5h3.5v-5h3v5H15V8',
+    case:'M3 7h14v9.5H3zM7 7V5a1.5 1.5 0 011.5-1.5h3A1.5 1.5 0 0113 5v2M3 11.5h14',
+    download:'M10 3v9.5M6 8.5l4 4 4-4M3.5 15.5v1.5h13v-1.5',
+    edit:'M13.5 3.5l3 3L7 16H4v-3zM11.5 5.5l3 3',
+    trash:'M4 5.5h12M8 5.5V4h4v1.5M5.5 5.5l.8 11h7.4l.8-11M8.5 8.5v5M11.5 8.5v5',
+    thermo:'M8.5 11.6V4.5a1.5 1.5 0 013 0v7.1a3 3 0 11-3 0zM10 9v4.5',
+    music:'M7.5 15V5l9-2v10M7.5 15a2 2 0 11-4 0 2 2 0 014 0zM16.5 13a2 2 0 11-4 0 2 2 0 014 0z',
+    minus:'M5 10h10',
+    plus:'M10 5v10M5 10h10',
     bed:'M2.5 15.5V5.5M2.5 12.5h15v3M2.5 9.5h15M5.2 9.5V8a1.5 1.5 0 011.5-1.5h1.8A1.5 1.5 0 0110 8v1.5',
     dining:'M6.8 2.5h6.4l-.7 4.2a2.6 2.6 0 01-5 0l-.7-4.2zM10 9.4v5.4M7.2 17.5h5.6',
     bag:'M4.8 6.5h10.4l-.9 9.2a1.6 1.6 0 01-1.6 1.4H7.3a1.6 1.6 0 01-1.6-1.4l-.9-9.2zM7.4 6.5V5a2.6 2.6 0 015.2 0v1.5',
@@ -1106,7 +1137,7 @@ function cmdResults(q){
   if(!hits.length)return `<div style="padding:26px;text-align:center;color:var(--fg-4);font-size:13px">Nothing for “${esc(q)}” — try “flights”, “gift”, or a destination.</div>`;
   return hits.map(e=>`
     <div onclick="closeCmd();${e.a.replace(/"/g,'&quot;')}" onmouseover="this.style.background='var(--surface-2)'" onmouseout="this.style.background=''" style="display:flex;align-items:center;gap:13px;padding:12px 14px;border-radius:14px;cursor:pointer">
-      <div style="width:34px;height:34px;border-radius:10px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold)">${lineIcon(e.i,16)}</div>
+      <div style="width:34px;height:34px;border-radius:10px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold-ink)">${lineIcon(e.i,16)}</div>
       <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${e.l}</div>${e.s?`<div style="font-size:11.5px;color:var(--fg-4);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${e.s}</div>`:''}</div>
       <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="var(--fg-4)" stroke-width="2" style="flex-shrink:0"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
     </div>`).join('');
@@ -1116,7 +1147,7 @@ function cmdOverlay(){
   return `<div onclick="closeCmd()" style="position:fixed;inset:0;background:rgba(5,4,3,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);z-index:9500;animation:fadeIn .18s ease"></div>
   <div style="position:fixed;top:max(64px,env(safe-area-inset-top));left:16px;right:16px;margin:0 auto;max-width:460px;background:var(--bg);border:1px solid var(--gold-2);border-radius:22px;z-index:9501;overflow:hidden;animation:scaleIn .22s var(--ease-spring);box-shadow:0 24px 80px rgba(0,0,0,.55)">
     <div style="display:flex;align-items:center;gap:12px;padding:15px 18px;border-bottom:1px solid var(--divider)">
-      <span style="display:flex;color:var(--gold)">${lineIcon('search',16)}</span>
+      <span style="display:flex;color:var(--gold-ink)">${lineIcon('search',16)}</span>
       <input id="cmd-input" placeholder="Where to? Try “flights” or “gift a ride”" autocomplete="off"
         oninput="const r=document.getElementById('cmd-results');if(r)r.innerHTML=cmdResults(this.value)"
         style="flex:1;background:none;border:none;outline:none;color:var(--fg);font-size:15px;font-family:inherit;min-width:0"/>
@@ -1305,7 +1336,7 @@ function maybeShowConsent(){
 // Visible reminder that the legal copy is a template pending professional review
 function legalDraftNotice(){
   return `<div style="display:flex;gap:10px;align-items:flex-start;background:rgba(212,168,67,.08);border:1px solid rgba(212,168,67,.25);border-radius:14px;padding:12px 14px;margin-bottom:22px">
-    <span style="display:flex;margin-top:1px;color:var(--gold)">${lineIcon('warn',15)}</span>
+    <span style="display:flex;margin-top:1px;color:var(--gold-ink)">${lineIcon('warn',15)}</span>
     <div style="font-size:11px;color:var(--fg-3);line-height:1.6">Draft template for illustration — must be reviewed and finalised by a qualified solicitor before launch. Not legal advice.</div>
   </div>`;
 }
@@ -3379,14 +3410,14 @@ function removeTrackedFlight(flightNum) {
 
 function flightStatusCard(flight) {
   if (!flight) return '';
-  if (state._flightChecking) return `<div class="card" style="padding:14px 18px;margin-bottom:12px;display:flex;align-items:center;gap:10px"><span style="font-size:18px">✈️</span><span style="font-size:13px;color:var(--fg-3)">Checking ${flight}…</span></div>`;
+  if (state._flightChecking) return `<div class="card" style="padding:14px 18px;margin-bottom:12px;display:flex;align-items:center;gap:10px"><span style="display:flex;color:var(--gold-ink)">${lineIcon('plane',18)}</span><span style="font-size:13px;color:var(--fg-3)">Checking ${flight}…</span></div>`;
   const fs = state._flightStatus;
-  if (!fs) return `<div class="card" style="padding:14px 18px;margin-bottom:12px;cursor:pointer" onclick="checkFlight('${flight}')"><div style="display:flex;align-items:center;justify-content:space-between"><div style="display:flex;align-items:center;gap:10px"><span style="font-size:18px">✈️</span><div><div style="font-size:13px;font-weight:600">${flight}</div><div style="font-size:11px;color:var(--gold)">Tap to track · auto-reschedule if delayed</div></div></div><svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="var(--gold)" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></div></div>`;
+  if (!fs) return `<div class="card" style="padding:14px 18px;margin-bottom:12px;cursor:pointer" onclick="checkFlight('${flight}')"><div style="display:flex;align-items:center;justify-content:space-between"><div style="display:flex;align-items:center;gap:10px"><span style="display:flex;color:var(--gold-ink)">${lineIcon('plane',18)}</span><div><div style="font-size:13px;font-weight:600">${flight}</div><div style="font-size:11px;color:var(--gold)">Tap to track · auto-reschedule if delayed</div></div></div><svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="var(--gold)" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></div></div>`;
   const delayed = fs.status === 'Delayed';
   const col = delayed ? '#f87171' : '#22c55e';
   return `<div class="card" style="padding:14px 18px;margin-bottom:12px;border-color:${delayed?'rgba(248,113,113,.3)':'rgba(34,197,94,.2)'}">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:${delayed?10:0}px">
-      <div style="display:flex;align-items:center;gap:10px"><span style="font-size:18px">✈️</span><div><div style="font-size:13px;font-weight:600">${fs.flight} · ${fs.origin}</div><div style="font-size:11px;color:var(--fg-3)">${fs.terminal} · Gate ${fs.gate}</div></div></div>
+      <div style="display:flex;align-items:center;gap:10px"><span style="display:flex;color:var(--gold-ink)">${lineIcon('plane',18)}</span><div><div style="font-size:13px;font-weight:600">${fs.flight} · ${fs.origin}</div><div style="font-size:11px;color:var(--fg-3)">${fs.terminal} · Gate ${fs.gate}</div></div></div>
       <div style="display:flex;align-items:center;gap:6px"><div style="width:7px;height:7px;border-radius:50%;background:${col}"></div><span style="font-size:11px;font-weight:700;color:${col}">${fs.status}</span></div>
     </div>
     ${delayed?`<div style="background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.2);border-radius:12px;padding:10px 14px"><div style="font-size:12px;font-weight:700;color:#f87171;margin-bottom:2px">+${fs.delay} min — pickup automatically rescheduled</div><div style="font-size:11px;color:var(--fg-3)">New estimated landing: ${fs.estimated} · Your driver has been notified</div></div>`:''}
@@ -3496,7 +3527,7 @@ register: () => {
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div>
-      <div style="font-size:24px;font-weight:700">Create account</div>
+      <div class="screen-title">Create account</div>
       <div style="font-size:14px;color:var(--fg-3);margin-top:2px">Step ${s} of 3</div>
     </div>
   </div>
@@ -3571,9 +3602,9 @@ home: () => {
     <div class="sheet-handle"></div>
     <div class="stagger" style="padding:20px 22px 0;height:calc(100% - 26px);overflow-y:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:calc(env(safe-area-inset-bottom) + 128px)">
 
-      ${(()=>{const b=state.user?.birthday||localStorage.getItem('apex_birthday');if(!b)return'';const today=new Date();const bday=new Date(b);const next=new Date(today.getFullYear(),bday.getMonth(),bday.getDate());if(next<today)next.setFullYear(today.getFullYear()+1);const days=Math.round((next-today)/86400000);if(days>7)return'';return`<div style="display:flex;align-items:center;gap:12px;background:rgba(200,169,126,.08);border:1px solid rgba(200,169,126,.2);border-radius:16px;padding:14px 18px;margin-bottom:14px"><div style="display:flex;color:var(--gold)">${lineIcon('gift',22)}</div><div><div style="font-size:13px;font-weight:700;color:var(--gold)">Happy ${days===0?'Birthday!':'upcoming birthday!'}</div><div style="font-size:12px;color:var(--fg-3);margin-top:2px">${days===0?'A complimentary upgrade awaits you today.':'Your birthday journey credit activates in '+days+' day'+(days===1?'':'s')+'.'}</div></div></div>`;})()}
+      ${(()=>{const b=state.user?.birthday||localStorage.getItem('apex_birthday');if(!b)return'';const today=new Date();const bday=new Date(b);const next=new Date(today.getFullYear(),bday.getMonth(),bday.getDate());if(next<today)next.setFullYear(today.getFullYear()+1);const days=Math.round((next-today)/86400000);if(days>7)return'';return`<div style="display:flex;align-items:center;gap:12px;background:rgba(200,169,126,.08);border:1px solid rgba(200,169,126,.2);border-radius:16px;padding:14px 18px;margin-bottom:14px"><div style="display:flex;color:var(--gold-ink)">${lineIcon('gift',22)}</div><div><div style="font-size:13px;font-weight:700;color:var(--gold)">Happy ${days===0?'Birthday!':'upcoming birthday!'}</div><div style="font-size:12px;color:var(--fg-3);margin-top:2px">${days===0?'A complimentary upgrade awaits you today.':'Your birthday journey credit activates in '+days+' day'+(days===1?'':'s')+'.'}</div></div></div>`;})()}
       ${(FIREBASE_ENABLED && auth?.currentUser && auth.currentUser.emailVerified===false)?`<div style="display:flex;align-items:center;gap:12px;background:rgba(212,168,67,.08);border:1px solid rgba(212,168,67,.28);border-radius:16px;padding:13px 16px;margin-bottom:14px">
-        <div style="display:flex;color:var(--gold)">${lineIcon('mail',20)}</div>
+        <div style="display:flex;color:var(--gold-ink)">${lineIcon('mail',20)}</div>
         <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700;color:var(--gold)">Verify your email</div><div style="font-size:12px;color:var(--fg-3);margin-top:1px">Confirm ${auth.currentUser.email} to secure your account.</div></div>
         <button onclick="resendVerification()" style="background:var(--gold);border:none;border-radius:10px;color:#0c0b09;font-size:12px;font-weight:800;padding:8px 12px;cursor:pointer;font-family:inherit;flex-shrink:0">Resend</button>
       </div>`:''}
@@ -3613,7 +3644,7 @@ ${upcoming.length ? `
         </div>
         <div style="text-align:right;flex-shrink:0">
           ${(()=>{const tm=tripTMinus(t);return tm?`<div style="display:inline-block;background:var(--gold-3);border:1px solid var(--gold-2);border-radius:20px;padding:3px 10px;font-size:10.5px;font-weight:700;color:var(--gold);letter-spacing:.4px;margin-bottom:5px">${tm}</div>`:''})()}
-          <div style="font-size:15px;font-weight:800;color:#ffffff">${t.price}</div>
+          <div style="font-size:15px;font-weight:800;color:var(--fg)">${t.price}</div>
         </div>
       </div>
       ${t.flight ? flightStatusCard(t.flight) : ''}`).join('')}` : ''}
@@ -3653,7 +3684,7 @@ chauffeur: () => `
         <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
       </div>
       <div>
-        <div style="font-size:20px;font-weight:700">Chauffeur</div>
+        <div class="screen-title">Chauffeur</div>
         <div style="font-size:12px;color:var(--fg-3);margin-top:2px">Travel, beautifully driven</div>
       </div>
     </div>
@@ -3666,7 +3697,7 @@ chauffeur: () => `
         <button onclick="go('concierge-chat')" title="Ask ApexAI" aria-label="Ask ApexAI" style="width:42px;height:42px;border-radius:14px;background:rgba(200,169,126,.14);border:1px solid rgba(200,169,126,.3);display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer">
           <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="var(--gold)" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z"/></svg>
         </button>
-        <span onclick="go('route-input')" style="color:var(--fg-3);font-size:15px;font-weight:400;flex:1;letter-spacing:-.01em;cursor:pointer;padding:10px 0">Where would you like to go?</span>
+        <span onclick="go('route-input')" style="color:var(--fg-3);font-size:15px;font-weight:400;flex:1;letter-spacing:-.01em;cursor:pointer;padding:10px 0">Where to?</span>
         <div onclick="go('route-input')" style="background:var(--fg);color:var(--bg);border-radius:10px;padding:8px 14px;font-size:10px;font-weight:700;letter-spacing:1.5px;flex-shrink:0;cursor:pointer">BOOK</div>
       </div>
 
@@ -3708,7 +3739,7 @@ chauffeur: () => `
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div>
-      <div style="font-size:20px;font-weight:700">Flights</div>
+      <div class="screen-title">Flights</div>
       <div style="font-size:13px;color:var(--fg-3);margin-top:1px">Search live fares worldwide</div>
     </div>
   </div>
@@ -3803,7 +3834,7 @@ chauffeur: () => `
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div>
-      <div style="font-size:20px;font-weight:700">Hotels</div>
+      <div class="screen-title">Hotels</div>
       <div style="font-size:13px;color:var(--fg-3);margin-top:1px">Compare providers, or let us book it</div>
     </div>
   </div>
@@ -3883,7 +3914,7 @@ chauffeur: () => `
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div>
-      <div style="font-size:20px;font-weight:700">Plan your ride</div>
+      <div class="screen-title">Plan your ride</div>
       <div style="font-size:13px;color:var(--fg-3);margin-top:1px">Enter your route</div>
     </div>
   </div>
@@ -3915,7 +3946,7 @@ chauffeur: () => `
     <div class="section-label" style="margin-bottom:14px;margin-top:8px">Saved</div>
     ${state.savedAddresses.map((a,i)=>`
     <div onclick="pickSavedAddress(${i})" style="display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--divider);cursor:pointer">
-      <div style="width:36px;height:36px;border-radius:12px;background:var(--gold-3);border:1px solid var(--gold-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:16px">${esc(a.icon||'📍')}</div>
+      <div style="width:36px;height:36px;border-radius:12px;background:var(--gold-3);border:1px solid var(--gold-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold-ink)">${lineIcon(a.label==='Home'?'home':a.label==='Work'?'case':'pin',17)}</div>
       <div style="flex:1;min-width:0">
         <div style="font-size:12px;color:var(--gold);font-weight:700;letter-spacing:.5px;margin-bottom:2px">${esc(a.label)}</div>
         <div style="font-size:14px;color:var(--fg-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.addr)}</div>
@@ -3934,26 +3965,26 @@ chauffeur: () => `
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div>
-      <div style="font-size:20px;font-weight:700">Choose service</div>
+      <div class="screen-title">Choose service</div>
       <div style="font-size:13px;color:var(--fg-3);margin-top:1px">All vehicles are 2025 model year</div>
     </div>
   </div>
   <div style="padding:0 22px 100px">
     ${[
-      {t:'point',icon:'📍',l:'Point to Point',d:'Direct A → B journey · fixed price by distance',price:`from £${PRICES.min_fare_s}`},
-      {t:'airport',icon:'✈',l:'Airport Transfer',d:'Door-to-terminal · Meet & greet · Flight tracking',price:`from £${PRICES.city_s}`},
-      {t:'hourly',icon:'⏱',l:'By the Hour',d:'Your chauffeur on demand · Minimum 2 hours',price:`from £${PRICES.hourly_s_rate*2}`},
-      {t:'day',icon:'📅',l:'Full Day',d:'8 hours with your personal chauffeur',price:`from £${PRICES.day_s}`},
+      {t:'point',icon:'pin',l:'Point to Point',d:'Direct A → B journey · fixed price by distance',price:`from £${PRICES.min_fare_s}`},
+      {t:'airport',icon:'plane',l:'Airport Transfer',d:'Door-to-terminal · Meet & greet · Flight tracking',price:`from £${PRICES.city_s}`},
+      {t:'hourly',icon:'clock',l:'By the Hour',d:'Your chauffeur on demand · Minimum 2 hours',price:`from £${PRICES.hourly_s_rate*2}`},
+      {t:'day',icon:'calendar',l:'Full Day',d:'8 hours with your personal chauffeur',price:`from £${PRICES.day_s}`},
     ].map(s=>`
     <div onclick="goBook('${s.t}')" style="background:var(--surface);border-radius:20px;padding:20px;margin-bottom:10px;cursor:pointer;border:1px solid var(--border);display:flex;align-items:center;gap:16px">
-      <div style="width:54px;height:54px;border-radius:16px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0">${s.icon}</div>
+      <div style="width:50px;height:50px;border-radius:15px;background:var(--gold-3);border:1px solid var(--gold-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold-ink)">${lineIcon(s.icon,22)}</div>
       <div style="flex:1;min-width:0">
         <div style="font-size:16px;font-weight:700;margin-bottom:4px">${s.l}</div>
         <div style="font-size:13px;color:var(--fg-3);line-height:1.4">${s.d}</div>
       </div>
-      <div style="text-align:right;flex-shrink:0">
-        <div style="font-size:15px;font-weight:700;color:#ffffff">${s.price}</div>
-        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="rgba(255,255,255,.2)" stroke-width="2" style="margin-top:6px"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+      <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+        <div style="font-size:14px;font-weight:600;color:var(--fg);white-space:nowrap">${s.price}</div>
+        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="var(--fg-4)" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
       </div>
     </div>`).join('')}
   </div>
@@ -3966,7 +3997,7 @@ chauffeur: () => `
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div>
-      <div style="font-size:20px;font-weight:700">Airport Transfer</div>
+      <div class="screen-title">Airport Transfer</div>
       <div style="font-size:13px;color:var(--fg-3);margin-top:1px">Door-to-terminal</div>
     </div>
   </div>
@@ -3990,13 +4021,10 @@ chauffeur: () => `
     <div class="field" style="margin-bottom:4px"><input id="ba_fl" placeholder="Flight number (optional · e.g. BA0247)" onblur="lookupFlight(this.value)"/></div>
     <div id="fl-hint" style="font-size:11px;color:var(--fg-4);margin-bottom:12px;padding-left:4px"></div>
     <div style="display:flex;gap:10px;margin-bottom:24px">
-      <div class="field" style="flex:1"><input id="ba_dt" type="date" min="${_localISODate()}" aria-label="Date"/></div>
-      <div class="field" style="flex:1"><input id="ba_tm" type="time" aria-label="Pickup time"/></div>
+      <div class="field" data-label="Date" style="flex:1"><input id="ba_dt" type="date" min="${_localISODate()}" aria-label="Date"/></div>
+      <div class="field" data-label="Pickup time" style="flex:1"><input id="ba_tm" type="time" aria-label="Pickup time"/></div>
     </div>
-    <div class="section-label" style="margin-bottom:12px">Passengers</div>
-    <div style="display:flex;gap:8px;margin-bottom:28px;flex-wrap:wrap" id="ba_pax">
-      ${[1,2,3,4,5,6,7,8].map(n=>`<button onclick="setPax(${n},this)" style="width:46px;height:46px;border-radius:13px;background:${n===2?'#ffffff':'rgba(255,255,255,.06)'};color:${n===2?'#000':'rgba(255,255,255,.5)'};font-weight:700;font-size:15px;border:1px solid ${n===2?'#ffffff':'rgba(255,255,255,.07)'};cursor:pointer;font-family:inherit;transition:all .15s">${n}</button>`).join('')}
-    </div>
+    <div id="ba_pax" style="margin-bottom:28px">${paxStepper(8)}</div>
   </div>
   <div style="height:90px"></div>
   <div style="position:fixed;bottom:0;left:0;right:0;padding:12px 22px calc(env(safe-area-inset-bottom,0px) + 16px);background:var(--bg);border-top:1px solid var(--border);z-index:100">
@@ -4011,7 +4039,7 @@ chauffeur: () => `
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div>
-      <div style="font-size:20px;font-weight:700">By the Hour</div>
+      <div class="screen-title">By the Hour</div>
       <div style="font-size:13px;color:var(--fg-3);margin-top:1px">Flexible chauffeur service</div>
     </div>
   </div>
@@ -4021,8 +4049,8 @@ chauffeur: () => `
         <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="#ffffff" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
       </button></div>
     <div style="display:flex;gap:10px;margin-bottom:26px">
-      <div class="field" style="flex:1"><input id="bh_dt" type="date" min="${_localISODate()}" aria-label="Date"/></div>
-      <div class="field" style="flex:1"><input id="bh_tm" type="time" aria-label="Pickup time"/></div>
+      <div class="field" data-label="Date" style="flex:1"><input id="bh_dt" type="date" min="${_localISODate()}" aria-label="Date"/></div>
+      <div class="field" data-label="Pickup time" style="flex:1"><input id="bh_tm" type="time" aria-label="Pickup time"/></div>
     </div>
     <div class="section-label" style="margin-bottom:14px">Duration</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:32px" id="bh_dur">
@@ -4047,7 +4075,7 @@ chauffeur: () => `
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div>
-      <div style="font-size:20px;font-weight:700">Full Day</div>
+      <div class="screen-title">Full Day</div>
       <div style="font-size:13px;color:var(--fg-3);margin-top:1px">8 hours · your schedule</div>
     </div>
   </div>
@@ -4057,8 +4085,8 @@ chauffeur: () => `
         <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="#ffffff" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
       </button></div>
     <div style="display:flex;gap:10px;margin-bottom:12px">
-      <div class="field" style="flex:1"><input id="bd_dt" type="date" min="${_localISODate()}" aria-label="Date"/></div>
-      <div class="field" style="flex:1"><input id="bd_tm" type="time" aria-label="Start time"/></div>
+      <div class="field" data-label="Date" style="flex:1"><input id="bd_dt" type="date" min="${_localISODate()}" aria-label="Date"/></div>
+      <div class="field" data-label="Start time" style="flex:1"><input id="bd_tm" type="time" aria-label="Start time"/></div>
     </div>
     <div class="field" style="margin-bottom:24px">
       <textarea id="bd_notes" rows="3" placeholder="Itinerary, special requests..." style="resize:none;line-height:1.5"></textarea>
@@ -4085,7 +4113,7 @@ chauffeur: () => `
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div>
-      <div style="font-size:20px;font-weight:700">Point to Point</div>
+      <div class="screen-title">Point to Point</div>
       <div style="font-size:13px;color:var(--fg-3);margin-top:1px">Direct A → B · priced by distance</div>
     </div>
   </div>
@@ -4105,13 +4133,10 @@ chauffeur: () => `
       </div>
     </div>
     <div style="display:flex;gap:10px;margin-bottom:26px">
-      <div class="field" style="flex:1"><input id="bp_dt" type="date" value="${state.booking.date||''}"/></div>
-      <div class="field" style="flex:1"><input id="bp_tm" type="time" value="${state.booking.time||''}"/></div>
+      <div class="field" data-label="Date" style="flex:1"><input id="bp_dt" type="date" value="${state.booking.date||''}" aria-label="Date"/></div>
+      <div class="field" data-label="Pickup time" style="flex:1"><input id="bp_tm" type="time" value="${state.booking.time||''}" aria-label="Pickup time"/></div>
     </div>
-    <div class="section-label" style="margin-bottom:14px">Passengers</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px" id="bp_pax">
-      ${[1,2,3,4,5,6,7,8,10,12,14].map(n=>{const sel=(state.booking.passengers||2)===n;return`<button onclick="setPax(${n},this)" style="width:46px;height:46px;border-radius:13px;background:${sel?'#ffffff':'rgba(255,255,255,.06)'};color:${sel?'#000':'rgba(255,255,255,.5)'};font-weight:700;font-size:15px;border:1px solid ${sel?'#ffffff':'rgba(255,255,255,.07)'};cursor:pointer;font-family:inherit;transition:all .15s">${n}</button>`;}).join('')}
-    </div>
+    <div id="bp_pax" style="margin-bottom:10px">${paxStepper(14)}</div>
     <div style="font-size:11px;color:var(--fg-4);margin-top:2px;line-height:1.5">1–3 travel in the S-Class · 4–7 in the V-Class · larger parties travel in multiple V-Classes</div>
     <div style="font-size:12px;color:var(--fg-4);line-height:1.6;margin-top:14px">Your fare is calculated from the live driving distance and time, plus any evening or weekend supplement, and the London Congestion Charge if your route enters the zone while it's charging. You'll see the exact price for each vehicle next.</div>
   </div>
@@ -4202,7 +4227,7 @@ chauffeur: () => `
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div>
-      <div style="font-size:20px;font-weight:700">Choose vehicle</div>
+      <div class="screen-title">Choose vehicle</div>
       <div style="font-size:13px;color:var(--fg-3);margin-top:1px">2025 model year fleet</div>
     </div>
   </div>
@@ -4269,7 +4294,7 @@ chauffeur: () => `
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div>
-      <div style="font-size:20px;font-weight:700">Personal Driver Brief</div>
+      <div class="screen-title">Personal Driver Brief</div>
       <div style="font-size:13px;color:var(--fg-3);margin-top:2px">Full Day · Concierge service</div>
     </div>
   </div>
@@ -4393,7 +4418,7 @@ chauffeur: () => `
     <div class="back-btn" onclick="go(state.booking.serviceType==='day'?'concierge-brief':'vehicle-select')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
-    <div style="font-size:20px;font-weight:700">Review booking</div>
+    <div class="screen-title">Review booking</div>
   </div>
   <div style="padding:0 22px;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))" class="scroll">
 
@@ -4471,7 +4496,7 @@ chauffeur: () => `
     </div>` : ''}
 
     <div class="card" style="padding:18px 20px;margin-bottom:10px;cursor:pointer;display:flex;align-items:center;gap:14px" onclick="go('amenities')">
-      <div style="width:38px;height:38px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:18px">✨</div>
+      <div style="width:38px;height:38px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold-ink)">${lineIcon('sparkle',18)}</div>
       <div style="flex:1;min-width:0">
         <div style="font-size:15px;font-weight:700;margin-bottom:2px">In-car Amenities</div>
         <div style="font-size:12px;color:var(--fg-3)">${(state.booking.amenities||[]).length>0?(state.booking.amenities||[]).join(', '):'Add water, champagne, newspapers…'}</div>
@@ -4547,7 +4572,7 @@ payment: () => {
     <div class="back-btn" onclick="go('booking-summary')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
-    <div style="font-size:20px;font-weight:700">Payment</div>
+    <div class="screen-title">Payment</div>
   </div>
 
   <div style="padding:0 22px;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))">
@@ -4643,7 +4668,7 @@ payment: () => {
       <div style="font-size:12px;color:var(--fg-4);letter-spacing:2px;text-transform:uppercase;animation:fadeIn .5s .5s both">Your journey is arranged</div>
       ${state.user?.name?`<div style="font-size:15px;color:var(--fg-3);margin-top:12px;font-family:var(--font-serif);font-style:italic;animation:fadeIn .5s .9s both;line-height:1.5">"Good ${new Date().getHours()<12?'morning':'afternoon'}, ${esc(state.user.name.split(' ')[0])}. Your chauffeur is briefed and awaits."</div>`:''}
     </div>
-    ${(()=>{const n=TRIPS.filter(t=>t.status==='completed').length+1;const ms={5:'Journey #5',10:'Journey #10',25:'Journey #25',50:'Journey #50',100:'Journey #100'};return ms[n]?`<div style="width:100%;text-align:center;padding:16px;background:rgba(200,169,126,.08);border:1px solid rgba(200,169,126,.2);border-radius:18px;margin-bottom:20px;animation:scaleIn .4s var(--ease-spring) both"><div style="display:flex;justify-content:center;margin-bottom:8px;color:var(--gold)">${lineIcon('star',24)}</div><div style="font-size:15px;font-weight:700;color:var(--gold)">${ms[n]} milestone</div><div style="font-size:12px;color:var(--fg-3);margin-top:4px">A personal note has been added to your account</div></div>`:''})()}
+    ${(()=>{const n=TRIPS.filter(t=>t.status==='completed').length+1;const ms={5:'Journey #5',10:'Journey #10',25:'Journey #25',50:'Journey #50',100:'Journey #100'};return ms[n]?`<div style="width:100%;text-align:center;padding:16px;background:rgba(200,169,126,.08);border:1px solid rgba(200,169,126,.2);border-radius:18px;margin-bottom:20px;animation:scaleIn .4s var(--ease-spring) both"><div style="display:flex;justify-content:center;margin-bottom:8px;color:var(--gold-ink)">${lineIcon('star',24)}</div><div style="font-size:15px;font-weight:700;color:var(--gold)">${ms[n]} milestone</div><div style="font-size:12px;color:var(--fg-3);margin-top:4px">A personal note has been added to your account</div></div>`:''})()}
     <div style="font-size:12px;color:var(--fg-4);letter-spacing:2px;margin-bottom:8px">REFERENCE</div>
     <div style="font-size:24px;font-weight:800;color:var(--fg);letter-spacing:4px;margin-bottom:${state._lastApexEarned>0?'8px':'16px'}">${ref}</div>
     ${state.memberNumber?`<div style="font-size:11px;color:var(--gold);letter-spacing:1.5px;margin-bottom:${state._lastApexEarned>0?'16px':'28px'};opacity:.8">Charter Member #${state.memberNumber}</div>`:''}
@@ -4688,14 +4713,14 @@ payment: () => {
           </div>
           ${dp||dv?`<div style="background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin-bottom:12px">
             <div style="display:flex;align-items:center;gap:10px">
-              <div style="display:flex;color:var(--gold)">${lineIcon('car',20)}</div>
+              <div style="display:flex;color:var(--gold-ink)">${lineIcon('car',20)}</div>
               <div style="flex:1">
                 <div style="font-size:14px;font-weight:700">${dv||'Mercedes S-Class'}${dp?' · '+dp:''}</div>
                 <div style="font-size:12px;color:var(--fg-3);margin-top:2px">Midnight Black · 2024 model</div>
               </div>
             </div>
           </div>`:''}
-          ${state.prefs?.discrete ? '<div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--fg-4);padding:4px 0"><svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="var(--fg-4)" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>Discrete mode active · pickup address masked until 10 min before arrival</div>' : ''}
+          ${state.prefs?.discrete ? '<div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--fg-4);padding:4px 0"><svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="var(--fg-4)" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>Discreet mode on · pickup address hidden until 10 min before arrival</div>' : ''}
           <div style="font-size:13px;color:var(--fg-3);margin-top:4px;line-height:1.7">${dn.split(' ')[0]} will contact you 30 minutes before pickup.${dp?' Look for your vehicle, plate '+dp+'.':''}</div>`;
         })()}
       </div>
@@ -4768,7 +4793,7 @@ trips: () => {
   return `
 <div style="min-height:100vh;background:var(--bg);display:flex;flex-direction:column;animation:fadeIn .3s ease">
   <div style="padding:56px 22px 0">
-    <div style="font-size:32px;font-weight:800;margin-bottom:22px">Trips</div>
+    <div class="large-title" style="margin-bottom:22px">Trips</div>
     <div style="display:flex;margin-bottom:${tab==='past'?'14px':'26px'};background:var(--surface);border-radius:14px;padding:3px">
       ${['upcoming','past'].map(t=>`<div onclick="state._tripsTab='${t}';render()" style="flex:1;padding:10px;text-align:center;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer;background:${tab===t?'#fff':'transparent'};color:${tab===t?'#000':'rgba(255,255,255,.35)'};transition:all .2s">${t==='upcoming'?'Upcoming':'Past'}</div>`).join('')}
     </div>
@@ -4891,7 +4916,7 @@ trips: () => {
         <div><div style="font-size:11px;color:var(--fg-3);margin-bottom:2px">Drop-off</div><div style="font-size:15px">${t.dropoff}</div></div>
       </div>
       <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--divider);display:flex;gap:20px;font-size:13px;color:var(--fg-3)">
-        <span>${t.date}</span><span>${t.time}</span>${t.flight?`<span>✈ ${t.flight}</span>`:''}
+        <span>${t.date}</span><span>${t.time}</span>${t.flight?`<span style="display:inline-flex;align-items:center;gap:4px">${lineIcon('plane',12)}${t.flight}</span>`:''}
       </div>
     </div>
 
@@ -4936,8 +4961,8 @@ trips: () => {
 
 'saved-addresses': () => {
   const presets = [
-    { label:'Home', addr: state.savedAddresses.find(a=>a.label==='Home')?.addr||'', icon:'🏠', id:'home' },
-    { label:'Work', addr: state.savedAddresses.find(a=>a.label==='Work')?.addr||'', icon:'💼', id:'work' },
+    { label:'Home', addr: state.savedAddresses.find(a=>a.label==='Home')?.addr||'', icon:'home', id:'home' },
+    { label:'Work', addr: state.savedAddresses.find(a=>a.label==='Work')?.addr||'', icon:'case', id:'work' },
   ];
   return `
 <div style="min-height:100vh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
@@ -4946,7 +4971,7 @@ trips: () => {
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div>
-      <div style="font-size:20px;font-weight:700">Saved Addresses</div>
+      <div class="screen-title">Saved Addresses</div>
       <div style="font-size:13px;color:var(--fg-3);margin-top:1px">Quick access to frequent locations</div>
     </div>
   </div>
@@ -4954,7 +4979,7 @@ trips: () => {
     <div class="section-label" style="margin-bottom:12px">Quick Access</div>
     ${presets.map(p=>`
     <div class="card" style="padding:16px 18px;margin-bottom:10px;display:flex;align-items:center;gap:14px">
-      <div style="width:40px;height:40px;border-radius:13px;background:var(--surface-2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0">${p.icon}</div>
+      <div style="width:40px;height:40px;border-radius:13px;background:var(--surface-2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold-ink)">${lineIcon(p.icon,18)}</div>
       <div style="flex:1;min-width:0">
         <div style="font-size:13px;font-weight:700;color:var(--fg-3);margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px">${p.label}</div>
         <input placeholder="Add ${p.label.toLowerCase()} address" value="${p.addr}" onblur="saveAddress(this.value,'${p.label}','${p.icon}')" style="font-size:14px;width:100%;background:transparent;border:none;color:var(--fg);outline:none;padding:0"/>
@@ -4995,7 +5020,7 @@ amenities: () => {
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div>
-      <div style="font-size:20px;font-weight:700">In-car Amenities</div>
+      <div class="screen-title">In-car Amenities</div>
       <div style="font-size:13px;color:var(--fg-3);margin-top:1px">Pre-ordered before pickup</div>
     </div>
   </div>
@@ -5042,12 +5067,12 @@ guide: () => {
     // ── Step 2: Service Selection ──────────────────────────────────
     `<div style="display:flex;gap:10px;width:100%;max-width:300px">
       ${[
-        {icon:'✈',l:'Airport',p:'from £125',sel:false,delay:.05},
-        {icon:'⏱',l:'By Hour',p:'from £130',sel:true,delay:.12},
-        {icon:'📅',l:'Full Day',p:'from £450',sel:false,delay:.18},
+        {icon:'plane',l:'Airport',p:'from £125',sel:false,delay:.05},
+        {icon:'clock',l:'By Hour',p:'from £130',sel:true,delay:.12},
+        {icon:'calendar',l:'Full Day',p:'from £450',sel:false,delay:.18},
       ].map(s => `
       <div style="flex:1;padding:18px 8px;border-radius:20px;background:${s.sel?'var(--gold-3)':'var(--surface)'};border:${s.sel?'1.5px solid var(--gold-2)':'1px solid var(--border)'};text-align:center;transform:${s.sel?'scale(1.06) translateY(-4px)':'scale(1)'};box-shadow:${s.sel?'var(--gold-glow),0 12px 40px rgba(0,0,0,.4)':'0 4px 16px rgba(0,0,0,.2)'};animation:fadeUp .55s ${s.delay}s var(--ease-spring) both">
-        <div style="font-size:28px;margin-bottom:10px;line-height:1">${s.icon}</div>
+        <div style="margin-bottom:10px;display:flex;justify-content:center;color:${s.sel?'var(--gold)':'var(--fg-2)'}">${lineIcon(s.icon,26)}</div>
         <div style="font-size:12px;font-weight:700;color:${s.sel?'var(--gold)':'var(--fg)'};letter-spacing:.3px">${s.l}</div>
         <div style="font-size:10px;color:${s.sel?'rgba(200,169,126,.7)':'var(--fg-4)'};margin-top:4px">${s.p}</div>
         ${s.sel?'<div style="width:18px;height:2px;background:var(--gold);border-radius:1px;margin:8px auto 0;opacity:.7"></div>':''}
@@ -5184,12 +5209,12 @@ notifications: () => `
       <div class="back-btn" onclick="go('home')">
         <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
       </div>
-      <div style="font-size:28px;font-weight:800">Notifications</div>
+      <div class="large-title">Notifications</div>
     </div>
-    <button onclick="state._allRead=true;render()" style="background:none;border:none;color:#ffffff;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit">Mark all read</button>
+    ${NOTIFS.length?`<button onclick="state._allRead=true;render()" style="background:none;border:none;color:var(--fg-2);font-size:14px;font-weight:600;cursor:pointer;font-family:inherit">Mark all read</button>`:''}
   </div>
   <div style="padding:0 22px;flex:1">
-    ${NOTIFS.length?'':`<div style="text-align:center;padding:60px 20px;color:var(--fg-3)"><div style="font-size:34px;margin-bottom:12px">🔔</div><div style="font-size:15px;font-weight:600;margin-bottom:6px">No notifications</div><div style="font-size:13px;color:var(--fg-4)">Booking updates will appear here.</div></div>`}
+    ${NOTIFS.length?'':`<div style="text-align:center;padding:72px 20px;color:var(--fg-3)"><div style="width:76px;height:76px;border-radius:50%;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;margin:0 auto 22px;color:var(--fg-3)">${lineIcon('bell',30)}</div><div style="font-family:var(--font-serif);font-size:28px;font-weight:300;letter-spacing:.5px;margin-bottom:10px;color:var(--fg)">No notifications</div><div style="font-size:14px;color:var(--fg-3);line-height:1.6">Booking updates will appear here.</div></div>`}
     ${NOTIFS.map(n=>{
       const read = state._allRead||n.read;
       return `<div style="display:flex;gap:14px;padding:16px 0;border-bottom:1px solid var(--divider);opacity:${read?.5:1}">
@@ -5216,7 +5241,7 @@ profile: () => {
     <div class="back-btn" onclick="go('home')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
-    <div style="font-size:32px;font-weight:800">Profile</div>
+    <div class="large-title">Profile</div>
   </div>
   <div style="flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:0 22px 100px">
     <!-- Membership card: guilloché engraving under a graded black field.
@@ -5297,7 +5322,7 @@ profile: () => {
         {icon:'doc',label:'Terms & Conditions',action:"go('terms')"},
         {icon:'lock',label:'Privacy Policy',action:"go('privacy')"},
       ].map((r,i,a)=>`<div onclick="${r.action}" style="display:flex;align-items:center;gap:14px;padding:16px 18px;border-bottom:${i<a.length-1?'1px solid rgba(255,255,255,.05)':'none'};cursor:pointer">
-        <div style="width:36px;height:36px;border-radius:11px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold)">${lineIcon(r.icon,17)}</div>
+        <div style="width:36px;height:36px;border-radius:11px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold-ink)">${lineIcon(r.icon,17)}</div>
         <span style="font-size:15px;flex:1">${r.label}</span>
         <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="rgba(255,255,255,.2)" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
       </div>`).join('')}
@@ -5374,7 +5399,7 @@ profile: () => {
     <div class="back-btn" onclick="go('profile')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
-    <div style="font-size:20px;font-weight:700">Terms &amp; Conditions</div>
+    <div class="screen-title">Terms &amp; Conditions</div>
   </div>
   <div style="padding:0 22px 80px;flex:1;overflow-y:auto">
     <div style="font-size:11px;color:var(--fg-4);margin-bottom:14px">Last updated: June 2026</div>
@@ -5407,7 +5432,7 @@ profile: () => {
     <div class="back-btn" onclick="go('profile')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
-    <div style="font-size:20px;font-weight:700">Privacy Policy</div>
+    <div class="screen-title">Privacy Policy</div>
   </div>
   <div style="padding:0 22px 80px;flex:1;overflow-y:auto">
     <div style="font-size:11px;color:var(--fg-4);margin-bottom:14px">Last updated: June 2026 · UK GDPR &amp; Data Protection Act 2018</div>
@@ -5439,7 +5464,7 @@ profile: () => {
     <div class="back-btn" onclick="go('profile')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
-    <div style="font-size:20px;font-weight:700">Cookie preferences</div>
+    <div class="screen-title">Cookie preferences</div>
   </div>
   <div style="padding:0 22px 80px;flex:1;overflow-y:auto">
     <div style="font-size:13px;color:var(--fg-3);line-height:1.8;margin-bottom:20px">We use a small amount of on-device storage to run the app, and optional analytics to understand usage and improve the service. Choose what you're comfortable with — you can change it any time.</div>
@@ -5469,18 +5494,18 @@ profile: () => {
     <div class="back-btn" onclick="go('profile')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
-    <div style="font-size:20px;font-weight:700">Your data</div>
+    <div class="screen-title">Your data</div>
   </div>
   <div style="padding:0 22px 80px;flex:1;overflow-y:auto">
     <div style="font-size:13px;color:var(--fg-3);line-height:1.8;margin-bottom:20px">Under UK GDPR you control your personal data. Use the options below — we respond to verified requests within one month.</div>
     ${[
-      {icon:'📥',label:'Download my data',sub:'Get a copy of your account & booking data',action:"requestDataExport()"},
-      {icon:'✏️',label:'Correct my details',sub:'Update your profile information',action:"go('preferences')"},
-      {icon:'🔕',label:'Marketing emails',sub:state._marketingOptIn?'You are opted in':'You are opted out',action:"toggleMarketing()"},
-      {icon:'🍪',label:'Cookie preferences',sub:'Manage analytics consent',action:"go('cookies')"},
-      {icon:'🗑',label:'Delete my account & data',sub:'Erase your data, subject to legal retention',action:"requestDataErasure()"},
+      {icon:'download',label:'Download my data',sub:'Get a copy of your account & booking data',action:"requestDataExport()"},
+      {icon:'edit',label:'Correct my details',sub:'Update your profile information',action:"go('preferences')"},
+      {icon:'mail',label:'Marketing emails',sub:state._marketingOptIn?'You are opted in':'You are opted out',action:"toggleMarketing()"},
+      {icon:'cookie',label:'Cookie preferences',sub:'Manage analytics consent',action:"go('cookies')"},
+      {icon:'trash',label:'Delete my account & data',sub:'Erase your data, subject to legal retention',action:"requestDataErasure()"},
     ].map((r,i,a)=>`<div onclick="${r.action}" style="display:flex;align-items:center;gap:14px;padding:16px 18px;background:var(--surface);border:1px solid var(--border);border-radius:14px;margin-bottom:10px;cursor:pointer">
-      <div style="width:36px;height:36px;border-radius:11px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0">${r.icon}</div>
+      <div style="width:36px;height:36px;border-radius:11px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:${r.icon==='trash'?'#f87171':'var(--gold-ink)'}">${lineIcon(r.icon,17)}</div>
       <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700">${r.label}</div><div style="font-size:12px;color:var(--fg-3);margin-top:2px">${r.sub}</div></div>
       <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="var(--fg-5)" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
     </div>`).join('')}
@@ -5494,7 +5519,7 @@ profile: () => {
     <div class="back-btn" onclick="go('profile')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
-    <div style="font-size:20px;font-weight:700">Payment methods</div>
+    <div class="screen-title">Payment methods</div>
   </div>
   <div style="padding:0 22px">
     ${state.cards.map(c=>`
@@ -5667,7 +5692,7 @@ profile: () => {
       ${state._conciergeHotels.map(h=>`
       <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px 16px">
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
-          <div style="width:38px;height:38px;border-radius:10px;background:rgba(212,168,67,.1);border:1px solid rgba(212,168,67,.2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold)">${lineIcon('bed',18)}</div>
+          <div style="width:38px;height:38px;border-radius:10px;background:rgba(212,168,67,.1);border:1px solid rgba(212,168,67,.2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold-ink)">${lineIcon('bed',18)}</div>
           <div style="flex:1;min-width:0">
             <div style="font-size:14px;font-weight:700">${h.name}</div>
             <div style="font-size:11px;color:var(--fg-3);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${h.area} · ★ ${h.rating.toFixed(1)}</div>
@@ -5760,7 +5785,7 @@ profile: () => {
       ].map(f=>`
       <div class="card" onclick="state.booking={...state.booking,serviceType:'aviation',airport:'${f.name}',fbo:'${f.code}',flight:''};render()" style="padding:16px 18px;cursor:pointer;border-color:${state.booking.fbo===f.code?'#D4A843':'var(--border)'}">
         <div style="display:flex;align-items:center;gap:14px">
-          <div style="font-size:22px">✈</div>
+          <div style="display:flex;color:var(--gold-ink)">${lineIcon('plane',22)}</div>
           <div style="flex:1">
             <div style="font-size:14px;font-weight:700">${f.name}</div>
             <div style="font-size:12px;color:var(--fg-3);margin-top:2px">${f.sub}</div>
@@ -5829,7 +5854,7 @@ profile: () => {
     <div class="back-btn" onclick="go('profile')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
-    <div style="font-size:20px;font-weight:700">Help &amp; Support</div>
+    <div class="screen-title">Help &amp; Support</div>
   </div>
   <div style="padding:0 22px;flex:1">
     <div style="background:linear-gradient(135deg,var(--gold-3),rgba(200,169,126,.04));border:1px solid var(--gold-2);border-radius:20px;padding:22px;margin-bottom:22px;text-align:center">
@@ -5837,12 +5862,12 @@ profile: () => {
       <div style="font-size:13px;color:var(--fg-3);line-height:1.6">Your dedicated concierge team is available around the clock for any queries or urgent assistance.</div>
     </div>
     ${[
-      {icon:'📞',title:'Call us',sub:'+44 20 7946 0800',action:"window.location.href='tel:+442079460800'"},
-      {icon:'✉️',title:'Email',sub:'concierge@apexvip.com',action:"window.location.href='mailto:concierge@apexvip.com'"},
-      {icon:'💬',title:'Live chat',sub:'Average response: under 2 minutes',action:"go('concierge-chat')"},
+      {icon:'phone',title:'Call us',sub:'+44 20 7946 0800',action:"window.location.href='tel:+442079460800'"},
+      {icon:'mail',title:'Email',sub:'concierge@apexvip.com',action:"window.location.href='mailto:concierge@apexvip.com'"},
+      {icon:'chat',title:'Live chat',sub:'Average response: under 2 minutes',action:"go('concierge-chat')"},
     ].map(c=>`
     <div onclick="${c.action}" style="display:flex;align-items:center;gap:16px;padding:18px;background:var(--surface);border:1px solid var(--border);border-radius:18px;margin-bottom:10px;cursor:pointer">
-      <div style="width:46px;height:46px;border-radius:15px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0">${c.icon}</div>
+      <div style="width:46px;height:46px;border-radius:15px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold-ink)">${lineIcon(c.icon,20)}</div>
       <div style="flex:1">
         <div style="font-size:15px;font-weight:700;margin-bottom:3px">${c.title}</div>
         <div style="font-size:13px;color:var(--fg-3)">${c.sub}</div>
@@ -5870,7 +5895,7 @@ profile: () => {
     <div class="back-btn" onclick="go('profile')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
-    <div style="font-size:20px;font-weight:700">Refer a Friend</div>
+    <div class="screen-title">Refer a Friend</div>
   </div>
   <div style="padding:0 22px;flex:1">
     <div style="background:linear-gradient(135deg,var(--gold-3),rgba(200,169,126,.03));border:1px solid var(--gold-2);border-radius:22px;padding:28px 22px;margin-bottom:22px;text-align:center">
@@ -5956,7 +5981,7 @@ profile: () => {
     <div class="back-btn" onclick="go('trips')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
-    <div style="font-size:20px;font-weight:700">Receipt</div>
+    <div class="screen-title">Receipt</div>
     <button onclick="shareReceipt()" style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:7px 14px;font-size:12px;font-weight:700;color:var(--fg);cursor:pointer;font-family:inherit">Share</button>
   </div>
   <div style="flex:1;overflow-y:auto;padding:0 22px 40px">
@@ -6002,7 +6027,7 @@ profile: () => {
     <div class="back-btn" onclick="go('profile')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
-    <div style="font-size:20px;font-weight:700">Edit Profile</div>
+    <div class="screen-title">Edit Profile</div>
   </div>
   <div style="padding:0 22px;flex:1">
     <div style="display:flex;justify-content:center;margin-bottom:28px">
@@ -6052,7 +6077,7 @@ profile: () => {
     <div style="width:36px;height:4px;border-radius:2px;background:var(--fg-5);margin:0 auto 18px"></div>
     <div style="font-family:var(--font-serif);font-size:13px;font-weight:300;letter-spacing:3px;text-transform:uppercase;color:var(--gold);margin-bottom:16px;text-align:center">ApexVIP · Live Trip</div>
     <div style="display:flex;align-items:center;gap:14px;padding:16px;background:var(--gold-3);border:1px solid var(--gold-2);border-radius:18px;margin-bottom:14px">
-      <div style="width:48px;height:48px;border-radius:50%;background:var(--gold-2);border:1.5px solid var(--gold-2);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0">🚘</div>
+      <div style="width:48px;height:48px;border-radius:50%;background:var(--gold-2);border:1.5px solid var(--gold-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold-ink)">${lineIcon('car',22)}</div>
       <div style="flex:1;min-width:0">
         <div style="font-size:16px;font-weight:700;margin-bottom:3px">${dn}</div>
         ${plate?`<div style="font-size:12px;color:var(--fg-3);letter-spacing:.5px">${plate}</div>`:''}
@@ -6131,7 +6156,7 @@ profile: () => {
 <div style="min-height:100vh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
   <div class="back-row">
     <div class="back-btn" onclick="go('profile')"><svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></div>
-    <div><div style="font-size:20px;font-weight:700">Membership Tiers</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">Your status: ${tier}</div></div>
+    <div><div class="screen-title">Membership Tiers</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">Your status: ${tier}</div></div>
   </div>
   <div style="padding:0 22px 100px">
     ${TIERS.map(t => `
@@ -6195,19 +6220,19 @@ profile: () => {
 <div style="min-height:100vh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
   <div class="back-row">
     <div class="back-btn" onclick="go('profile')"><svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></div>
-    <div><div style="font-size:20px;font-weight:700">Silent Service™ Prefs</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">Your driver is briefed before every journey</div></div>
+    <div><div class="screen-title">Silent Service™ Prefs</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">Your driver is briefed before every journey</div></div>
   </div>
   <div style="padding:0 22px 100px">
     <div style="font-size:13px;color:var(--fg-3);margin-bottom:24px;line-height:1.7">These preferences are shown to your chauffeur before pickup. Nothing to repeat — it just works.</div>
     ${Object.entries(OPTS).map(([key, cfg]) => `
     <div style="margin-bottom:20px">
-      <div class="section-label" style="margin-bottom:10px">${cfg.icon} ${cfg.label}</div>
+      <div class="section-label" style="margin-bottom:10px">${cfg.label}</div>
       <div style="display:flex;gap:7px;flex-wrap:wrap">
         ${cfg.opts.map(o => `<button onclick="togglePref('${key}','${o}')" style="padding:9px 16px;border-radius:20px;background:${state.prefs[key]===o?'var(--gold)':'var(--surface)'};border:1px solid ${state.prefs[key]===o?'var(--gold)':'var(--border)'};color:${state.prefs[key]===o?'#0c0b09':'var(--fg-2)'};font-size:13px;font-weight:${state.prefs[key]===o?'700':'400'};cursor:pointer;font-family:inherit;transition:all .15s;text-transform:capitalize">${o}</button>`).join('')}
       </div>
     </div>`).join('')}
     <div style="margin-bottom:20px">
-      <div class="section-label" style="margin-bottom:10px">🕵 Discrete mode</div>
+      <div class="section-label" style="margin-bottom:10px">Discreet mode</div>
       <div style="display:flex;align-items:center;justify-content:space-between;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px 18px">
         <div>
           <div style="font-size:14px;font-weight:600;margin-bottom:3px">Private pickup</div>
@@ -6237,7 +6262,7 @@ profile: () => {
 <div style="min-height:100vh;background:var(--bg);display:flex;flex-direction:column;animation:fadeIn .4s ease">
   <div class="back-row">
     <div class="back-btn" onclick="go('profile')"><svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></div>
-    <div><div style="font-size:20px;font-weight:700">Your ${year} in Review</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">Your ApexVIP year</div></div>
+    <div><div class="screen-title">Your ${year} in Review</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">Your ApexVIP year</div></div>
   </div>
   <div style="padding:0 22px 100px">
     <div style="text-align:center;padding:20px 0 28px">
@@ -6251,7 +6276,7 @@ profile: () => {
         {label:'CO₂ offset',value:saved+' kg',icon:'leaf'},
         {label:'APEX earned',value:state.apexBalance.toLocaleString(),icon:'star'},
       ].map(s=>`<div style="background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:18px 16px;text-align:center">
-        <div style="display:flex;justify-content:center;margin-bottom:8px;color:var(--gold)">${lineIcon(s.icon,20)}</div>
+        <div style="display:flex;justify-content:center;margin-bottom:8px;color:var(--gold-ink)">${lineIcon(s.icon,20)}</div>
         <div style="font-size:20px;font-weight:800;margin-bottom:4px">${s.value}</div>
         <div style="font-size:10px;color:var(--fg-4);letter-spacing:.5px">${s.label}</div>
       </div>`).join('')}
@@ -6277,7 +6302,7 @@ profile: () => {
 <div style="min-height:100vh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
   <div class="back-row">
     <div class="back-btn" onclick="go('profile')"><svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></div>
-    <div><div style="font-size:20px;font-weight:700">Gift a Ride</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">Give someone the ApexVIP experience</div></div>
+    <div><div class="screen-title">Gift a Ride</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">Give someone the ApexVIP experience</div></div>
   </div>
   <div style="padding:0 22px 100px">
     <div style="text-align:center;padding:28px 0">
@@ -6311,7 +6336,7 @@ profile: () => {
 <div style="min-height:100vh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
   <div class="back-row">
     <div class="back-btn" onclick="go('profile')"><svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></div>
-    <div><div style="font-size:20px;font-weight:700">Corporate Account</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">Billing, cost codes & invoices</div></div>
+    <div><div class="screen-title">Corporate Account</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">Billing, cost codes & invoices</div></div>
   </div>
   <div style="padding:0 22px 100px">
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:20px;margin-bottom:16px">
@@ -6452,7 +6477,7 @@ profile: () => {
         <div style="padding:20px 20px 0;display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
           <div style="flex:1;min-width:0">
             <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
-              <span style="display:flex;color:var(--gold)">${lineIcon('bed',20)}</span>
+              <span style="display:flex;color:var(--gold-ink)">${lineIcon('bed',20)}</span>
               <span style="font-size:10px;letter-spacing:2px;color:var(--fg-3);text-transform:uppercase">${h.area}</span>
             </div>
             <div style="font-size:17px;font-weight:700;margin-bottom:4px">${h.name}</div>
@@ -6491,7 +6516,7 @@ profile: () => {
 <div style="min-height:100vh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
   <div class="back-row">
     <div class="back-btn" onclick="go('experiences')"><svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></div>
-    <div><div style="font-size:20px;font-weight:700">${x.name}</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">${x.type}</div></div>
+    <div><div class="screen-title">${x.name}</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">${x.type}</div></div>
   </div>
   <div style="flex:1;overflow-y:auto;padding:0 22px 120px;scrollbar-width:none">
 
@@ -6527,7 +6552,7 @@ profile: () => {
     <div style="background:linear-gradient(135deg,rgba(200,169,126,.1),rgba(200,169,126,.04));border:1.5px solid rgba(200,169,126,.25);border-radius:20px;padding:20px;margin-bottom:20px">
       <div class="section-label" style="margin-bottom:14px">What's included</div>
       ${[{icon:'car',label:'Mercedes S-Class chauffeur, return'},{icon:'star',label:'Priority concierge booking'},{icon:'snow',label:'Chilled cabin, your preferences applied'},{icon:'phone',label:'Dedicated ApexVIP host contact'}].map(i=>`
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><span style="display:flex;color:var(--gold)">${lineIcon(i.icon,16)}</span><span style="font-size:13px;color:var(--fg-2)">${i.label}</span></div>`).join('')}
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><span style="display:flex;color:var(--gold-ink)">${lineIcon(i.icon,16)}</span><span style="font-size:13px;color:var(--fg-2)">${i.label}</span></div>`).join('')}
     </div>
   </div>
 
@@ -6590,7 +6615,7 @@ profile: () => {
 <div style="height:100dvh;background:var(--bg);display:flex;flex-direction:column;overflow:hidden;animation:slideUp .22s ease">
   <div style="padding:calc(env(safe-area-inset-top) + 18px) 22px 0;flex-shrink:0">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px">
-      <div style="font-size:26px;font-weight:700">My Flights</div>
+      <div class="large-title">My Flights</div>
       <button onclick="state._flightAddMode=true;render()" style="display:flex;align-items:center;gap:7px;background:rgba(139,92,246,.18);border:1px solid rgba(139,92,246,.35);border-radius:20px;padding:8px 16px;cursor:pointer;font-family:inherit">
         <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="#a78bfa" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
         <span style="font-size:13px;font-weight:600;color:#a78bfa">Track flight</span>
@@ -7053,6 +7078,30 @@ function maybeAutoApplyVoucher(){
   if(!FIREBASE_ENABLED||!auth.currentUser)return;
   state._voucherTried=code;
   applyVoucherCode(code,{silent:true});
+}
+// Passenger count as a − / + stepper (Airport, Point to Point). It updates in
+// place, so nothing already typed on the form is lost.
+function paxStepper(max){
+  const n=Math.min(max,Math.max(1,state.booking.passengers||2));
+  return `<div class="pax-row" data-max="${max}">
+      <span class="pax-label">Passengers</span>
+      <div class="pax-ctrl">
+        <button type="button" class="pax-btn" onclick="stepPax(-1,this)" aria-label="Fewer passengers"${n<=1?' disabled':''}>${lineIcon('minus',16)}</button>
+        <span class="pax-n" aria-live="polite">${n}</span>
+        <button type="button" class="pax-btn" onclick="stepPax(1,this)" aria-label="More passengers"${n>=max?' disabled':''}>${lineIcon('plus',16)}</button>
+      </div>
+    </div>`;
+}
+function stepPax(d,el){
+  const row=el&&el.closest('.pax-row');
+  if(!row) return;
+  const max=Number(row.dataset.max)||8;
+  const n=Math.min(max,Math.max(1,(state.booking.passengers||2)+d));
+  state.booking.passengers=n;
+  row.querySelector('.pax-n').textContent=n;
+  const b=row.querySelectorAll('.pax-btn');
+  b[0].disabled=n<=1; b[1].disabled=n>=max;
+  haptic('light');
 }
 function setPax(n,el){
   // Reset the buttons in whichever passenger picker was tapped (airport, point, …)
