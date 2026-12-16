@@ -134,6 +134,68 @@ body.in-app #app>:first-child{animation:none!important}
 /* Date and time boxes say what they are (an empty one shows nothing on iPhone). */
 body{--gold-ink:var(--gold)}
 body.light{--gold-ink:#987226}
+/* Home: booking starts here */
+.whereto{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:9px 9px 9px 20px;border-radius:20px;background:var(--surface-2);border:1px solid var(--gold-2);cursor:pointer;color:var(--fg);margin-bottom:4px;transition:transform .15s var(--ease-spring),border-color .2s}
+.whereto:active{transform:scale(.985)}
+.whereto:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.wt-dot{width:9px;height:9px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 4px var(--gold-3);flex-shrink:0}
+.wt-text{flex:1;font-family:var(--font-serif);font-size:25px;font-weight:400;letter-spacing:.2px;line-height:1}
+.wt-ai{width:46px;height:46px;border-radius:15px;background:var(--gold-3);border:1px solid var(--gold-2);color:var(--gold-ink);display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer}
+.qplaces{margin-bottom:18px}
+.qplace{display:flex;align-items:center;gap:14px;width:100%;padding:11px 2px;background:none;border:none;border-bottom:1px solid var(--divider);border-radius:0;font-family:inherit;color:var(--fg);text-align:left;cursor:pointer}
+.qplace:last-child{border-bottom:none}
+.qp-ico{width:36px;height:36px;border-radius:12px;background:var(--surface-2);color:var(--fg-2);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.qp-txt{flex:1;min-width:0;display:flex;flex-direction:column}
+.qp-t{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qp-s{font-size:12px;color:var(--fg-3);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svc-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.svc-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;height:80px;padding:0 4px;border-radius:18px;background:var(--surface);border:1px solid var(--border);color:var(--fg-2);font-family:inherit;font-size:12px;font-weight:500;cursor:pointer;transition:transform .15s var(--ease-spring)}
+.svc-tile:active{transform:scale(.95)}
+.svc-tile .st-ico{display:flex;color:var(--gold-ink)}
+/* Booking form: one form, four services */
+.seg{display:flex;gap:2px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:4px}
+.seg button{flex:1;min-width:0;padding:10px 2px;border:none;border-radius:11px;background:transparent;color:var(--fg-3);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background .2s,color .2s}
+.seg button.on{background:var(--fg);color:var(--bg)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{min-width:52px;padding:11px 14px;border-radius:14px;background:var(--surface);border:1px solid var(--border);color:var(--fg-2);font-family:inherit;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.chip.on{background:var(--gold-3);border-color:var(--gold);color:var(--gold-ink)}
+.chips.hours{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.chips.hours .chip{min-width:0;padding:11px 0}
+.fare-row{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:12px;min-height:44px}
+.fare-l{font-size:12.5px;color:var(--fg-3);line-height:1.4;min-width:0}
+.fare-l b{display:block;font-size:14px;font-weight:600;color:var(--fg);margin-bottom:1px}
+.fare-amt{font-family:var(--font-serif);font-size:34px;font-weight:500;line-height:1;letter-spacing:-.2px;font-variant-numeric:lining-nums;white-space:nowrap;flex-shrink:0}
+.fare-amt.muted{color:var(--fg-4)}
+/* Review: the booking as one receipt */
+.receipt{position:relative;border-radius:22px;background:var(--lg-fill);border:1px solid var(--lg-border);box-shadow:var(--lg-shadow);padding:22px 20px 20px;margin-bottom:14px}
+.rc-stop{display:flex;align-items:flex-start;gap:12px;font-size:15px;line-height:1.35}
+.rc-stop .rdot{margin-top:5px;flex-shrink:0}
+.rc-line{height:14px;margin:3px 0 3px 3.5px}
+.rc-meta{font-size:13px;color:var(--fg-3);margin-top:14px}
+.rc-meta+.rc-meta{margin-top:4px}
+.perf{position:relative;height:0;border-top:1px dashed var(--border);margin:20px -20px 18px}
+.perf::before,.perf::after{content:'';position:absolute;top:-12px;width:24px;height:24px;border-radius:50%;background:var(--bg);border:1px solid transparent;transform:rotate(-45deg)}
+.perf::before{left:-12px;border-right-color:var(--lg-border);border-bottom-color:var(--lg-border)}
+.perf::after{right:-12px;border-left-color:var(--lg-border);border-top-color:var(--lg-border)}
+.rc-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:14px;margin-bottom:9px;font-variant-numeric:tabular-nums}
+.rc-row>span:first-child{color:var(--fg-3)}
+.rc-row.sub{font-size:12.5px;margin-top:-4px}
+.rc-row.sub>span{color:var(--fg-4)}
+.rc-row.good>span{color:#22c55e}
+.rc-total{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:16px;padding-top:16px;border-top:1px solid var(--divider)}
+.rc-total .t{font-size:15px;font-weight:600}
+.rc-total .a{font-family:var(--font-serif);font-size:36px;font-weight:500;line-height:1;font-variant-numeric:lining-nums}
+.rc-earn{font-size:12px;color:var(--fg-3);margin-top:10px;text-align:right}
+.opt-group{border-radius:20px;background:var(--lg-fill);border:1px solid var(--lg-border);box-shadow:var(--lg-shadow);margin-bottom:28px}
+.opt-row{padding:16px 18px;border-bottom:1px solid var(--divider)}
+.opt-row:last-child{border-bottom:none}
+.opt-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.opt-t{font-size:15px;font-weight:600}
+.opt-s{font-size:12px;color:var(--fg-3);margin-top:2px}
+.tgl{width:46px;height:26px;border-radius:13px;background:var(--surface-2);border:1px solid var(--border);position:relative;cursor:pointer;flex-shrink:0;padding:0;transition:background .2s,border-color .2s}
+.tgl::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .2s var(--ease-spring)}
+.tgl.on{background:var(--gold);border-color:var(--gold)}
+.tgl.on::after{left:23px}
 .field[data-label]::before{content:attr(data-label);display:block;font-size:11px;font-weight:500;color:var(--fg-4);margin-bottom:3px}
 /* iOS: prevent input zoom (inputs must be ≥16px) */
 input,select,textarea{font-size:16px !important}
@@ -1022,6 +1084,8 @@ function lineIcon(name,size=18,color='currentColor'){
     car:'M2.5 12.5l1.3-3.8A2 2 0 015.7 7.3h8.6a2 2 0 011.9 1.4l1.3 3.8M2.5 12.5h15M2.5 12.5V16h2.2M17.5 12.5V16h-2.2M7.2 16a1.35 1.35 0 11-2.7 0M15.5 16a1.35 1.35 0 11-2.7 0',
     clock:'M10 6v4l2.8 1.8M10 2.5a7.5 7.5 0 110 15 7.5 7.5 0 010-15',
     plane:'M10 2.5c.8 0 1.3.7 1.3 1.6v4.3l5.7 3.3v1.6l-5.7-1.7v3.3l1.7 1.3v1.3L10 16.6l-3 .9v-1.3l1.7-1.3v-3.3L3 13.3v-1.6l5.7-3.3V4.1c0-.9.5-1.6 1.3-1.6z',
+    repeat:'M4 9.5V8.5A2.5 2.5 0 016.5 6H15.5M13 3.5L15.5 6 13 8.5M16 10.5v1A2.5 2.5 0 0113.5 14H4.5M7 16.5L4.5 14 7 11.5',
+    jet:'M2.5 12.5h12.2c1.9 0 3.3-.8 3.3-1.6s-1.3-1.4-3-1.4H6.2L4 6.5H2.8l.9 3H2.5zM7.5 12.5l-1.6 3h1.7l3.2-3M12.8 9.5V9a.8.8 0 011.6 0v.5',
     sparkle:'M10 2.5l1.7 4.6 4.8 1.9-4.8 1.9L10 15.5l-1.7-4.6-4.8-1.9 4.8-1.9zM15.5 13.5l.6 1.6 1.4.5-1.4.5-.6 1.6-.6-1.6-1.4-.5 1.4-.5z',
     home:'M3 9.5L10 3.5l7 6M5 8v8.5h3.5v-5h3v5H15V8',
     case:'M3 7h14v9.5H3zM7 7V5a1.5 1.5 0 011.5-1.5h3A1.5 1.5 0 0113 5v2M3 11.5h14',
@@ -1110,7 +1174,7 @@ function guilloche(w=360,h=190,color='rgba(212,175,110,.13)'){
 // trips. Opened from the home search button, ⌘K/Ctrl+K, or "/" on desktop.
 function apexCmdIndex(){
   const A=[
-    {l:'Book a journey',s:'Chauffeur · airport · hourly · daily',i:'car',a:"go('chauffeur')",k:'ride car s-class v-class airport transfer book'},
+    {l:'Book a journey',s:'Chauffeur · airport · hourly · daily',i:'car',a:"openBook('point')",k:'ride car s-class v-class airport transfer book'},
     {l:'Search flights',s:'Compare via Skyscanner',i:'ticket',a:"go('flight-search')",k:'fly plane aviation'},
     {l:'Search hotels',s:'Compare four providers',i:'bed',a:"go('hotel-search')",k:'stay room suite'},
     {l:'Concierge',s:'Your personal desk',i:'star',a:"go('concierge')",k:'velvet membership desk request'},
@@ -1863,40 +1927,18 @@ function pushBookingHistory(){
     localStorage.setItem(HISTORY_KEY,JSON.stringify(h));
   }catch(e){}
 }
-function silentServiceCard(){
-  if(typeof ApexCore==='undefined')return'';
-  const history=getBookingHistory();
-  if(history.length<2)return'';
-  const profile=ApexCore.silentService(history);
-  if(!profile||!profile.prefill||!profile.prefill.pickup)return'';
-  const pf=profile.prefill;
-  return `
-      <div>
-        <div class="section-label" style="margin-bottom:10px">✦ Silent Service™ — For You</div>
-        <div class="ss-card" onclick="bookUsual()">
-          <div style="display:flex;align-items:center;gap:13px">
-            <div style="width:40px;height:40px;border-radius:13px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;flex-shrink:0">
-              <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="#ffffff" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5M4 9a8 8 0 0114-3M20 15a8 8 0 01-14 3"/></svg>
-            </div>
-            <div style="flex:1;min-width:0">
-              <div style="font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Your usual — ${esc(pf.pickup)} → ${esc(pf.dropoff)}</div>
-              <div class="tnum" style="font-size:12px;color:var(--fg-3);margin-top:3px">${pf.time} · learned from ${profile.bookings} bookings</div>
-            </div>
-            <div style="background:#ffffff;color:#000;border-radius:10px;padding:8px 13px;font-size:11px;font-weight:800;letter-spacing:.8px;flex-shrink:0">BOOK AGAIN</div>
-          </div>
-        </div>
-      </div>`;
-}
 function bookUsual(){
   if(typeof ApexCore==='undefined')return;
   const profile=ApexCore.silentService(getBookingHistory());
   if(!profile||!profile.prefill)return;
   const pf=profile.prefill;
-  state.booking={serviceType:pf.serviceType,pickup:pf.pickup,time:pf.time};
-  if(pf.serviceType==='airport')state.booking.airport=pf.dropoff;
+  const t=BOOK_SERVICES.includes(pf.serviceType)?pf.serviceType:'point';
+  state.booking={serviceType:t,pickup:pf.pickup,time:pf.time||''};
+  if(t==='airport')state.booking.airport=pf.dropoff;
   else state.booking.dropoff=pf.dropoff;
-  track('silent_service_book_again',{service:pf.serviceType,src:'client'});
-  go('vehicle-select');
+  track('silent_service_book_again',{service:t,src:'client'});
+  // The form opens filled in; the client picks the date.
+  openBook(t);
 }
 
 // ── Flights — in-app search handed off to Skyscanner ──────────────────────
@@ -2149,18 +2191,7 @@ function quickSendExample(i) {
 function pickPoi(i) {
   const p = POIS[i];
   if (!p) return;
-  state.booking.dropoff = p.name;
-  go('route-input');
-}
-function pickRecentPlace(i) {
-  const r = recentPlaces()[i];
-  const el = $('ri_do');
-  if (r != null && el) el.value = r;
-}
-function pickSavedAddress(i) {
-  const a = state.savedAddresses[i];
-  const el = $('ri_do');
-  if (a && el) el.value = a.addr;
+  openBook('point',{dropoff:p.name});
 }
 function pickConciergeSuggestion(i) {
   const s = (state._conciergeSuggestions || [])[i];
@@ -2957,7 +2988,13 @@ function registerCityInterest(city) {
   render();
 }
 
+const LEGACY_SCREENS={chauffeur:'home','route-input':'book','service-select':'book','book-point':'book','book-airport':'book','book-hourly':'book','book-day':'book'};
 function go(screen, data) {
+  if (LEGACY_SCREENS[screen]) {
+    const m=/^book-(\w+)$/.exec(screen);
+    if (m) state.booking.serviceType=m[1];
+    screen=LEGACY_SCREENS[screen];
+  }
   _navBeforeGo(state.screen, screen);
   if (data) state.selectedTrip = data;
   state._airportPicker = false;
@@ -3425,6 +3462,47 @@ function flightStatusCard(flight) {
 }
 
 // ── Screens ────────────────────────────────────────────────────────────────
+// ── Home: booking starts here ────────────────────────────────────────────
+// "Where to?", the places the client is most likely to go next, and the
+// other ways to book (airport, by the hour, full day, aviation).
+function homePlaces(){
+  const out=[];
+  if(typeof ApexCore!=='undefined'){
+    const h=getBookingHistory();
+    const prof=h.length>=2?ApexCore.silentService(h):null;
+    const pf=prof&&prof.prefill;
+    if(pf&&pf.pickup&&pf.dropoff) out.push({icon:'repeat',t:'Your usual',s:`${pf.pickup} → ${pf.dropoff}${pf.time?' · '+pf.time:''}`,a:'bookUsual()'});
+  }
+  const saved=(state.savedAddresses||[]);
+  saved.forEach((a,i)=>{ if(a&&a.addr) out.push({icon:a.label==='Home'?'home':a.label==='Work'?'case':'pin',t:a.label||'Saved place',s:a.addr,a:`bookToSaved(${i})`}); });
+  const known=new Set(saved.map(a=>String(a&&a.addr||'').trim().toLowerCase()));
+  recentPlaces().forEach((r,i)=>{ if(!known.has(String(r).trim().toLowerCase())) out.push({icon:'clock',t:r,a:`bookToRecent(${i})`}); });
+  return out.slice(0,3);
+}
+function homeBookBlock(){
+  const places=homePlaces();
+  const rows=places.length?places:[
+    {icon:'home',t:'Add home',a:"go('saved-addresses')",muted:true},
+    {icon:'case',t:'Add work',a:"go('saved-addresses')",muted:true}];
+  const tiles=[['plane','Airport',"goBook('airport')"],['clock','By the hour',"goBook('hourly')"],['calendar','Full day',"goBook('day')"],['jet','Aviation','openAviation()']];
+  return `
+      <div class="whereto" role="button" tabindex="0" aria-label="Where to? Book a car" onclick="openBook('point',{focus:'do'})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openBook('point',{focus:'do'})}">
+        <span class="wt-dot" aria-hidden="true"></span>
+        <span class="wt-text">Where to?</span>
+        <button type="button" class="wt-ai" onclick="event.stopPropagation();go('concierge-chat')" aria-label="Ask ApexAI">${lineIcon('sparkle',18)}</button>
+      </div>
+      <div class="qplaces">${rows.map(p=>`
+        <button type="button" class="qplace" onclick="${p.a}">
+          <span class="qp-ico">${lineIcon(p.icon,16)}</span>
+          <span class="qp-txt"><span class="qp-t"${p.muted?' style="font-weight:500;color:var(--fg-2)"':''}>${esc(p.t)}</span>${p.s?`<span class="qp-s">${esc(p.s)}</span>`:''}</span>
+        </button>`).join('')}
+      </div>
+      <div class="svc-tiles">${tiles.map(([i,l,a])=>`
+        <button type="button" class="svc-tile" onclick="${a}"><span class="st-ico">${lineIcon(i,21)}</span>${l}</button>`).join('')}
+      </div>`;
+}
+function openAviation(){ haptic('light'); state._airportPicker=true; render(); }
+
 const screens = {
 
 // ── Concierge — Velvet, the VIP concierge, embedded as a section ──────────
@@ -3619,15 +3697,16 @@ home: () => {
           <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700;color:#ef4444">Your trial has ended</div><div style="font-size:12px;color:var(--fg-3);margin-top:1px">Subscribe to keep booking with ApexVIP.</div></div>
           <button onclick="state._subOpen=true;render()" style="background:var(--gold);border:none;border-radius:10px;color:#0c0b09;font-size:12px;font-weight:800;padding:8px 12px;cursor:pointer;font-family:inherit;flex-shrink:0">Subscribe</button>
         </div>`;})()}
+      ${homeBookBlock()}
       <!-- The Desk: the day laid out like a concierge's ledger — dated
            masthead, the appointment first, services as hairline-ruled rows -->
-      <div style="display:flex;align-items:baseline;justify-content:space-between;margin:2px 0 16px">
+      <div style="display:flex;align-items:baseline;justify-content:space-between;margin:30px 0 16px">
         <div class="desk-date" style="font-size:10px;letter-spacing:3px;font-weight:600;text-transform:uppercase">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</div>
         <div style="font-size:10px;letter-spacing:2.5px;color:var(--fg-3);margin-right:-2.5px">THE DESK</div>
       </div>
 
 ${upcoming.length===0?`
-      <button onclick="go('chauffeur')" style="display:block;width:100%;text-align:left;font-family:inherit;position:relative;border-radius:22px;overflow:hidden;border:1px solid rgba(200,169,126,.28);margin-bottom:22px;cursor:pointer;background:linear-gradient(to top,rgba(0,0,0,.82) 12%,rgba(0,0,0,.18) 60%),url('vehicles/s-class.jpg') center/cover;padding:88px 18px 16px">
+      <button onclick="openBook('point')" style="display:block;width:100%;text-align:left;font-family:inherit;position:relative;border-radius:22px;overflow:hidden;border:1px solid rgba(200,169,126,.28);margin-bottom:22px;cursor:pointer;background:linear-gradient(to top,rgba(0,0,0,.82) 12%,rgba(0,0,0,.18) 60%),url('vehicles/s-class.jpg') center/cover;padding:88px 18px 16px">
         <div style="font-family:var(--font-serif);font-size:23px;font-weight:400;color:#fff;letter-spacing:.4px">Nothing on the desk.</div>
         <div style="font-size:12px;color:rgba(255,255,255,.75);margin-top:4px">The city is yours — arrange a journey.</div>
       </button>`:''}
@@ -3653,7 +3732,6 @@ ${upcoming.length ? `
       ${ornament()}
       <div>
         ${[
-          {t:'Chauffeur',s:'Airport · hourly · daily',i:'car',a:"go('chauffeur')",img:'vehicles/s-class.jpg'},
           {t:'Concierge',s:'Your personal desk · Velvet',i:'bell',a:"go('concierge')",img:'vehicles/concierge-bell.jpg'},
           {t:'Flights',s:'Searched & booked for you',i:'ticket',a:"go('flight-search')"},
           {t:'Hotels',s:'Four providers, compared',i:'bed',a:"go('hotel-search')"},
@@ -3674,58 +3752,6 @@ ${upcoming.length ? `
 </div>`;
 },
 
-chauffeur: () => `
-<div style="position:relative;height:100vh;overflow:hidden;animation:fadeIn .3s ease">
-  ${mapBg()}
-  ${auroraBg('z-index:1')}
-  <div class="top-bar">
-    <div style="display:flex;align-items:center;gap:13px">
-      <div class="back-btn" onclick="go('home')">
-        <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
-      </div>
-      <div>
-        <div class="screen-title">Chauffeur</div>
-        <div style="font-size:12px;color:var(--fg-3);margin-top:2px">Travel, beautifully driven</div>
-      </div>
-    </div>
-  </div>
-  <div class="sheet" style="height:calc(100vh - 130px)">
-    <div class="sheet-handle"></div>
-    <div class="stagger" style="padding:20px 22px 0;height:calc(100% - 26px);overflow-y:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:calc(env(safe-area-inset-bottom) + 128px)">
-      <!-- ONE way in: the destination bar. ApexAI is the sparkle inside it. -->
-      <div style="display:flex;align-items:center;gap:12px;background:var(--surface-2);border:1px solid rgba(200,169,126,.25);border-radius:22px;padding:10px 12px 10px 10px;margin-bottom:16px;transition:border-color .15s">
-        <button onclick="go('concierge-chat')" title="Ask ApexAI" aria-label="Ask ApexAI" style="width:42px;height:42px;border-radius:14px;background:rgba(200,169,126,.14);border:1px solid rgba(200,169,126,.3);display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer">
-          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="var(--gold)" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z"/></svg>
-        </button>
-        <span onclick="go('route-input')" style="color:var(--fg-3);font-size:15px;font-weight:400;flex:1;letter-spacing:-.01em;cursor:pointer;padding:10px 0">Where to?</span>
-        <div onclick="go('route-input')" style="background:var(--fg);color:var(--bg);border-radius:10px;padding:8px 14px;font-size:10px;font-weight:700;letter-spacing:1.5px;flex-shrink:0;cursor:pointer">BOOK</div>
-      </div>
-
-
-      ${silentServiceCard()}
-
-      <div class="section-label" style="margin-bottom:12px">Services</div>
-      <!-- Service panels — same photographic language as the home doors -->
-      <button onclick="state._airportPicker=true;render()" style="width:100%;height:110px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;border:1px solid rgba(200,169,126,.25);border-radius:22px;padding:14px 16px;margin-bottom:10px;cursor:pointer;font-family:inherit;text-align:left;background:linear-gradient(to right,rgba(0,0,0,.85) 35%,rgba(0,0,0,.15)),url('vehicles/s-class.jpg') right 30%/cover;transition:transform .15s var(--ease-spring)">
-        <div style="font-family:var(--font-serif);font-size:21px;font-weight:500;color:#fff;letter-spacing:.5px">Airport &amp; Aviation</div>
-        <div style="font-size:11px;color:rgba(255,255,255,.68);margin-top:2px">Door to terminal · jets &amp; helicopters</div>
-      </button>
-      <button onclick="goBook('hourly')" style="width:100%;height:110px;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;border:1px solid rgba(200,169,126,.25);border-radius:22px;padding:14px 16px;margin-bottom:10px;cursor:pointer;font-family:inherit;text-align:left;background:linear-gradient(120deg,rgba(24,17,9,.97) 45%,rgba(200,169,126,.32));transition:transform .15s var(--ease-spring)">
-        <svg aria-hidden="true" style="position:absolute;right:18px;top:50%;transform:translateY(-50%);pointer-events:none" width="72" height="72" fill="none" viewBox="0 0 24 24" stroke="rgba(255,255,255,.14)" stroke-width="1.2"><circle cx="12" cy="13" r="8"/><path stroke-linecap="round" d="M12 9v4l2.5 2.5M9 2h6"/></svg>
-        <div style="font-family:var(--font-serif);font-size:21px;font-weight:500;color:#fff;letter-spacing:.5px">By the Hour</div>
-        <div style="font-size:11px;color:rgba(255,255,255,.68);margin-top:2px">Your chauffeur on standby, hour by hour</div>
-      </button>
-      <button onclick="goBook('day')" style="width:100%;height:110px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;border:1px solid rgba(200,169,126,.25);border-radius:22px;padding:14px 16px;margin-bottom:10px;cursor:pointer;font-family:inherit;text-align:left;background:linear-gradient(to right,rgba(0,0,0,.85) 35%,rgba(0,0,0,.15)),url('vehicles/v-class.jpg') right 40%/cover;transition:transform .15s var(--ease-spring)">
-        <div style="font-family:var(--font-serif);font-size:21px;font-weight:500;color:#fff;letter-spacing:.5px">Full Day</div>
-        <div style="font-size:11px;color:rgba(255,255,255,.68);margin-top:2px">A dedicated car and chauffeur, dawn to dusk</div>
-      </button>
-
-
-          </div>
-  </div>
-  ${bottomNav('home')}
-</div>`,
-
 // Flight search — build the search in-app, open live Skyscanner results.
 // (Distinct from 'flights', the My Flights tracker screen.)
 'flight-search': () => {
@@ -3735,7 +3761,7 @@ chauffeur: () => `
   return `
 <div style="height:100dvh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
   <div class="back-row">
-    <div class="back-btn" onclick="go('chauffeur')">
+    <div class="back-btn" onclick="go('home')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div>
@@ -3830,7 +3856,7 @@ chauffeur: () => `
   return `
 <div style="height:100dvh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
   <div class="back-row">
-    <div class="back-btn" onclick="go('chauffeur')">
+    <div class="back-btn" onclick="go('home')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div>
@@ -3905,294 +3931,79 @@ chauffeur: () => `
   ${deskUpsellSheet()}
 </div>`;},
 
-// The Concierge door: the desk itself plus curated experiences — lifestyle
-// lives here, travel lives behind the Chauffeur door.
-'route-input': () => `
-<div style="height:100dvh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
+// One booking form for every chauffeur service. The tabs change which fields
+// show; pickup, date, time and passengers carry across.
+book: () => {
+  const bk=state.booking;
+  const svc=BOOK_SERVICES.includes(bk.serviceType)?bk.serviceType:'point';
+  bk.serviceType=svc;
+  const maxPax=svc==='airport'?8:14;
+  bk.passengers=Math.min(maxPax,Math.max(1,bk.passengers||2));
+  if(svc==='airport'&&!BOOK_AIRPORTS.includes(bk.airport)) bk.airport='Heathrow T5';
+  const dur=bk.duration||3;
+  const NOTE={point:'Door to door, priced by the live route.',airport:'Meet and greet in Arrivals. We track your flight.',hourly:'Your chauffeur on standby. Two hours minimum.',day:'A car and chauffeur for eight hours.'};
+  const locate=id=>`<button type="button" onclick="useMyLocation('${id}')" title="Use my location" aria-label="Use my location" style="background:none;border:none;cursor:pointer;padding:4px;flex-shrink:0;display:flex;align-items:center;color:var(--fg-2)">
+          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+        </button>`;
+  return `
+<div style="height:100dvh;background:var(--bg);display:flex;flex-direction:column">
   <div class="back-row">
-    <div class="back-btn" onclick="go('chauffeur')">
+    <div class="back-btn" onclick="go('home')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
-    <div>
-      <div class="screen-title">Plan your ride</div>
-      <div style="font-size:13px;color:var(--fg-3);margin-top:1px">Enter your route</div>
-    </div>
+    <div class="screen-title">Book a chauffeur</div>
   </div>
-  <div style="padding:0 22px">
-    <div class="inp-card" style="margin-bottom:20px">
-      <div class="inp-row">
-        <div class="rdot rdot-gold"></div>
-        <input id="ri_pu" placeholder="Pickup location" style="font-size:15px;flex:1" value="${esc(state.booking.pickup||'')}"/>
-        <button onclick="useMyLocation('ri_pu')" title="Use my location" style="background:none;border:none;cursor:pointer;padding:4px;flex-shrink:0;display:flex;align-items:center">
-          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="#ffffff" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
-        </button>
-      </div>
-      <div class="rline"></div>
-      <div class="inp-row">
-        <div class="rdot rdot-outline"></div>
-        <input id="ri_do" placeholder="Dropoff or airport" style="font-size:15px" value="${esc(state.booking.dropoff||'')}"/>
-      </div>
-    </div>
-    ${recentPlaces().length?`<div class="section-label" style="margin-bottom:14px">Recent</div>`:''}
-    ${recentPlaces().map((r,i)=>`
-    <div onclick="pickRecentPlace(${i})" style="display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--divider);cursor:pointer">
-      <div style="width:36px;height:36px;border-radius:12px;background:var(--surface);display:flex;align-items:center;justify-content:center;flex-shrink:0">
-        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="rgba(255,255,255,.3)" stroke-width="2"><circle cx="12" cy="10" r="3"/><path stroke-linecap="round" d="M12 21.7C17.3 17 20 13 20 10a8 8 0 10-16 0c0 3 2.7 6.9 8 11.7z"/></svg>
-      </div>
-      <span style="font-size:15px;color:var(--fg-3)">${esc(r)}</span>
-      <svg style="margin-left:auto;flex-shrink:0" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="rgba(255,255,255,.15)" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
-    </div>`).join('')}
-    ${state.savedAddresses.length>0?`
-    <div class="section-label" style="margin-bottom:14px;margin-top:8px">Saved</div>
-    ${state.savedAddresses.map((a,i)=>`
-    <div onclick="pickSavedAddress(${i})" style="display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--divider);cursor:pointer">
-      <div style="width:36px;height:36px;border-radius:12px;background:var(--gold-3);border:1px solid var(--gold-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold-ink)">${lineIcon(a.label==='Home'?'home':a.label==='Work'?'case':'pin',17)}</div>
-      <div style="flex:1;min-width:0">
-        <div style="font-size:12px;color:var(--gold);font-weight:700;letter-spacing:.5px;margin-bottom:2px">${esc(a.label)}</div>
-        <div style="font-size:14px;color:var(--fg-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.addr)}</div>
-      </div>
-    </div>`).join('')}`:''}
-  </div>
-  <div style="position:fixed;bottom:0;left:0;right:0;padding:12px 22px calc(env(safe-area-inset-bottom,0px) + 16px);background:var(--bg);border-top:1px solid var(--border);z-index:100">
-    <button class="btn btn-white" onclick="saveRouteAndBook()">See prices</button>
-  </div>
-</div>`,
-
-'service-select': () => `
-<div style="min-height:100vh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
-  <div class="back-row">
-    <div class="back-btn" onclick="go('route-input')">
-      <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
-    </div>
-    <div>
-      <div class="screen-title">Choose service</div>
-      <div style="font-size:13px;color:var(--fg-3);margin-top:1px">All vehicles are 2025 model year</div>
-    </div>
-  </div>
-  <div style="padding:0 22px 100px">
-    ${[
-      {t:'point',icon:'pin',l:'Point to Point',d:'Direct A → B journey · fixed price by distance',price:`from £${PRICES.min_fare_s}`},
-      {t:'airport',icon:'plane',l:'Airport Transfer',d:'Door-to-terminal · Meet & greet · Flight tracking',price:`from £${PRICES.city_s}`},
-      {t:'hourly',icon:'clock',l:'By the Hour',d:'Your chauffeur on demand · Minimum 2 hours',price:`from £${PRICES.hourly_s_rate*2}`},
-      {t:'day',icon:'calendar',l:'Full Day',d:'8 hours with your personal chauffeur',price:`from £${PRICES.day_s}`},
-    ].map(s=>`
-    <div onclick="goBook('${s.t}')" style="background:var(--surface);border-radius:20px;padding:20px;margin-bottom:10px;cursor:pointer;border:1px solid var(--border);display:flex;align-items:center;gap:16px">
-      <div style="width:50px;height:50px;border-radius:15px;background:var(--gold-3);border:1px solid var(--gold-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold-ink)">${lineIcon(s.icon,22)}</div>
-      <div style="flex:1;min-width:0">
-        <div style="font-size:16px;font-weight:700;margin-bottom:4px">${s.l}</div>
-        <div style="font-size:13px;color:var(--fg-3);line-height:1.4">${s.d}</div>
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
-        <div style="font-size:14px;font-weight:600;color:var(--fg);white-space:nowrap">${s.price}</div>
-        <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="var(--fg-4)" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
-      </div>
-    </div>`).join('')}
-  </div>
-</div>`,
-
-'book-airport': () => `
-<div style="height:100dvh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
-  <div class="back-row">
-    <div class="back-btn" onclick="go('service-select')">
-      <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
-    </div>
-    <div>
-      <div class="screen-title">Airport Transfer</div>
-      <div style="font-size:13px;color:var(--fg-3);margin-top:1px">Door-to-terminal</div>
-    </div>
-  </div>
-  <div style="padding:0 22px;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))" class="scroll">
+  <div class="scroll" style="padding:0 22px;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(170px + env(safe-area-inset-bottom,0px))">
+    <div class="seg" role="tablist" aria-label="Service">${[['point','One way'],['airport','Airport'],['hourly','Hourly'],['day','Full day']].map(([k,l])=>`<button type="button" role="tab" aria-selected="${k===svc}" class="${k===svc?'on':''}" onclick="bookTab('${k}')">${l}</button>`).join('')}</div>
+    <div style="font-size:12.5px;color:var(--fg-3);margin:10px 2px 16px">${NOTE[svc]}</div>
     <div class="inp-card" style="margin-bottom:12px">
       <div class="inp-row">
         <div class="rdot rdot-gold"></div>
-        <input id="ba_pu" placeholder="Pickup address" style="flex:1" value="${esc(state.booking.pickup||'')}"/>
-        <button onclick="useMyLocation('ba_pu')" title="Use my location" style="background:none;border:none;cursor:pointer;padding:4px;flex-shrink:0;display:flex;align-items:center">
-          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="#ffffff" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
-        </button>
-      </div>
+        <input id="bk_pu" placeholder="Pickup address" aria-label="Pickup address" style="flex:1" value="${esc(bk.pickup||'')}" onchange="bookField(this)"/>
+        ${locate('bk_pu')}
+      </div>${svc==='point'?`
       <div class="rline"></div>
       <div class="inp-row">
         <div class="rdot rdot-outline"></div>
-        <select id="ba_ap" style="color:var(--fg-3);background:transparent">
-          ${['Heathrow T2','Heathrow T3','Heathrow T4','Heathrow T5','Gatwick North','Gatwick South','Stansted','Luton','City Airport'].map(a=>`<option style="background:#111">${a}</option>`).join('')}
+        <input id="bk_do" placeholder="Destination" aria-label="Destination" style="flex:1" value="${esc(bk.dropoff||'')}" onchange="bookField(this)"/>
+      </div>`:''}${svc==='airport'?`
+      <div class="rline"></div>
+      <div class="inp-row">
+        <div class="rdot rdot-outline"></div>
+        <select id="bk_ap" aria-label="Airport" onchange="bookField(this)" style="flex:1;background:transparent;color:var(--fg)">
+          ${BOOK_AIRPORTS.map(a=>`<option${a===(bk.airport||'Heathrow T5')?' selected':''}>${a}</option>`).join('')}
         </select>
-      </div>
-    </div>
-    <div class="field" style="margin-bottom:4px"><input id="ba_fl" placeholder="Flight number (optional · e.g. BA0247)" onblur="lookupFlight(this.value)"/></div>
-    <div id="fl-hint" style="font-size:11px;color:var(--fg-4);margin-bottom:12px;padding-left:4px"></div>
-    <div style="display:flex;gap:10px;margin-bottom:24px">
-      <div class="field" data-label="Date" style="flex:1"><input id="ba_dt" type="date" min="${_localISODate()}" aria-label="Date"/></div>
-      <div class="field" data-label="Pickup time" style="flex:1"><input id="ba_tm" type="time" aria-label="Pickup time"/></div>
-    </div>
-    <div id="ba_pax" style="margin-bottom:28px">${paxStepper(8)}</div>
-  </div>
-  <div style="height:90px"></div>
-  <div style="position:fixed;bottom:0;left:0;right:0;padding:12px 22px calc(env(safe-area-inset-bottom,0px) + 16px);background:var(--bg);border-top:1px solid var(--border);z-index:100">
-    <button class="btn btn-white" onclick="saveAirport()">Select vehicle</button>
-  </div>
-</div>`,
-
-'book-hourly': () => `
-<div style="height:100dvh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
-  <div class="back-row">
-    <div class="back-btn" onclick="go('service-select')">
-      <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
-    </div>
-    <div>
-      <div class="screen-title">By the Hour</div>
-      <div style="font-size:13px;color:var(--fg-3);margin-top:1px">Flexible chauffeur service</div>
-    </div>
-  </div>
-  <div style="padding:0 22px;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))">
-    <div class="field" style="margin-bottom:12px;display:flex;align-items:center;gap:0"><input id="bh_pu" placeholder="Pickup location" style="flex:1" value="${esc(state.booking.pickup||'')}"/>
-      <button onclick="useMyLocation('bh_pu')" title="Use my location" style="background:none;border:none;cursor:pointer;padding:4px;flex-shrink:0;display:flex;align-items:center">
-        <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="#ffffff" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
-      </button></div>
-    <div style="display:flex;gap:10px;margin-bottom:26px">
-      <div class="field" data-label="Date" style="flex:1"><input id="bh_dt" type="date" min="${_localISODate()}" aria-label="Date"/></div>
-      <div class="field" data-label="Pickup time" style="flex:1"><input id="bh_tm" type="time" aria-label="Pickup time"/></div>
-    </div>
-    <div class="section-label" style="margin-bottom:14px">Duration</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:32px" id="bh_dur">
-      ${[[2],[3],[4],[6],[8],[12]].map(([h],i)=>{const p=Math.round(h*PRICES.hourly_s_rate);return`
-      <button onclick="setDur(${h},${p},this)" style="padding:12px 16px;border-radius:14px;background:${i===1?'#ffffff':'rgba(255,255,255,.06)'};color:${i===1?'#000':'rgba(255,255,255,.5)'};border:1px solid ${i===1?'#ffffff':'rgba(255,255,255,.07)'};cursor:pointer;font-family:inherit;font-weight:700;font-size:13px;transition:all .15s">${h}h · £${p}</button>`;}).join('')}
-    </div>
-  </div>
-  <div style="height:90px"></div>
-  <div style="position:fixed;bottom:0;left:0;right:0;padding:12px 22px calc(env(safe-area-inset-bottom,0px) + 16px);background:var(--bg);border-top:1px solid var(--border);z-index:100">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
-      <div style="font-size:13px;color:var(--fg-3)">Total</div>
-      <div id="bh_price" style="font-size:28px;font-weight:800;color:#ffffff">£195</div>
-    </div>
-    <button class="btn btn-white" onclick="saveHourly()">Select vehicle</button>
-  </div>
-</div>`,
-
-'book-day': () => `
-<div style="height:100dvh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
-  <div class="back-row">
-    <div class="back-btn" onclick="go('service-select')">
-      <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
-    </div>
-    <div>
-      <div class="screen-title">Full Day</div>
-      <div style="font-size:13px;color:var(--fg-3);margin-top:1px">8 hours · your schedule</div>
-    </div>
-  </div>
-  <div style="padding:0 22px;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))">
-    <div class="field" style="margin-bottom:12px;display:flex;align-items:center;gap:0"><input id="bd_pu" placeholder="Pickup location" style="flex:1" value="${esc(state.booking.pickup||'')}"/>
-      <button onclick="useMyLocation('bd_pu')" title="Use my location" style="background:none;border:none;cursor:pointer;padding:4px;flex-shrink:0;display:flex;align-items:center">
-        <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="#ffffff" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
-      </button></div>
+      </div>`:''}
+    </div>${svc==='airport'?`
+    <div class="field" style="margin-bottom:4px"><input id="bk_fl" placeholder="Flight number (optional, e.g. BA0247)" aria-label="Flight number" autocapitalize="characters" value="${esc(bk.flight||'')}" onchange="bookField(this)" onblur="lookupFlight(this.value)"/></div>
+    <div id="fl-hint" style="font-size:11px;color:var(--fg-4);margin-bottom:12px;padding-left:4px"></div>`:''}
     <div style="display:flex;gap:10px;margin-bottom:12px">
-      <div class="field" data-label="Date" style="flex:1"><input id="bd_dt" type="date" min="${_localISODate()}" aria-label="Date"/></div>
-      <div class="field" data-label="Start time" style="flex:1"><input id="bd_tm" type="time" aria-label="Start time"/></div>
-    </div>
-    <div class="field" style="margin-bottom:24px">
-      <textarea id="bd_notes" rows="3" placeholder="Itinerary, special requests..." style="resize:none;line-height:1.5"></textarea>
-    </div>
-    <div style="display:flex;gap:10px">
-      ${[['S-Class','450'],['V-Class','550']].map(([m,p])=>`
-      <div style="flex:1;background:var(--surface);border-radius:18px;padding:18px;text-align:center;border:1px solid var(--border)">
-        <div style="font-size:12px;color:var(--fg-3);margin-bottom:8px;font-weight:600">${m}</div>
-        <div style="font-size:28px;font-weight:800;color:#ffffff">£${p}</div>
-        <div style="font-size:11px;color:var(--fg-4);margin-top:4px">per day</div>
-      </div>`).join('')}
-    </div>
+      <div class="field" data-label="Date" style="flex:1"><input id="bk_dt" type="date" min="${_localISODate()}" value="${esc(bk.date||'')}" aria-label="Date" onchange="bookField(this)"/></div>
+      <div class="field" data-label="${svc==='day'?'Start time':'Pickup time'}" style="flex:1"><input id="bk_tm" type="time" value="${esc(bk.time||'')}" aria-label="${svc==='day'?'Start time':'Pickup time'}" onchange="bookField(this)"/></div>
+    </div>${svc==='hourly'?`
+    <div style="font-size:13px;color:var(--fg-3);margin:16px 2px 10px">How long?</div>
+    <div class="chips hours" id="bk_dur" role="group" aria-label="Hours">${[2,3,4,6,8,12].map(h=>`<button type="button" class="chip${h===dur?' on':''}" data-hours="${h}" aria-pressed="${h===dur}" onclick="bookDur(${h})">${h}h</button>`).join('')}</div>`:''}${svc==='day'?`
+    <div class="field" style="margin-bottom:12px"><textarea id="bk_notes" rows="3" placeholder="Your plans for the day (optional)" aria-label="Plans for the day" style="resize:none;line-height:1.5" onchange="bookField(this)">${esc(bk.notes||'')}</textarea></div>`:''}
+    <div id="bk_pax" style="margin-top:16px">${paxStepper(maxPax)}</div>
+    <div style="font-size:11.5px;color:var(--fg-4);margin:10px 2px 0;line-height:1.55">Up to 3 passengers travel in the S-Class and up to 7 in the V-Class. Larger groups travel in more than one V-Class.</div>
   </div>
-  <div style="height:90px"></div>
-  <div style="position:fixed;bottom:0;left:0;right:0;padding:12px 22px calc(env(safe-area-inset-bottom,0px) + 16px);background:var(--bg);border-top:1px solid var(--border);z-index:100">
-    <button class="btn btn-white" onclick="saveDay()">Select vehicle</button>
+  <div style="position:fixed;bottom:0;left:0;right:0;padding:14px 22px calc(env(safe-area-inset-bottom,0px) + 16px);background:var(--bg);border-top:1px solid var(--border);z-index:100">
+    <div id="bk_price" class="fare-row" aria-live="polite">${bookPriceHTML()}</div>
+    <button class="btn btn-white" onclick="saveBook()">Choose vehicle</button>
   </div>
-</div>`,
-
-'book-point': () => `
-<div style="height:100dvh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
-  <div class="back-row">
-    <div class="back-btn" onclick="go('route-input')">
-      <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
-    </div>
-    <div>
-      <div class="screen-title">Point to Point</div>
-      <div style="font-size:13px;color:var(--fg-3);margin-top:1px">Direct A → B · priced by distance</div>
-    </div>
-  </div>
-  <div style="padding:0 22px;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))" class="scroll">
-    <div class="inp-card" style="margin-bottom:16px">
-      <div class="inp-row">
-        <div class="rdot rdot-gold"></div>
-        <input id="bp_pu" placeholder="Pickup location" style="flex:1" value="${esc(state.booking.pickup||'')}"/>
-        <button onclick="useMyLocation('bp_pu')" title="Use my location" style="background:none;border:none;cursor:pointer;padding:4px;flex-shrink:0;display:flex;align-items:center">
-          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="#ffffff" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
-        </button>
-      </div>
-      <div class="rline"></div>
-      <div class="inp-row">
-        <div class="rdot rdot-outline"></div>
-        <input id="bp_do" placeholder="Destination" style="flex:1" value="${esc(state.booking.dropoff||'')}"/>
-      </div>
-    </div>
-    <div style="display:flex;gap:10px;margin-bottom:26px">
-      <div class="field" data-label="Date" style="flex:1"><input id="bp_dt" type="date" value="${state.booking.date||''}" aria-label="Date"/></div>
-      <div class="field" data-label="Pickup time" style="flex:1"><input id="bp_tm" type="time" value="${state.booking.time||''}" aria-label="Pickup time"/></div>
-    </div>
-    <div id="bp_pax" style="margin-bottom:10px">${paxStepper(14)}</div>
-    <div style="font-size:11px;color:var(--fg-4);margin-top:2px;line-height:1.5">1–3 travel in the S-Class · 4–7 in the V-Class · larger parties travel in multiple V-Classes</div>
-    <div style="font-size:12px;color:var(--fg-4);line-height:1.6;margin-top:14px">Your fare is calculated from the live driving distance and time, plus any evening or weekend supplement, and the London Congestion Charge if your route enters the zone while it's charging. You'll see the exact price for each vehicle next.</div>
-  </div>
-  <div style="height:90px"></div>
-  <div style="position:fixed;bottom:0;left:0;right:0;padding:12px 22px calc(env(safe-area-inset-bottom,0px) + 16px);background:var(--bg);border-top:1px solid var(--border);z-index:100">
-    <button class="btn btn-white" onclick="savePoint()">See prices</button>
-  </div>
-</div>`,
-
+</div>`;
+},
 
 'vehicle-select': () => {
   const bk = state.booking;
   const svc = bk.serviceType;
-
-  // For point-to-point and airport bookings: trigger async route fetch if not cached
-  const needsRoute = (svc==='airport'||svc==='point'||!svc) && bk.pickup && (bk.dropoff||bk.airport);
-  if (needsRoute && !bk._route && !bk._routeLoading) {
-    bk._routeLoading = true;
-    getRouteData(bk.pickup, bk.dropoff||bk.airport||'Heathrow Terminal 5').then(rt => {
-      bk._route = rt; bk._routeLoading = false; render();
-    }).catch(() => { bk._routeLoading = false; bk._routeErr = true; render(); });
-  }
-
-  // Compute prices
-  let sp = {s:0, v:0};
-  let fareBreakdown = null;
-  let cc = 0;
-  if (needsRoute && bk._route) {
-    const rt = bk._route;
-    const fs = calcFare(rt.distKm, rt.durationMin, 's', bk);
-    const fv = calcFare(rt.distKm, rt.durationMin, 'v', bk);
-    // London Congestion Charge: added as-is (after the £5 rounding) when the
-    // route enters the zone during charging hours. Per vehicle, so a convoy
-    // pays it once per van.
-    cc = (typeof ApexEngine!=='undefined' && ApexEngine.congestionCharge)
-      ? ApexEngine.congestionCharge({path: rt.path || [rt.from, rt.to], date: bk.date, time: bk.time, durationMin: rt.durationMin, amount: PRICES.cc_charge})
-      : 0;
-    sp = {s: fs + cc, v: fv + cc};
-    fareBreakdown = {distKm: rt.distKm, durationMin: rt.durationMin, source: rt.source, cc};
-  } else if (svc==='hourly') {
-    const hrs = bk.duration||3;
-    sp = {s: hrs*PRICES.hourly_s_rate, v: hrs*PRICES.hourly_v_rate};
-  } else if (svc==='day') {
-    sp = {s: PRICES.day_s, v: PRICES.day_v};
-  } else {
-    // Flat airport rate fallback (while route loads or for fixed airports)
-    const ySurge = typeof ApexCore!=='undefined'
-      ? ApexCore.apexYield({date:bk.date,time:bk.time,vehicle:'s',market:'london'})
-      : {multiplier:1.0,label:'Standard'};
-    const surge = ySurge.multiplier;
-    sp = {s:Math.round(PRICES.airport_s*surge), v:Math.round(PRICES.airport_v*surge)};
-  }
-  const ySurge = typeof ApexCore!=='undefined'
-    ? ApexCore.apexYield({date:bk.date,time:bk.time,vehicle:'s',market:'london'})
-    : {multiplier:1.0,label:'Standard'};
-  const surge = ySurge.multiplier;
+  // Same quote as the booking form's live fare (looks the route up once).
+  const q = bookQuote(bk);
+  const sp = {s:q.s, v:q.v};
+  const fareBreakdown = q.breakdown;
+  const cc = q.cc;
+  const surge = q.surge;
+  const ySurge = {multiplier:q.surge, label:q.surgeLabel};
   // Quoted with these prices; selectVehicle stores it alongside the price.
   bk._ccQuote = cc;
   // ── Capacity rules ────────────────────────────────────────────────────────
@@ -4219,11 +4030,11 @@ chauffeur: () => `
     ])
   ];
   // Loading/route state
-  const isLoading = needsRoute && !bk._route && !bk._routeErr;
+  const isLoading = q.loading;
   return `
 <div style="height:100dvh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
   <div class="back-row">
-    <div class="back-btn" onclick="go(['airport','hourly','day','point'].includes(state.booking.serviceType)?'book-'+state.booking.serviceType:state.booking.serviceType==='aviation'?'aviation-booking':'home')">
+    <div class="back-btn" onclick="go(state.booking.serviceType==='aviation'?'aviation-booking':'book')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div>
@@ -4403,152 +4214,108 @@ chauffeur: () => `
 },
 
 'booking-summary': () => {
-  const base = state.booking.price||185;
+  const bk = state.booking;
+  const base = bk.price||185;
   const vch = state._voucher;
   // Same maths as confirmBooking — the summary must show exactly what will
   // be stored/charged, not a reimplementation that rounds differently.
   const {discount:disc,total,vat}=fareWithVoucher(base);
-  const svcLabel = {airport:'Airport Transfer',hourly:'By the Hour',day:'By the Day',point:'Point to Point'}[state.booking.serviceType]||'Airport Transfer';
-  const eta = (state.booking.serviceType==='airport' && typeof ApexCore!=='undefined')
-    ? ApexCore.apexETA({baseMinutes:45, tripType:'flight', hour:parseInt(state.booking.time)||10})
+  const svc = bk.serviceType;
+  const svcLabel = SVC_NAMES[svc]||'Chauffeur';
+  const eta = (svc==='airport' && typeof ApexCore!=='undefined')
+    ? ApexCore.apexETA({baseMinutes:45, tripType:'flight', hour:parseInt(bk.time)||10})
     : null;
+  const dest = bookingDest(bk);
+  const pax = bk.passengers||2;
+  const amen = bk.amenities||[];
+  const earn = (typeof ApexEngine!=='undefined'&&ApexEngine.clientCoinsEarned&&ApexEngine.earnPctForBalance)
+    ? ApexEngine.clientCoinsEarned(total, ApexEngine.earnPctForBalance(state.apexBalance,state._coinRates))
+    : Math.round(total*0.05);
+  const when = (()=>{ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(bk.date||''); return m?new Date(+m[1],+m[2]-1,+m[3]).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}):esc(bk.date||''); })();
+  const freq = state._recurringFreq||'Every week';
+  const cb = bk.concierge;
   return `
-<div style="height:100dvh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
+<div style="height:100dvh;background:var(--bg);display:flex;flex-direction:column">
   <div class="back-row">
     <div class="back-btn" onclick="go(state.booking.serviceType==='day'?'concierge-brief':'vehicle-select')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div class="screen-title">Review booking</div>
   </div>
-  <div style="padding:0 22px;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))" class="scroll">
+  <div class="scroll" style="padding:0 22px;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))">
 
-    <!-- Who's travelling? — PA mode lives here, inside the flow -->
-    <div class="card" style="padding:16px 20px;margin-bottom:10px${state.paMode?';background:var(--gold-3);border-color:var(--gold-2)':''}">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:${state.paMode?'12px':'0'}">
-        <div>
-          <div style="font-size:14px;font-weight:700;margin-bottom:2px">Who's travelling?</div>
-          <div style="font-size:12px;color:var(--fg-3)">${state.paMode?'Booking on behalf of a guest':'You — switch to book for someone else'}</div>
-        </div>
-        <div onclick="togglePaMode()" style="width:46px;height:26px;border-radius:13px;background:${state.paMode?'var(--gold)':'var(--surface-2)'};border:1px solid ${state.paMode?'var(--gold)':'var(--border)'};position:relative;cursor:pointer;transition:background .2s;flex-shrink:0">
-          <div style="position:absolute;top:3px;left:${state.paMode?'23px':'3px'};width:18px;height:18px;border-radius:50%;background:#fff;transition:left .2s"></div>
-        </div>
+    <!-- The booking as one receipt: the journey above the perforation, the money below -->
+    <div class="receipt">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:18px">
+        <div style="font-family:var(--font-serif);font-size:26px;font-weight:500;line-height:1.05">${svcLabel}</div>
+        ${when?`<div style="text-align:right;font-size:13px;color:var(--fg-3);line-height:1.4;flex-shrink:0">${when}${bk.time?`<div class="tnum" style="font-size:15px;font-weight:600;color:var(--fg)">${esc(bk.time)}</div>`:''}</div>`:''}
       </div>
-      ${state.paMode ? `
-      <div class="field" style="margin-bottom:8px"><input placeholder="Passenger name" value="${esc(state.paPassenger.name||'')}" oninput="setPaPassenger('name',this.value)" style="font-size:14px"/></div>
-      <div class="field"><input placeholder="Passenger phone (optional)" value="${esc(state.paPassenger.phone||'')}" oninput="setPaPassenger('phone',this.value)" type="tel" style="font-size:14px"/></div>
-      <div style="font-size:11px;color:var(--fg-4);margin-top:8px;line-height:1.5">You receive all updates. Driver details are sent directly to the passenger.</div>` : ''}
+      <div class="rc-stop"><div class="rdot rdot-gold"></div><div>${esc(bk.pickup||'—')}</div></div>
+      <div class="rline rc-line"></div>
+      <div class="rc-stop"><div class="rdot rdot-outline"></div><div>${dest?esc(dest):svc==='hourly'?`${bk.duration||3} hours, wherever you need`:svc==='day'?'Eight hours, wherever you need':'—'}${bk.flight?`<span style="color:var(--fg-3)"> · ${esc(bk.flight)}</span>`:''}</div></div>
+      <div class="rc-meta">${esc(bk.vehicle||'Mercedes S-Class')} · ${pax} passenger${pax===1?'':'s'}</div>
+      ${eta?`<div class="rc-meta" style="display:flex;align-items:center;gap:6px"><span style="display:flex;color:var(--gold-ink)">${lineIcon('clock',14)}</span><span class="tnum">${eta.promise}</span></div>`:''}
+      <div class="perf" aria-hidden="true"></div>
+      <div class="rc-row"><span>Fare</span><span>£${base}</span></div>
+      ${bk.congestionCharge>0?`<div class="rc-row sub"><span>incl. London Congestion Charge${bk.vehicleId==='vClassMulti'?' (per van)':''}</span><span>£${bk.congestionCharge}</span></div>`:''}
+      ${disc>0?`<div class="rc-row good"><span>Voucher ${esc(vch?.code||'')}</span><span>−£${disc}</span></div>`:''}
+      <div class="rc-row sub"><span>incl. VAT 20%</span><span>£${vat}</span></div>
+      <div class="rc-total"><span class="t">Total</span><span class="a">£${total}</span></div>
+      ${earn>0?`<div class="rc-earn">Earns ${earn} APEX</div>`:''}
     </div>
 
-    <div class="card" style="padding:20px;margin-bottom:10px">
-      <div class="section-label" style="margin-bottom:14px">Trip</div>
-      <div style="font-size:15px;font-weight:600;color:#ffffff;margin-bottom:16px">${svcLabel}</div>
-      <div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:10px">
-        <div class="rdot rdot-gold" style="margin-top:4px"></div>
-        <div><div style="font-size:11px;color:var(--fg-3);margin-bottom:2px">Pickup</div><div style="font-size:15px">${esc(state.booking.pickup||'—')}</div></div>
-      </div>
-      <div class="rline" style="height:16px;margin-bottom:10px"></div>
-      <div style="display:flex;align-items:flex-start;gap:12px">
-        <div class="rdot rdot-outline" style="margin-top:4px"></div>
-        <div><div style="font-size:11px;color:var(--fg-3);margin-bottom:2px">Drop-off</div><div style="font-size:15px">${state.booking.airport||state.booking.dropoff||'—'}</div></div>
-      </div>
-      ${state.booking.date?`<div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--divider);font-size:13px;color:var(--fg-3)">${state.booking.date}${state.booking.time?' · '+state.booking.time:''}</div>`:''}
-      ${state.booking.flight?`<div style="font-size:13px;color:var(--fg-3);margin-top:4px">&#x2708; ${esc(state.booking.flight)}</div>`:''}
-    </div>
-
-    ${eta?`
-    <div class="card" style="padding:14px 18px;margin-bottom:10px;display:flex;align-items:center;gap:13px;border-color:rgba(255,255,255,.18)">
-      <div style="width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;flex-shrink:0">
-        <svg width="17" height="17" fill="none" viewBox="0 0 24 24" stroke="#ffffff" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/></svg>
-      </div>
-      <div style="min-width:0">
-        <div class="tnum" style="font-size:14px;font-weight:700">${eta.promise}</div>
-        <div style="font-size:11px;color:var(--fg-4);margin-top:2px;letter-spacing:.4px">ApexETA™ certainty-calibrated pickup</div>
-      </div>
-    </div>`:''}
-
-    <div class="card" style="padding:20px;margin-bottom:10px">
-      <div class="section-label" style="margin-bottom:10px">Vehicle</div>
-      <div style="font-size:15px;font-weight:600">${state.booking.vehicle||'Mercedes S-Class'}</div>
-    </div>
-
-    ${state.booking.serviceType==='day' && state.booking.concierge ? `
-    <div class="card" style="padding:20px;margin-bottom:10px">
-      <div class="section-label" style="margin-bottom:14px">Personal Driver Brief</div>
-      ${state.booking.concierge.itinerary.length ? `
-        <div style="font-size:12px;font-weight:600;color:var(--fg-4);margin-bottom:8px">ITINERARY</div>
-        ${state.booking.concierge.itinerary.map(s=>`<div style="display:flex;gap:10px;margin-bottom:6px;font-size:13px"><span style="color:#D4A843;font-weight:700;min-width:42px">${s.time||'—'}</span><span>${s.place}${s.note?' · <span style="color:var(--fg-3)">'+s.note+'</span>':''}</span></div>`).join('')}
-      ` : ''}
-      ${state.booking.concierge.errands.length ? `
-        <div style="font-size:12px;font-weight:600;color:var(--fg-4);margin-top:12px;margin-bottom:8px">ERRANDS</div>
-        ${state.booking.concierge.errands.map(e=>`<div style="font-size:13px;color:var(--fg-3);margin-bottom:4px">• ${e.text}</div>`).join('')}
-      ` : ''}
-      ${state.booking.concierge.requirements.length ? `
-        <div style="font-size:12px;font-weight:600;color:var(--fg-4);margin-top:12px;margin-bottom:8px">REQUIREMENTS</div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px">${state.booking.concierge.requirements.map(r=>`<span style="background:rgba(255,255,255,.08);border-radius:20px;padding:4px 10px;font-size:11px;color:var(--fg-3)">${r.replace(/-/g,' ')}</span>`).join('')}</div>
-      ` : ''}
-      ${state.booking.concierge.instructions ? `
-        <div style="font-size:12px;font-weight:600;color:var(--fg-4);margin-top:12px;margin-bottom:6px">INSTRUCTIONS</div>
-        <div style="font-size:13px;color:var(--fg-3);line-height:1.5">${state.booking.concierge.instructions}</div>
-      ` : ''}
-      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--divider);font-size:12px;color:var(--fg-4)">
-        Communication: <span style="color:var(--fg-3)">${{'proactive':'Proactive updates','on-request':'Updates on request','minimal':'Minimal contact'}[state.booking.concierge.commsPref]||'Proactive'}</span>
-      </div>
+    ${svc==='day' && cb ? `
+    <div class="card" style="padding:18px 20px;margin-bottom:14px">
+      <div style="font-size:15px;font-weight:600;margin-bottom:12px">Your driver brief</div>
+      ${cb.itinerary.length ? cb.itinerary.map(x=>`<div style="display:flex;gap:10px;margin-bottom:6px;font-size:13px"><span class="tnum" style="color:var(--gold-ink);font-weight:600;min-width:42px">${esc(x.time||'—')}</span><span>${esc(x.place)}${x.note?' · <span style="color:var(--fg-3)">'+esc(x.note)+'</span>':''}</span></div>`).join('') : ''}
+      ${cb.errands.length ? `<div style="font-size:13px;color:var(--fg-3);margin-top:8px">${cb.errands.map(e=>esc(e.text)).join(' · ')}</div>` : ''}
+      ${cb.requirements.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${cb.requirements.map(r=>`<span style="background:var(--surface-2);border-radius:20px;padding:4px 10px;font-size:11px;color:var(--fg-3)">${esc(r.replace(/-/g,' '))}</span>`).join('')}</div>` : ''}
+      ${cb.instructions ? `<div style="font-size:13px;color:var(--fg-3);line-height:1.5;margin-top:10px">${esc(cb.instructions)}</div>` : ''}
+      <div style="font-size:12px;color:var(--fg-4);margin-top:12px">Updates: ${{'proactive':'Proactive','on-request':'On request','minimal':'Minimal contact'}[cb.commsPref]||'Proactive'}</div>
     </div>` : ''}
 
-    <div class="card" style="padding:18px 20px;margin-bottom:10px;cursor:pointer;display:flex;align-items:center;gap:14px" onclick="go('amenities')">
-      <div style="width:38px;height:38px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold-ink)">${lineIcon('sparkle',18)}</div>
-      <div style="flex:1;min-width:0">
-        <div style="font-size:15px;font-weight:700;margin-bottom:2px">In-car Amenities</div>
-        <div style="font-size:12px;color:var(--fg-3)">${(state.booking.amenities||[]).length>0?(state.booking.amenities||[]).join(', '):'Add water, champagne, newspapers…'}</div>
-      </div>
-      ${(state.booking.amenities||[]).length>0?`<span class="tag tag-gold">${(state.booking.amenities||[]).length} item${(state.booking.amenities||[]).length>1?'s':''}</span>`:''}
-      <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="var(--fg-5)" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
-    </div>
-
-    <div class="card" style="padding:20px;margin-bottom:10px">
-      <div class="section-label" style="margin-bottom:14px">Voucher code</div>
-      ${vch?`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-        <div style="color:#22c55e;font-size:14px;font-weight:600">&#x2713; ${esc(vch.code)} applied · ${esc(vch.label)}</div>
-        <button onclick="removeVoucher()" style="background:none;border:none;color:var(--fg-3);font-size:12px;cursor:pointer;font-family:inherit;text-decoration:underline;padding:4px">Remove</button>
-      </div>`:`
-      <div style="display:flex;gap:8px">
-        <input id="promo_in" placeholder="Enter code" value="${esc(pendingVoucher())}" autocapitalize="characters" autocomplete="off" onkeydown="if(event.key==='Enter')applyPromo()" style="flex:1;min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:11px 14px;font-size:14px;color:#fff;outline:none;text-transform:uppercase"/>
-        <button id="promo_btn" onclick="applyPromo()" ${_voucherBusy?'disabled':''} style="background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#ffffff;padding:0 18px;border-radius:12px;cursor:pointer;font-weight:700;font-size:14px;white-space:nowrap;font-family:inherit">${_voucherBusy?'Checking…':'Apply'}</button>
-      </div>`}
-    </div>
-
-    <div class="card" style="padding:20px;margin-bottom:10px">
-      <div class="section-label" style="margin-bottom:16px">Price</div>
-      <div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:10px"><span style="color:var(--fg-3)">Base fare</span><span>£${base}</span></div>
-      ${state.booking.congestionCharge>0?`<div style="display:flex;justify-content:space-between;font-size:13px;margin:-4px 0 10px"><span style="color:var(--fg-4)">incl. London Congestion Charge${state.booking.vehicleId==='vClassMulti'?' (per van)':''}</span><span style="color:var(--fg-4)">£${state.booking.congestionCharge}</span></div>`:''}
-      ${disc>0?`<div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:10px"><span style="color:#22c55e">Voucher ${esc(vch?.code||'')}</span><span style="color:#22c55e">−£${disc}</span></div>`:''}
-      <div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:16px"><span style="color:var(--fg-3)">incl. VAT 20%</span><span>£${vat}</span></div>
-      <div class="divider" style="margin-bottom:16px"></div>
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <span style="font-size:16px;font-weight:700">Total</span>
-        <span class="tnum" style="font-size:28px;font-weight:800;color:#ffffff">£${total}</span>
-      </div>
-      <div style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:9px 13px">
-        <div style="display:flex;align-items:center;gap:7px"><span style="font-size:13px;color:#ffffff">&#x25C8;</span><span style="font-size:12px;color:var(--fg-3)">APEX Rewards</span></div>
-        <span style="font-size:13px;font-weight:700;color:#ffffff">+${Math.round(total*0.05)} APEX</span>
-      </div>
-    </div>
-
-    <div class="card" style="padding:18px 20px;margin-bottom:28px">
-      <div style="display:flex;align-items:center;justify-content:space-between">
-        <div>
-          <div style="font-size:15px;font-weight:700;margin-bottom:2px">Recurring booking</div>
-          <div style="font-size:12px;color:var(--fg-3)">Automatically repeat this journey</div>
+    <!-- Everything optional, in one group -->
+    <div class="opt-group">
+      <div class="opt-row">
+        <div class="opt-head">
+          <div><div class="opt-t">Who's travelling?</div><div class="opt-s">${state.paMode?'A guest. You get the updates.':'You. Switch on to book for a guest.'}</div></div>
+          <button type="button" class="tgl${state.paMode?' on':''}" role="switch" aria-checked="${!!state.paMode}" aria-label="Book for a guest" onclick="togglePaMode()"></button>
         </div>
-        <div onclick="state._recurring=!state._recurring;render()" style="width:46px;height:26px;border-radius:13px;background:${state._recurring?'var(--gold)':'var(--surface-2)'};border:1px solid ${state._recurring?'var(--gold)':'var(--border)'};position:relative;cursor:pointer;transition:background .2s;flex-shrink:0">
-          <div style="position:absolute;top:3px;left:${state._recurring?'23px':'3px'};width:18px;height:18px;border-radius:50%;background:#fff;transition:left .2s"></div>
+        ${state.paMode ? `
+        <div style="margin-top:12px">
+          <div class="field" style="margin-bottom:8px"><input placeholder="Passenger name" aria-label="Passenger name" value="${esc(state.paPassenger.name||'')}" oninput="setPaPassenger('name',this.value)" style="font-size:14px"/></div>
+          <div class="field"><input placeholder="Passenger phone (optional)" aria-label="Passenger phone" value="${esc(state.paPassenger.phone||'')}" oninput="setPaPassenger('phone',this.value)" type="tel" style="font-size:14px"/></div>
+          <div style="font-size:11.5px;color:var(--fg-4);margin-top:8px;line-height:1.5">The driver's details go straight to your guest.</div>
+        </div>` : ''}
+      </div>
+      <div class="opt-row" onclick="go('amenities')" style="cursor:pointer">
+        <div class="opt-head">
+          <div style="display:flex;align-items:center;gap:12px;min-width:0">
+            <span style="display:flex;color:var(--gold-ink);flex-shrink:0">${lineIcon('sparkle',18)}</span>
+            <div style="min-width:0"><div class="opt-t">In-car amenities</div><div class="opt-s" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${amen.length?esc(amen.join(', ')):'Water, champagne, newspapers…'}</div></div>
+          </div>
+          <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="var(--fg-4)" stroke-width="2" style="flex-shrink:0"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
         </div>
       </div>
-      ${state._recurring?`
-      <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
-        ${['Every week','Weekdays','Monthly'].map(opt=>`<button onclick="state._recurringFreq='${opt}';render()" style="padding:8px 14px;border-radius:12px;background:${(state._recurringFreq||'Every week')===opt?'var(--gold)':'var(--surface)'};border:1px solid ${(state._recurringFreq||'Every week')===opt?'var(--gold)':'var(--border)'};color:${(state._recurringFreq||'Every week')===opt?'#0c0b09':'var(--fg)'};font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;transition:all .15s">${opt}</button>`).join('')}
+      <div class="opt-row">
+        ${vch?`<div class="opt-head">
+          <div style="min-width:0"><div class="opt-t">Voucher</div><div class="opt-s" style="color:#22c55e">${esc(vch.code)} applied · ${esc(vch.label)}</div></div>
+          <button type="button" onclick="removeVoucher()" style="background:none;border:none;color:var(--fg-3);font-size:13px;cursor:pointer;font-family:inherit;text-decoration:underline;padding:4px;flex-shrink:0">Remove</button>
+        </div>`:`
+        <div class="opt-t" style="margin-bottom:10px">Voucher</div>
+        <div style="display:flex;gap:8px">
+          <input id="promo_in" placeholder="Enter code" aria-label="Voucher code" value="${esc(pendingVoucher())}" autocapitalize="characters" autocomplete="off" onkeydown="if(event.key==='Enter')applyPromo()" style="flex:1;min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:11px 14px;font-size:14px;color:var(--fg);outline:none;text-transform:uppercase"/>
+          <button id="promo_btn" type="button" onclick="applyPromo()" ${_voucherBusy?'disabled':''} style="background:var(--surface-2);border:1px solid var(--border);color:var(--fg);padding:0 18px;border-radius:12px;cursor:pointer;font-weight:600;font-size:14px;white-space:nowrap;font-family:inherit">${_voucherBusy?'Checking…':'Apply'}</button>
+        </div>`}
       </div>
-      <div style="font-size:11px;color:var(--fg-4);margin-top:10px;line-height:1.55">Next occurrence: same time ${(state._recurringFreq||'Every week').toLowerCase()}. Cancel anytime from Trips.</div>`:''}
+      <div class="opt-row">
+        <div class="opt-head">
+          <div><div class="opt-t">Repeat this journey</div><div class="opt-s">${state._recurring?freq+'. Cancel any time from Trips.':'Book the same trip on a schedule'}</div></div>
+          <button type="button" class="tgl${state._recurring?' on':''}" role="switch" aria-checked="${!!state._recurring}" aria-label="Repeat this journey" onclick="state._recurring=!state._recurring;render()"></button>
+        </div>
+        ${state._recurring?`
+        <div class="chips" style="margin-top:12px">${['Every week','Weekdays','Monthly'].map(opt=>`<button type="button" class="chip${freq===opt?' on':''}" aria-pressed="${freq===opt}" onclick="state._recurringFreq='${opt}';render()">${opt}</button>`).join('')}</div>`:''}
+      </div>
     </div>
   </div>
   <div style="height:90px"></div>
@@ -4560,7 +4327,7 @@ chauffeur: () => `
 
 payment: () => {
   const total = bookingPayTotal();
-  const svc = {airport:'Airport Transfer',hourly:'By the Hour',day:'By the Day'}[state.booking.serviceType]||'Booking';
+  const svc = SVC_NAMES[state.booking.serviceType]||'Booking';
   // ApexCoin redemption (1 APEX = £1) — quote from the shared engine.
   const quote = apexPayQuote();
   const redeemable = ApexEngine.applyCoinRedemption(total, state.apexBalance).redeemed;
@@ -5035,7 +4802,7 @@ amenities: () => {
     </div>`).join('')}
     <div style="height:100px"></div>
   </div>
-  <div style="position:fixed;bottom:0;left:0;right:0;padding:12px 22px calc(env(safe-area-inset-bottom,0px)+16px);background:var(--bg);border-top:1px solid var(--border);z-index:100">
+  <div style="position:fixed;bottom:0;left:0;right:0;padding:12px 22px calc(env(safe-area-inset-bottom,0px) + 16px);background:var(--bg);border-top:1px solid var(--border);z-index:100">
     <button class="btn btn-white" onclick="go('booking-summary')">${sel.length>0?`Confirm ${sel.length} item${sel.length>1?'s':''}`:'Skip — no extras'}</button>
   </div>
 </div>`;
@@ -5177,7 +4944,7 @@ guide: () => {
   </div>
 
   <!-- Content area -->
-  <div style="flex-shrink:0;padding:0 28px max(44px,calc(env(safe-area-inset-bottom)+24px));z-index:2;padding-top:24px;background:#050505">
+  <div style="flex-shrink:0;padding:0 28px max(44px,calc(env(safe-area-inset-bottom) + 24px));z-index:2;padding-top:24px;background:#050505">
     <!-- Decorative oversized step number -->
     <div style="font-family:var(--font-serif);font-size:72px;font-weight:300;color:var(--gold);opacity:.1;line-height:1;margin-bottom:-22px;pointer-events:none;user-select:none">${m.num}</div>
     <!-- Title -->
@@ -5625,7 +5392,7 @@ profile: () => {
 'concierge-chat': () => `
 <div style="min-height:100vh;display:flex;flex-direction:column;background:var(--bg)">
   <div class="top-bar">
-    <div class="back-btn" onclick="go('chauffeur')">
+    <div class="back-btn" onclick="go('home')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div style="font-size:13px;font-weight:700;letter-spacing:.5px">ApexAI</div>
@@ -5765,7 +5532,7 @@ profile: () => {
 'aviation-booking': () => `
 <div style="min-height:100vh;background:var(--bg);display:flex;flex-direction:column">
   <div class="top-bar">
-    <div class="back-btn" onclick="go('chauffeur')">
+    <div class="back-btn" onclick="go('home')">
       <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
     </div>
     <div style="font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase">Private Aviation</div>
@@ -6073,7 +5840,7 @@ profile: () => {
   <div class="back-btn" onclick="go(state.user?'trips':'home')" style="position:absolute;top:calc(env(safe-area-inset-top) + 14px);left:16px;z-index:20;background:rgba(8,7,6,.75);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)">
     <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
   </div>
-  <div style="position:absolute;bottom:0;left:0;right:0;z-index:10;background:rgba(8,7,6,.85);backdrop-filter:blur(60px) saturate(180%);-webkit-backdrop-filter:blur(60px) saturate(180%);border-top:1px solid var(--border);border-radius:28px 28px 0 0;padding:12px 22px max(40px,calc(env(safe-area-inset-bottom,0px)+20px));animation:slideUpSheet .45s var(--ease-spring)">
+  <div style="position:absolute;bottom:0;left:0;right:0;z-index:10;background:rgba(8,7,6,.85);backdrop-filter:blur(60px) saturate(180%);-webkit-backdrop-filter:blur(60px) saturate(180%);border-top:1px solid var(--border);border-radius:28px 28px 0 0;padding:12px 22px max(40px,calc(env(safe-area-inset-bottom,0px) + 20px));animation:slideUpSheet .45s var(--ease-spring)">
     <div style="width:36px;height:4px;border-radius:2px;background:var(--fg-5);margin:0 auto 18px"></div>
     <div style="font-family:var(--font-serif);font-size:13px;font-weight:300;letter-spacing:3px;text-transform:uppercase;color:var(--gold);margin-bottom:16px;text-align:center">ApexVIP · Live Trip</div>
     <div style="display:flex;align-items:center;gap:14px;padding:16px;background:var(--gold-3);border:1px solid var(--gold-2);border-radius:18px;margin-bottom:14px">
@@ -6491,7 +6258,7 @@ profile: () => {
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:10px;padding:12px 20px;border-top:1px solid var(--divider);margin-top:4px">
-          <button onclick="state.booking.dropoff='${h.name.replace(/'/g,"\\'")}';go('route-input')" style="flex:1;padding:11px;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;color:var(--fg-2);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:6px">
+          <button onclick="state.booking.dropoff='${h.name.replace(/'/g,"\\'")}';openBook('point')" style="flex:1;padding:11px;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;color:var(--fg-2);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:6px">
             <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
             Car to hotel
           </button>
@@ -6692,7 +6459,7 @@ profile: () => {
   </div>
   ${state._flightAddMode ? `
   <div onclick="state._flightAddMode=false;render()" style="position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9000;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)"></div>
-  <div style="position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;background:var(--bg);border-radius:28px 28px 0 0;padding:12px 22px calc(env(safe-area-inset-bottom)+28px);z-index:9001;animation:slideUpSheet .28s cubic-bezier(.16,1,.3,1)">
+  <div style="position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;background:var(--bg);border-radius:28px 28px 0 0;padding:12px 22px calc(env(safe-area-inset-bottom,0px) + 28px);z-index:9001;animation:slideUpSheet .28s cubic-bezier(.16,1,.3,1)">
     <div style="width:36px;height:4px;border-radius:2px;background:var(--border);margin:0 auto 22px"></div>
     <div style="font-size:18px;font-weight:700;margin-bottom:6px">Track a Flight</div>
     <div style="font-size:13px;color:var(--fg-dim);margin-bottom:20px">Enter the flight number to add it to your tracker</div>
@@ -6894,30 +6661,150 @@ async function resendVerification(){
   try{ await auth.currentUser.sendEmailVerification(); haptic('success'); alert('Verification email sent to '+auth.currentUser.email+'.'); }
   catch(err){ alert(_authErrorMsg(err)); }
 }
-function saveRouteAndBook(){
-  const pu=$('ri_pu')?.value||'', dropoff=$('ri_do')?.value||'';
-  state.booking.pickup=pu;
-  state.booking.dropoff=dropoff;
-  if(!pu||!dropoff){ showToast('Enter a pickup and a destination','info'); return; }
-  // A → B from the route bar is a point-to-point journey, priced by distance.
-  state.booking.serviceType='point';
-  state.booking._route=null; state.booking._routeLoading=false; state.booking._routeErr=false;
-  track('booking_started',{service:'point',src:'client'});
-  go('book-point');
+// ── Booking form ───────────────────────────────────────────────────────────
+// One form ('book') with four services. Fields write into state.booking as
+// they change, so switching tabs or going back keeps what was typed.
+const BOOK_SERVICES=['point','airport','hourly','day'];
+const BOOK_AIRPORTS=['Heathrow T2','Heathrow T3','Heathrow T4','Heathrow T5','Gatwick North','Gatwick South','Stansted','Luton','City Airport'];
+const BOOK_FIELDS={bk_pu:'pickup',bk_do:'dropoff',bk_ap:'airport',bk_fl:'flight',bk_dt:'date',bk_tm:'time',bk_notes:'notes'};
+// Shown to the client; the stored serviceLabel keeps its own names.
+const SVC_NAMES={point:'One way',airport:'Airport transfer',hourly:'By the hour',day:'Full day',aviation:'Private aviation'};
+function openBook(type,opts){
+  const o=opts||{};
+  const t=BOOK_SERVICES.includes(type)?type:'point';
+  state.booking.serviceType=t;
+  if(o.dropoff!=null) state.booking.dropoff=String(o.dropoff);
+  haptic('light');
+  if(state.screen!=='book') track('booking_started',{service:t,src:'client'});
+  go('book');
+  if(o.focus) setTimeout(()=>{ if(state.screen!=='book') return; const el=$('bk_'+o.focus); if(el&&!el.value) el.focus(); },450);
 }
-// Point-to-point: persist A→B + when, clear any cached route, then quote in vehicle-select
-function savePoint(){
-  const pu=$('bp_pu')?.value||state.booking.pickup||'';
-  const dropoff=$('bp_do')?.value||state.booking.dropoff||'';
-  if(!pu||!dropoff){ showToast('Enter a pickup and a destination','info'); return; }
-  state.booking={...state.booking,
-    serviceType:'point', pickup:pu, dropoff:dropoff,
-    date:$('bp_dt')?.value||state.booking.date||'',
-    time:$('bp_tm')?.value||state.booking.time||'',
-    _route:null, _routeLoading:false, _routeErr:false};
+function goBook(type){ openBook(type); }
+function bookToSaved(i){ const a=(state.savedAddresses||[])[i]; if(a&&a.addr) openBook('point',{dropoff:a.addr}); }
+function bookToRecent(i){ const r=recentPlaces()[i]; if(r!=null) openBook('point',{dropoff:r}); }
+function _syncBookForm(){
+  for(const id in BOOK_FIELDS){ const el=$(id); if(el) state.booking[BOOK_FIELDS[id]]=el.value; }
+  if(state.booking.flight) state.booking.flight=String(state.booking.flight).toUpperCase().replace(/\s+/g,'');
+}
+function bookField(el){
+  const k=el&&BOOK_FIELDS[el.id];
+  if(!k) return;
+  state.booking[k]=k==='flight'?String(el.value||'').toUpperCase().replace(/\s+/g,''):el.value;
+  updateBookPrice();
+}
+function bookTab(t){
+  _syncBookForm();
+  if(state.booking.serviceType===t||!BOOK_SERVICES.includes(t)) return;
+  state.booking.serviceType=t;
+  haptic('light');
+  render();
+}
+function bookDur(h){
+  state.booking.duration=h;
+  document.querySelectorAll('#bk_dur .chip').forEach(b=>{ const on=Number(b.dataset.hours)===h; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); });
+  haptic('light');
+  updateBookPrice();
+}
+function updateBookPrice(){ const el=$('bk_price'); if(el) el.innerHTML=bookPriceHTML(); }
+// Where the car is going: the airport for an airport run, the address for
+// a one-way trip, nothing for hourly and full-day hire (as directed).
+function bookingDest(bk){
+  const svc=bk.serviceType;
+  if(svc==='airport') return bk.airport||bk.dropoff||'';
+  if(svc==='point'||!svc) return bk.dropoff||bk.airport||'';
+  return '';
+}
+// Road route for the fare, looked up once per pickup/destination pair. A
+// failure is not retried for the same pair (the fare falls back to the flat
+// rate), so an offline phone doesn't loop on requests.
+function _routeDone(){ if(state.screen==='book') updateBookPrice(); else if(state.screen==='vehicle-select') render(); }
+const _routeCache=new Map();   // recent routes, so switching tabs doesn't look them up again
+function ensureRoute(bk){
+  const pu=String(bk.pickup||'').trim(), dest=String(bookingDest(bk)||'').trim();
+  if(!pu||!dest) return null;
+  const key=pu.toLowerCase()+'|'+dest.toLowerCase();
+  if(bk._routeKey!==key){ bk._routeKey=key; bk._route=_routeCache.get(key)||null; bk._routeErr=false; bk._routeLoading=false; }
+  if(bk._route||bk._routeErr||bk._routeLoading) return bk._route||null;
+  bk._routeLoading=true;
+  getRouteData(pu,dest).then(rt=>{
+    _routeCache.set(key,rt); if(_routeCache.size>12) _routeCache.delete(_routeCache.keys().next().value);
+    const b=state.booking; if(b._routeKey!==key) return;
+    b._route=rt; b._routeLoading=false; _routeDone();
+  }).catch(()=>{
+    const b=state.booking; if(b._routeKey!==key) return;
+    b._routeLoading=false; b._routeErr=true; _routeDone();
+  });
+  return null;
+}
+// The S-Class and V-Class prices for the booking as it stands. The form's
+// live fare and the vehicle screen both use this, so they always agree.
+function bookQuote(bk){
+  const svc=bk.serviceType;
+  const needsRoute=(svc==='airport'||svc==='point'||!svc)&&!!(String(bk.pickup||'').trim()&&String(bookingDest(bk)||'').trim());
+  const rt=needsRoute?ensureRoute(bk):null;
+  const y=(typeof ApexCore!=='undefined')?ApexCore.apexYield({date:bk.date,time:bk.time,vehicle:'s',market:'london'}):{multiplier:1.0,label:'Standard'};
+  let s=0,v=0,cc=0,breakdown=null;
+  if(rt){
+    s=calcFare(rt.distKm,rt.durationMin,'s',bk);
+    v=calcFare(rt.distKm,rt.durationMin,'v',bk);
+    // London Congestion Charge: added as-is (after the £5 rounding) when the
+    // route enters the zone during charging hours. Per vehicle, so a convoy
+    // pays it once per van.
+    cc=(typeof ApexEngine!=='undefined'&&ApexEngine.congestionCharge)
+      ?ApexEngine.congestionCharge({path:rt.path||[rt.from,rt.to],date:bk.date,time:bk.time,durationMin:rt.durationMin,amount:PRICES.cc_charge})
+      :0;
+    s+=cc; v+=cc;
+    breakdown={distKm:rt.distKm,durationMin:rt.durationMin,source:rt.source,cc};
+  } else if(svc==='hourly'){
+    const h=bk.duration||3; s=h*PRICES.hourly_s_rate; v=h*PRICES.hourly_v_rate;
+  } else if(svc==='day'){
+    s=PRICES.day_s; v=PRICES.day_v;
+  } else {
+    // Flat airport rate (while the route loads, if it can't be found, or for aviation)
+    s=Math.round(PRICES.airport_s*y.multiplier); v=Math.round(PRICES.airport_v*y.multiplier);
+  }
+  return {s,v,cc,breakdown,needsRoute,surge:y.multiplier,surgeLabel:y.label,loading:needsRoute&&!rt&&!bk._routeErr};
+}
+function bookPriceHTML(){
+  const bk=state.booking, svc=bk.serviceType;
+  const pax=Math.max(1,bk.passengers||2), vans=Math.ceil(pax/7);
+  const cls=pax<=3?'S-Class':pax<=7?'V-Class':vans+' V-Classes';
+  if(svc==='point'&&!(String(bk.pickup||'').trim()&&String(bk.dropoff||'').trim()))
+    return `<div class="fare-l"><b>Fare</b>Add your pickup and destination to see the price.</div>`;
+  const q=bookQuote(bk);
+  if(q.loading) return `<div class="fare-l"><b>Fare</b>Working out your route…</div><div class="fare-amt muted" aria-hidden="true">£…</div>`;
+  const amt=pax<=3?q.s:pax<=7?q.v:q.v*vans;
+  const firm=!!(bk.date&&bk.time)&&(!q.needsRoute||!!q.breakdown);
+  const bits=[cls];
+  if(q.cc>0) bits.push(`includes the £${q.cc} Congestion Charge`);
+  const note=firm?bits.join(' · '):bits.join(' · ')+(bk.date&&bk.time?' · estimate':' · add the date and time for the exact fare');
+  return `<div class="fare-l"><b>Fare</b>${note}</div><div class="fare-amt">£${amt}</div>`;
+}
+// Continue to the vehicles: check what this service needs, and clear fields
+// that belong to the other services so they aren't stored with the trip.
+function saveBook(){
+  _syncBookForm();
+  const bk=state.booking, svc=BOOK_SERVICES.includes(bk.serviceType)?bk.serviceType:'point';
+  bk.serviceType=svc;
+  const fail=(msg,id)=>{
+    showToast(msg,'error'); haptic('error');
+    const el=$('bk_'+id);
+    if(el){ el.focus&&el.focus(); const f=el.closest('.field,.inp-card'); if(f){ f.classList.add('field-err'); setTimeout(()=>f.classList.remove('field-err'),2400); } }
+    return false;
+  };
+  if(!String(bk.pickup||'').trim()) return fail('Enter the pickup address.','pu');
+  if(svc==='point'&&!String(bk.dropoff||'').trim()) return fail('Enter your destination.','do');
+  const bad=bookingWhenProblem(bk.pickup,bk.date,bk.time);
+  if(bad) return fail(bad[0],bad[1]);
+  if(svc==='point'){ bk.airport=''; bk.flight=''; }
+  if(svc==='airport'){ bk.dropoff=''; bk.airport=bk.airport||'Heathrow T5'; }
+  if(svc==='hourly'||svc==='day'){ bk.dropoff=''; bk.airport=''; bk.flight=''; }
+  if(svc==='hourly') bk.duration=bk.duration||3;
+  if(svc==='day'&&!bk.concierge) resetConcierge();
+  bk.passengers=Math.min(svc==='airport'?8:14,Math.max(1,bk.passengers||2));
+  if(bk._routeErr) bk._routeKey='';   // one more try on the vehicle screen
   go('vehicle-select');
 }
-function goBook(type){state.booking.serviceType=type;track('booking_started',{service:type,src:'client'});go('book-'+type);}
 // Every chauffeur booking needs a pickup, a date and a time before it moves
 // on — without them the trip shows no date and the driver can't plan it.
 function _localISODate(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
@@ -6928,45 +6815,6 @@ function bookingWhenProblem(pickup,date,time,now){
   const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(date), t=/^(\d{1,2}):(\d{2})/.exec(time);
   if(m&&t&&new Date(+m[1],+m[2]-1,+m[3],+t[1],+t[2]).getTime()<(now||Date.now())-5*60e3) return ['That pickup time has already passed. Choose a later one.','tm'];
   return null;
-}
-function _bookingFormOk(prefix){
-  const pu=$(prefix+'_pu')?.value||state.booking.pickup||'';
-  const bad=bookingWhenProblem(pu,$(prefix+'_dt')?.value||'',$(prefix+'_tm')?.value||'');
-  if(!bad) return true;
-  showToast(bad[0],'error');
-  if(typeof haptic==='function') haptic('error');
-  const el=$(prefix+'_'+bad[1]);
-  if(el){el.focus&&el.focus();const f=el.closest('.field,.inp-card');if(f){f.classList.add('field-err');setTimeout(()=>f.classList.remove('field-err'),2400);}}
-  return false;
-}
-function saveAirport(){
-  if(!_bookingFormOk('ba'))return;
-  state.booking={...state.booking,
-    pickup:$('ba_pu')?.value||state.booking.pickup||'',
-    airport:$('ba_ap')?.value||'Heathrow T5',
-    flight:$('ba_fl')?.value||'',
-    date:$('ba_dt')?.value||'',
-    time:$('ba_tm')?.value||''};
-  go('vehicle-select');
-}
-function saveHourly(){
-  if(!_bookingFormOk('bh'))return;
-  state.booking={...state.booking,
-    pickup:$('bh_pu')?.value||state.booking.pickup||'',
-    date:$('bh_dt')?.value||'',
-    time:$('bh_tm')?.value||'',
-    duration:_dur.h,price:_dur.p};
-  go('vehicle-select');
-}
-function saveDay(){
-  if(!_bookingFormOk('bd'))return;
-  state.booking={...state.booking,
-    pickup:$('bd_pu')?.value||state.booking.pickup||'',
-    date:$('bd_dt')?.value||'',
-    time:$('bd_tm')?.value||'',
-    notes:$('bd_notes')?.value||''};
-  resetConcierge();
-  go('vehicle-select');
 }
 function selectVehicle(id,price,name){state.booking.vehicleId=id;state.booking.price=price;state.booking.vehicle=name;state.booking.congestionCharge=state.booking._ccQuote||0;track('vehicle_selected',{vehicle:name,price,src:'client'});render();}
 function resetConcierge(){
@@ -7102,20 +6950,7 @@ function stepPax(d,el){
   const b=row.querySelectorAll('.pax-btn');
   b[0].disabled=n<=1; b[1].disabled=n>=max;
   haptic('light');
-}
-function setPax(n,el){
-  // Reset the buttons in whichever passenger picker was tapped (airport, point, …)
-  const wrap=el&&el.parentElement;
-  (wrap?wrap.querySelectorAll('button'):document.querySelectorAll('#ba_pax button')).forEach(b=>{b.style.background='rgba(255,255,255,.06)';b.style.color='rgba(255,255,255,.5)';b.style.borderColor='rgba(255,255,255,.07)';});
-  el.style.background='#ffffff';el.style.color='#000';el.style.borderColor='#ffffff';
-  state.booking.passengers=n;
-}
-let _dur={h:3,p:195};
-function setDur(h,p,el){
-  _dur={h,p};
-  document.querySelectorAll('#bh_dur button').forEach(b=>{b.style.background='rgba(255,255,255,.06)';b.style.color='rgba(255,255,255,.5)';b.style.borderColor='rgba(255,255,255,.07)';});
-  el.style.background='#ffffff';el.style.color='#000';el.style.borderColor='#ffffff';
-  const pr=$('bh_price');if(pr)pr.textContent='£'+p;
+  if(state.screen==='book') updateBookPrice();
 }
 // ── Stripe card checkout ───────────────────────────────────────────────────
 // The checkout (a manual-capture PaymentIntent, or a SetupIntent for journeys
@@ -7523,7 +7358,7 @@ async function confirmBooking(overrideRef, opts){
   // Fare maths (voucher discount + VAT-inclusive total), as on the summary.
   const _vch=state._voucher;
   const {discount:disc,total,vat}=fareWithVoucher(base);
-  const svcLabel={airport:'Airport Transfer',hourly:'By the Hour',day:'By the Day'}[state.booking.serviceType]||'Airport Transfer';
+  const svcLabel={airport:'Airport Transfer',hourly:'By the Hour',day:'By the Day',point:'Point to Point',aviation:'Private Aviation'}[state.booking.serviceType]||'Airport Transfer';
   // Redeem APEX BEFORE the booking write: the server's earn trigger looks up
   // the redemption ledger row for this ref to award the tier's % of the cash
   // portion.
@@ -7778,6 +7613,7 @@ async function useMyLocation(inputId){
       const addr=parts.length>=2?parts.join(', '):(d.display_name||`${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`);
       input.value=addr;
       state.booking.pickup=addr;
+      if(state.screen==='book') updateBookPrice();
     }catch(e){
       const coords_str=`${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`;
       input.value=coords_str;state.booking.pickup=coords_str;
@@ -8068,20 +7904,12 @@ function renderAirportPickerPortal(){
   const bdr=isDark?'rgba(255,255,255,.08)':'rgba(0,0,0,.08)';
   p.innerHTML=`
     <div onclick="state._airportPicker=false;document.getElementById('apex-picker-portal')?.remove()" style="position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9000;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)"></div>
-    <div style="position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;background:${bg};border-radius:28px 28px 0 0;padding:12px 22px calc(env(safe-area-inset-bottom)+28px);z-index:9001;animation:slideUpSheet .28s cubic-bezier(.16,1,.3,1)">
+    <div style="position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;background:${bg};border-radius:28px 28px 0 0;padding:12px 22px calc(env(safe-area-inset-bottom,0px) + 28px);z-index:9001;animation:slideUpSheet .28s cubic-bezier(.16,1,.3,1)">
       <div style="width:36px;height:4px;border-radius:2px;background:${bdr};margin:0 auto 22px"></div>
-      <div style="font-size:18px;font-weight:700;margin-bottom:6px;color:${fg}">Airport & Aviation</div>
-      <div style="font-size:13px;color:${fg3};margin-bottom:20px">Choose your service type</div>
-      <div onclick="state._airportPicker=false;document.getElementById('apex-picker-portal')?.remove();goBook('airport')" style="display:flex;align-items:center;gap:16px;background:${surf};border:1px solid ${bdr};border-radius:18px;padding:18px;cursor:pointer;margin-bottom:12px">
-        <div style="width:50px;height:50px;border-radius:16px;background:rgba(212,175,110,.1);border:1px solid rgba(212,175,110,.2);display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0">✈</div>
-        <div>
-          <div style="font-size:15px;font-weight:700;margin-bottom:3px;color:${fg}">Airport Transfer</div>
-          <div style="font-size:12px;color:${fg3};line-height:1.4">Door-to-terminal · meet & greet<br>flight monitoring included</div>
-        </div>
-        <svg style="margin-left:auto;flex-shrink:0" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="${fg3}" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
-      </div>
+      <div style="font-family:var(--font-serif);font-size:26px;font-weight:500;margin-bottom:4px;color:${fg}">Aviation</div>
+      <div style="font-size:13px;color:${fg3};margin-bottom:20px">Private flying and flight tracking</div>
       <div onclick="state._airportPicker=false;document.getElementById('apex-picker-portal')?.remove();go('aviation-booking')" style="display:flex;align-items:center;gap:16px;background:${surf};border:1px solid ${bdr};border-radius:18px;padding:18px;cursor:pointer;margin-bottom:12px">
-        <div style="width:50px;height:50px;border-radius:16px;background:rgba(212,175,110,.1);border:1px solid rgba(212,175,110,.2);display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0">🛩</div>
+        <div style="width:50px;height:50px;border-radius:16px;background:rgba(212,175,110,.1);border:1px solid rgba(212,175,110,.2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:${isDark?'#D4AF6E':'#987226'}">${lineIcon('jet',24)}</div>
         <div>
           <div style="font-size:15px;font-weight:700;margin-bottom:3px;color:${fg}">Private Aviation</div>
           <div style="font-size:12px;color:${fg3};line-height:1.4">Charter flights · private jets<br>helicopter transfers</div>
@@ -8089,7 +7917,7 @@ function renderAirportPickerPortal(){
         <svg style="margin-left:auto;flex-shrink:0" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="${fg3}" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
       </div>
       <div onclick="state._airportPicker=false;document.getElementById('apex-picker-portal')?.remove();go('flights')" style="display:flex;align-items:center;gap:16px;background:${surf};border:1px solid ${bdr};border-radius:18px;padding:18px;cursor:pointer">
-        <div style="width:50px;height:50px;border-radius:16px;background:rgba(139,92,246,.1);border:1px solid rgba(139,92,246,.2);display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0">✈</div>
+        <div style="width:50px;height:50px;border-radius:16px;background:rgba(212,175,110,.1);border:1px solid rgba(212,175,110,.2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:${isDark?'#D4AF6E':'#987226'}">${lineIcon('plane',22)}</div>
         <div>
           <div style="font-size:15px;font-weight:700;margin-bottom:3px;color:${fg}">Flight Tracker</div>
           <div style="font-size:12px;color:${fg3};line-height:1.4">Monitor arrivals · check status<br>live terminal & belt info</div>
