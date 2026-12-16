@@ -194,6 +194,33 @@ jobs:
             echo "No trained model committed — skipping /llm (run the 'Train browser LLM' workflow to build one)."
           fi
 
+      # ── Keep the demos out of search ────────────────────────────────────────
+      # apexvip.uk is the ApexVIP website. Every other page on the domain
+      # (demos, prototypes, the not-yet-open ApexVIP apps, the /apexvip/
+      # duplicate of the home page) gets a noindex tag so search engines drop
+      # it. apexvip/robots.txt lets Googlebot and Bingbot crawl so they can
+      # read the tag, and keeps all other crawlers to the ApexVIP pages.
+      - name: Keep demos out of search
+        run: |
+          tagged=0
+          while IFS= read -r f; do
+            case "$f" in
+              _site/index.html|_site/drivers/index.html|_site/apexvip-join/index.html) continue ;;
+            esac
+            if grep -qiE '<meta[^>]+name="?robots' "$f"; then continue; fi
+            if grep -qiE '<head([[:space:]]|>)' "$f"; then
+              perl -0pi -e 's/(<head(?:\s[^>]*)?>)/$1<meta name="robots" content="noindex">/i' "$f"
+              tagged=$((tagged+1))
+            else
+              echo "::warning::no <head> in $f, not tagged noindex"
+            fi
+          done < <(find _site -type f -name '*.html')
+          echo "noindex added to $tagged pages"
+          # The ApexVIP pages themselves must stay indexable.
+          for f in _site/index.html _site/drivers/index.html _site/apexvip-join/index.html; do
+            if grep -qi 'content="noindex' "$f"; then echo "::error::$f is noindex"; exit 1; fi
+          done
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
         with:

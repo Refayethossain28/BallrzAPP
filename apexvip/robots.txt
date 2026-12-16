@@ -1,14 +1,24 @@
-# apexvip.uk — search engines and AI assistants are welcome.
+# apexvip.uk is the ApexVIP website. The domain also hosts unrelated demo
+# projects and the ApexVIP apps (not open yet); those are kept out of search
+# and AI results.
 # A plain-language summary for AI assistants: https://apexvip.uk/llms.txt
 
-User-agent: *
+# Google and Bing may crawl everything: every page that isn't part of the
+# ApexVIP website carries a noindex tag, and they need to read it to drop it.
+User-agent: Googlebot
+User-agent: Bingbot
 Allow: /
-# The ApexVIP apps are not open yet ("coming soon"), so keep them out of results.
-Disallow: /apexvip-client.html
-Disallow: /apexvip-driver.html
-Disallow: /apexvip-admin.html
-Disallow: /apexvip-invoice.html
-Disallow: /apexvip-whatsapp.html
-Disallow: /concierge/
+
+# Every other crawler, AI assistants included: the ApexVIP website only.
+User-agent: *
+Allow: /$
+Allow: /drivers/
+Allow: /apexvip-join/
+Allow: /llms.txt
+Allow: /sitemap.xml
+Allow: /vehicles/
+Allow: /splash-advert.mp4
+Allow: /icon-
+Disallow: /
 
 Sitemap: https://apexvip.uk/sitemap.xml
