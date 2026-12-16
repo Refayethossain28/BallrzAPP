@@ -68,7 +68,7 @@ try {
   pass('client: home renders for a guest (two-door landing)');
 
   await page.locator(`[onclick="go('chauffeur')"]`).click();
-  await page.getByText('Where would you like to go?').waitFor({ timeout: 5000 });
+  await page.getByText('Where to?', { exact: true }).waitFor({ timeout: 5000 });
   pass('client: chauffeur hub renders');
 
   await page.locator(`[onclick="goBook('hourly')"]`).first().click();
