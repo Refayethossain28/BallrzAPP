@@ -106,6 +106,16 @@ body.light::after{opacity:.015}
 body.ios-pwa{padding-top:env(safe-area-inset-top)}
 #app{max-width:430px;margin:0 auto;height:100vh;height:100dvh;position:relative;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 #app::-webkit-scrollbar{display:none}
+/* In the app (body.in-app), a long press doesn't select text or bring up the
+   Copy / Look Up menu, as in any iPhone app. Typing fields still select and
+   paste as normal. The website keeps normal text selection. */
+body.in-app{-webkit-user-select:none;user-select:none}
+body.in-app :is(input,textarea,select,[contenteditable="true"]){-webkit-user-select:text;user-select:text}
+/* Screen slides in the iPhone app (see _navPlay): a still copy of the
+   screen being left, a shade between the two, and the tab bar held still. */
+.nav-ghost{position:fixed;inset:0;pointer-events:none;overflow:hidden;background:var(--bg)}
+.nav-ghost-inner{position:relative;max-width:430px;margin:0 auto;height:100vh;height:100dvh;overflow:hidden}
+.nav-dim{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none}
 /* iOS: prevent input zoom (inputs must be ≥16px) */
 input,select,textarea{font-size:16px !important}
 /* Install ritual — a white-glove bottom sheet, not a toast */
@@ -2917,6 +2927,7 @@ function registerCityInterest(city) {
 }
 
 function go(screen, data) {
+  _navBeforeGo(state.screen, screen);
   if (data) state.selectedTrip = data;
   state._airportPicker = false;
   document.getElementById('apex-picker-portal')?.remove();
@@ -2930,6 +2941,267 @@ function go(screen, data) {
   window.scrollTo(0,0);
   track('screen_view',{screen,src:'client'});
   render();
+}
+
+// ── App-style navigation (the iPhone app) ─────────────────────────────────
+// Screens move the way they do in an iPhone app: a new screen slides in from
+// the right over the last one, Back slides it away again, and a swipe from
+// the left edge does exactly what the screen's own Back button does. Tab
+// switches (Home, Trips, Concierge, Profile) and arriving after sign-in stay
+// instant, as in iOS. Only in the app (or the Home Screen web app) on a phone:
+// a browser tab keeps its own edge swipe, and Reduce Motion turns slides off.
+const NAV_TABS=new Set(['home','trips','concierge','profile']);
+const NAV_ENTRY=new Set(['splash','login','register','waitlist','guide']);
+const NAV_DUR=380, NAV_EASE='cubic-bezier(.32,.72,0,1)', NAV_SHADE=.22;
+const NAV_SHADOW='-10px 0 28px rgba(0,0,0,.38)';
+const NAV_IN_APP=(()=>{
+  try{
+    const cap=window.Capacitor;
+    return !!(cap&&cap.isNativePlatform&&cap.isNativePlatform())
+      || new URLSearchParams(location.search).get('native')==='1'
+      || window.navigator.standalone===true
+      || window.matchMedia('(display-mode: standalone)').matches;
+  }catch(e){ return false; }
+})();
+if(NAV_IN_APP) document.body.classList.add('in-app');
+const _nav={stack:[],back:false,tab:false,pending:null,live:null,swipe:null};
+function _navAppMode(){ return NAV_IN_APP && window.innerWidth<=500 && !!app.animate; }
+function _navMotion(){ try{ return !window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ return true; } }
+
+// Taps on a Back button or the tab bar tell go() which way it's moving.
+document.addEventListener('click',e=>{
+  const t=e.target;
+  if(!t||!t.closest)return;
+  if(t.closest('#app .back-btn')){ _nav.back=true; setTimeout(()=>{ _nav.back=false; },0); }
+  else if(t.closest('#app .nav')){ _nav.tab=true; setTimeout(()=>{ _nav.tab=false; },0); }
+},true);
+
+// 'forward', 'back' or 'none', keeping a stack of the screens on the way.
+function _navDirection(from,to){
+  const st=_nav.stack, back=_nav.back, tab=_nav.tab;
+  _nav.back=false; _nav.tab=false;
+  if(st[st.length-1]!==from){ st.length=0; st.push(from); }
+  const i=st.lastIndexOf(to);
+  if(tab){
+    // The current tab again pops back to its first screen; another tab switches.
+    if(st[0]===to&&i>=0){ st.length=1; return 'back'; }
+    st.length=0; st.push(to); return 'none';
+  }
+  if(NAV_TABS.has(to)&&(NAV_TABS.has(from)||NAV_ENTRY.has(from))){ st.length=0; st.push(to); return 'none'; }
+  if(to==='splash'&&i<0){ st.length=0; st.push(to); return 'none'; }
+  if(i>=0){ st.length=i+1; return 'back'; }
+  if(back){ st.pop(); st.push(to); return 'back'; }
+  st.push(to);
+  if(st.length>40) st.splice(0,st.length-40);
+  return 'forward';
+}
+
+// A still copy of the current screen to slide away. Copies keep their ids
+// (they sit after #app, so lookups still find the live screen first) but drop
+// form names and autofocus. Videos and canvases become still pictures, and
+// frames become empty boxes, so nothing reloads.
+function _navSnapshot(){
+  if(!app.firstElementChild) return null;
+  const el=document.createElement('div');
+  el.className='nav-ghost';
+  el.setAttribute('aria-hidden','true');
+  el.inert=true;
+  const inner=document.createElement('div');
+  inner.className='nav-ghost-inner';
+  el.appendChild(inner);
+  const A=[], B=[];
+  for(const ch of app.children){
+    const c=ch.cloneNode(true);
+    inner.appendChild(c);
+    A.push(ch,...ch.querySelectorAll('*'));
+    B.push(c,...c.querySelectorAll('*'));
+  }
+  const scrolls=[];
+  for(let i=0;i<A.length;i++){
+    const a=A[i], b=B[i], tag=a.tagName;
+    if(a.scrollTop||a.scrollLeft) scrolls.push([b,a.scrollTop,a.scrollLeft]);
+    b.removeAttribute('name'); b.removeAttribute('autofocus');
+    if(tag==='VIDEO'||tag==='CANVAS'){
+      const cv=document.createElement('canvas');
+      cv.width=a.videoWidth||a.width||1; cv.height=a.videoHeight||a.height||1;
+      try{ cv.getContext('2d').drawImage(a,0,0,cv.width,cv.height); }catch(e){}
+      cv.className=a.className; cv.setAttribute('style',a.getAttribute('style')||'');
+      b.replaceWith(cv);
+    }else if(tag==='IFRAME'){
+      const d=document.createElement('div');
+      d.className=a.className; d.setAttribute('style',a.getAttribute('style')||'');
+      b.replaceWith(d);
+    }else if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'){
+      try{ b.value=a.value; if(tag==='INPUT') b.checked=a.checked; }catch(e){}
+    }
+  }
+  const top=app.scrollTop;
+  el._restore=()=>{ inner.scrollTop=top; for(const [b,t,l] of scrolls){ b.scrollTop=t; b.scrollLeft=l; } };
+  return el;
+}
+
+// Called by go() before it changes screen: work out the direction and copy
+// the screen being left, ready for renderNow() to slide.
+function _navBeforeGo(from,to){
+  if(from===to){ _nav.back=false; _nav.tab=false; return; }
+  const dir=_navDirection(from,to);
+  if(_nav.swipe) return;                     // a swipe is already taking it back
+  if(_nav.pending){ _nav.pending.to=to; _nav.pending.dir=dir; if(dir==='none'){ _nav.pending=null; } return; }
+  _navFinish();
+  if(dir==='none'||!_navAppMode()||!_navMotion()) return;
+  const snap=_navSnapshot();
+  if(snap) _nav.pending={to,dir,snap};
+}
+
+// Called after every render: play the slide that go() set up, if any.
+function _navRun(){
+  const sw=_nav.swipe;
+  if(sw){ _nav.swipe=null; clearTimeout(sw.timer); _navPlay('swipe',sw.ghost,sw); return; }
+  const p=_nav.pending;
+  if(!p) return;
+  _nav.pending=null;
+  if(p.to===state.screen) _navPlay(p.dir,p.snap);
+}
+
+function _navPlay(dir,ghost,sw){
+  const fwd=dir==='forward';
+  const dim=document.createElement('div');
+  dim.className='nav-dim';
+  // Keep the tab bar still when both screens have it, as iOS does.
+  let pin=null;
+  const newNav=app.querySelector('.nav'), oldNav=ghost.querySelector('.nav');
+  if(!sw&&newNav&&oldNav){
+    pin=newNav.cloneNode(true);
+    pin.setAttribute('aria-hidden','true'); pin.inert=true;
+    pin.style.zIndex='4'; pin.style.pointerEvents='none';
+    newNav.style.visibility='hidden'; oldNav.style.visibility='hidden';
+  }
+  ghost.style.zIndex=fwd?'1':'3';
+  dim.style.zIndex='2';
+  app.style.zIndex=fwd?'3':'1';
+  app.style.background='var(--bg)';
+  app.style.visibility='';
+  app.style.transform='';
+  if(fwd) app.style.boxShadow=NAV_SHADOW; else ghost.style.boxShadow=NAV_SHADOW;
+  if(ghost.parentNode!==document.body){ document.body.appendChild(ghost); ghost._restore&&ghost._restore(); }
+  document.body.appendChild(dim);
+  if(pin) document.body.appendChild(pin);
+  const left=sw?Math.max(0,1-sw.x/sw.w):1;
+  const opts={duration:Math.max(170,NAV_DUR*left),easing:NAV_EASE,fill:'both'};
+  const from=sw?`translateX(${sw.x}px)`:'translateX(0)';
+  if(sw) ghost.style.transform='';
+  const anims=fwd?[
+    app.animate([{transform:'translateX(100%)'},{transform:'translateX(0)'}],opts),
+    ghost.animate([{transform:'translateX(0)'},{transform:'translateX(-30%)'}],opts),
+    dim.animate([{opacity:0},{opacity:NAV_SHADE}],opts)
+  ]:[
+    ghost.animate([{transform:from},{transform:'translateX(100%)'}],opts),
+    app.animate([{transform:`translateX(${(-30*left).toFixed(2)}%)`},{transform:'translateX(0)'}],opts),
+    dim.animate([{opacity:NAV_SHADE*left},{opacity:0}],opts)
+  ];
+  let done=false;
+  const cleanup=()=>{
+    if(done) return; done=true;
+    for(const a of anims){ try{ a.cancel(); }catch(e){} }
+    ghost.remove(); dim.remove(); if(pin) pin.remove();
+    if(newNav) newNav.style.visibility='';
+    app.style.zIndex=''; app.style.background=''; app.style.boxShadow='';
+    if(_nav.live&&_nav.live.cleanup===cleanup) _nav.live=null;
+  };
+  _nav.live={cleanup};
+  Promise.all(anims.map(a=>a.finished)).then(cleanup,cleanup);
+  // Belt and braces: never leave the copy on screen, even if the WebView
+  // pauses animations (say, the app went to the background mid-slide).
+  setTimeout(cleanup,opts.duration+600);
+}
+
+// Settle a slide at once (another navigation is starting).
+function _navFinish(){ if(_nav.live) _nav.live.cleanup(); }
+
+// ── Swipe from the left edge to go back ──
+function _navBackButton(){
+  const b=app.querySelector('.back-btn');
+  if(!b) return null;
+  const r=b.getBoundingClientRect();
+  return r.width>0&&r.height>0?b:null;
+}
+function _navOverlayOpen(){
+  return !!(state._cmdOpen||state._subOpen||state._airportPicker||document.getElementById('apex-picker-portal'));
+}
+function _navSwipeCancel(s){
+  const a=app.animate([{transform:`translateX(${s.x}px)`},{transform:'translateX(0)'}],
+    {duration:Math.max(140,NAV_DUR*s.x/s.w),easing:NAV_EASE});
+  app.style.transform='';
+  const done=()=>{ app.style.boxShadow=''; app.style.willChange=''; };
+  a.finished.then(done,done);
+}
+function _navSwipeCommit(s){
+  const ghost=_navSnapshot();
+  if(!ghost){ _navSwipeCancel(s); return; }
+  // The copy carries on from where the finger let go; the real screen hides
+  // until the one behind it has been drawn.
+  ghost.style.transform=`translateX(${s.x}px)`;
+  ghost.style.zIndex='3';
+  document.body.appendChild(ghost);
+  ghost._restore();
+  app.style.transform=''; app.style.boxShadow=''; app.style.willChange='';
+  app.style.visibility='hidden';
+  _nav.swipe={ghost,x:s.x,w:s.w,timer:setTimeout(()=>{ if(_nav.swipe) _navRun(); },400)};
+  try{ s.btn.click(); }catch(err){ reportError(err,'swipe-back'); }
+}
+(function navSwipeBack(){
+  const EDGE=24;
+  let g=null;
+  document.addEventListener('touchstart',e=>{
+    g=null;
+    if(!_navAppMode()||_nav.live||_nav.swipe||_nav.pending||e.touches.length!==1) return;
+    const t=e.touches[0], r=app.getBoundingClientRect();
+    if(t.clientX-r.left>EDGE||_navOverlayOpen()) return;
+    const btn=_navBackButton();
+    if(!btn) return;
+    g={x0:t.clientX,y0:t.clientY,btn,drag:false,x:0,v:0,lt:e.timeStamp,w:r.width};
+  },{capture:true,passive:true});
+  document.addEventListener('touchmove',e=>{
+    if(!g) return;
+    const t=e.touches[0], dx=t.clientX-g.x0, dy=t.clientY-g.y0;
+    if(!g.drag){
+      if(Math.abs(dy)>10&&Math.abs(dy)>=Math.abs(dx)){ g=null; return; }
+      if(dx<=8||dx<Math.abs(dy)) return;
+      g.drag=true;
+      app.style.willChange='transform';
+      app.style.boxShadow=NAV_SHADOW;
+    }
+    if(e.cancelable) e.preventDefault();
+    e.stopPropagation();
+    const x=Math.max(0,Math.min(g.w,dx)), dt=Math.max(1,e.timeStamp-g.lt);
+    g.v=(x-g.x)/dt; g.x=x; g.lt=e.timeStamp;
+    app.style.transform=`translateX(${x}px)`;
+  },{capture:true,passive:false});
+  const end=e=>{
+    if(!g) return;
+    const s=g; g=null;
+    if(!s.drag) return;
+    const commit=e.type==='touchend'&&(s.x>s.w*.35||(s.v>.45&&s.x>24));
+    if(commit) _navSwipeCommit(s); else _navSwipeCancel(s);
+  };
+  document.addEventListener('touchend',end,{capture:true});
+  document.addEventListener('touchcancel',end,{capture:true});
+})();
+
+// ── Status bar follows the screen ──
+// Light appearance has light screens, so the clock and battery go dark;
+// the welcome video, the app tour and Concierge stay dark in either theme.
+const STATUS_DARK_SCREENS=new Set(['splash','guide','concierge']);
+let _statusBarStyle='';
+function syncStatusBar(){
+  const cap=window.Capacitor;
+  const sb=cap&&cap.isNativePlatform&&cap.isNativePlatform()&&cap.Plugins&&cap.Plugins.StatusBar;
+  if(!sb||!sb.setStyle) return;
+  // 'DARK' is light text for dark screens, 'LIGHT' dark text for light ones.
+  const style=state.theme==='light'&&!STATUS_DARK_SCREENS.has(state.screen)?'LIGHT':'DARK';
+  if(style===_statusBarStyle) return;
+  _statusBarStyle=style;
+  try{ Promise.resolve(sb.setStyle({style})).catch(()=>{ _statusBarStyle=''; }); }catch(e){ _statusBarStyle=''; }
 }
 
 function mapBg(){return'<div id="map" style="position:absolute;inset:0;z-index:0"></div>';}
@@ -7825,6 +8097,7 @@ function renderNow(){
       </div>`;
     }catch(_){}
   }
+  try{ _navRun(); syncStatusBar(); }catch(err){ reportError(err,'nav'); }
 }
 
 generateMemberNumber();
