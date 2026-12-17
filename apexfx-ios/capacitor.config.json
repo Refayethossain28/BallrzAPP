@@ -1,0 +1,22 @@
+{
+  "appId": "uk.apexvip.apexfx",
+  "appName": "ApexFX",
+  "webDir": "www",
+  "backgroundColor": "#0f1117",
+  "server": {
+    "url": "https://apexfx--apexvip-1b4a9.us-central1.hosted.app",
+    "errorPath": "offline.html",
+    "allowNavigation": [
+      "apexfx--apexvip-1b4a9.us-central1.hosted.app",
+      "*.firebaseapp.com",
+      "*.googleapis.com"
+    ]
+  },
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": true,
+    "backgroundColor": "#0f1117",
+    "preferredContentMode": "mobile",
+    "appendUserAgent": "ApexFXiOS"
+  }
+}

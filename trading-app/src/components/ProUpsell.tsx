@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { Sparkles } from 'lucide-react'
+import { useNativeApp } from '@/lib/native'
 
 // Shown where a Pro feature was asked for but not unlocked.
 export type LockReason = 'signin' | 'pro' | 'limit' | 'unavailable'
@@ -26,8 +27,23 @@ const COPY: Record<LockReason, { title: string; body: string; cta?: string }> = 
   },
 }
 
+// The iPhone app sells nothing (App Store rule 3.1.1), so its copy never
+// invites the user to subscribe.
+const NATIVE_COPY: Partial<Record<LockReason, { title: string; body: string; cta?: string }>> = {
+  signin: {
+    title: 'Sign in for Claude’s AI verdicts',
+    body: 'You’re seeing the free rule-based read. Sign in with an ApexFX Pro account for Claude’s analysis and screenshot trade plans.',
+    cta: 'Sign in',
+  },
+  pro: {
+    title: 'Claude’s AI analysis is part of ApexFX Pro',
+    body: 'You’re seeing the free rule-based read. Claude’s verdicts and screenshot trade plans are available to ApexFX Pro accounts.',
+  },
+}
+
 export default function ProUpsell({ reason, compact = false }: { reason: LockReason; compact?: boolean }) {
-  const c = COPY[reason]
+  const native = useNativeApp()
+  const c = (native && NATIVE_COPY[reason]) || COPY[reason]
   return (
     <div className={`rounded-xl border border-blue-500/30 bg-blue-500/10 ${compact ? 'p-3' : 'p-4'} flex items-start gap-3`}>
       <Sparkles className="w-5 h-5 text-blue-300 shrink-0 mt-0.5" />

@@ -7,8 +7,10 @@ import {
 } from 'firebase/auth'
 import { firebaseAuth } from '@/lib/firebase'
 import { useAuth } from '@/lib/useAuth'
+import { useNativeApp } from '@/lib/native'
 import { UserRound, LogOut, Loader2, CloudUpload } from 'lucide-react'
 import ProPanel from '@/components/ProPanel'
+import DeleteAccount from '@/components/DeleteAccount'
 
 // Sign in / sign up. Accounts sync the trade journal to the cloud so it
 // follows the trader across devices.
@@ -33,6 +35,9 @@ function friendly(err: unknown): string {
 
 export default function AccountPage() {
   const { user, ready } = useAuth()
+  // In the iPhone app: no Google button (Google blocks sign-in inside app
+  // web views) and no invitation to buy Pro.
+  const native = useNativeApp()
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -116,6 +121,7 @@ export default function AccountPage() {
               <LogOut className="w-4 h-4" /> Sign out
             </button>
           </div>
+          <DeleteAccount />
           </div>
         ) : (
           <div className="card p-6 space-y-4">
@@ -127,8 +133,9 @@ export default function AccountPage() {
                 {mode === 'signin' ? 'Sign in to ApexFX' : 'Create your ApexFX account'}
               </h2>
               <p className="text-gray-500 text-xs mt-1">
-                Your trade journal and scoreboard will sync across all your devices,
-                and you can start ApexFX Pro for Claude’s AI analysis.
+                Your trade journal and scoreboard will sync across all your devices{native
+                  ? '.'
+                  : ', and you can start ApexFX Pro for Claude’s AI analysis.'}
               </p>
             </div>
 
@@ -162,13 +169,13 @@ export default function AccountPage() {
               {mode === 'signin' ? 'Sign in' : 'Create account'}
             </button>
 
-            <button
+            {!native && <button
               onClick={() => void google()}
               disabled={busy}
               className="w-full py-3 rounded-xl border border-surface-border text-sm font-semibold text-gray-300 hover:text-white hover:border-gray-500 transition-colors disabled:opacity-50"
             >
               Continue with Google
-            </button>
+            </button>}
 
             <div className="flex items-center justify-between text-xs">
               <button
@@ -185,6 +192,9 @@ export default function AccountPage() {
             </div>
           </div>
         )}
+        <p className="text-center mt-8">
+          <Link href="/privacy" className="text-xs text-gray-500 hover:text-gray-300">Privacy policy</Link>
+        </p>
       </main>
     </div>
   )
