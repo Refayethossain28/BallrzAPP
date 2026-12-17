@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  .chart { left: 80px; right: 80px; top: 360px; height: 640px; overflow: hidden; }
+  .explain { top: 1050px; font-size: 44px; color: #cdd3df; padding: 0 110px; line-height: 1.3; }
+  .rr { left: 110px; right: 110px; top: 1040px; padding: 30px 36px; }
+  .rr .lbl { display: flex; justify-content: space-between; font-size: 30px; color: #9aa3b5; margin: 10px 0 8px; }
+  .rr .bar2 { height: 34px; border-radius: 10px; }
+  .rr .res { margin-top: 22px; font-size: 40px; font-weight: 800; text-align: center; }
+  .big { top: 700px; font-size: 80px; font-weight: 800; line-height: 1.12; padding: 0 90px; letter-spacing: -1px; }
+</style></head>
+<body><div id="stage">
+  <div class="scene" id="s1">
+    <div class="abs center hook">Never enter a trade without these <span class="gold">3 numbers.</span></div>
+  </div>
+
+  <div class="scene" id="s2">
+    <div class="abs center step" id="step"></div>
+    <div class="abs chart card"><div class="pair">USD/JPY<i>1H</i></div><svg id="chart" width="920" height="640"></svg></div>
+    <div class="abs center explain" id="explain"></div>
+    <div class="abs rr card" id="rr">
+      <div class="lbl"><span>Risk: 40 pips</span><span class="sell">to the stop</span></div>
+      <div class="bar2" id="rb" style="background:#ef4444"></div>
+      <div class="lbl"><span>Target: 80 pips</span><span class="buy">to take profit</span></div>
+      <div class="bar2" id="gb" style="background:#22c55e"></div>
+      <div class="res">1 : 2 risk to reward</div>
+    </div>
+  </div>
+
+  <div class="scene" id="s3">
+    <div class="abs center big">ApexFX gives you all three from <span class="gold">one screenshot.</span></div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+riskInit(); ctaInit('Entry, stop and target in seconds')
+const candles = makeCandles([[10, 0.05], [8, -0.06], [12, 0.045]], { seed: 31, endAt: 151.20, noise: 0.09, wick: 0.05 })
+const steps = [
+  [3.0, '<span class="n">1</span>Entry', 'Where you get in.'],
+  [6.6, '<span class="n">2</span>Stop loss', 'Where you’re <span class="sell">wrong</span>, decided <i>before</i> you enter.'],
+  [9.6, '<span class="n">3</span>Take profit', 'Where you <span class="buy">get paid</span>, if price gets there.'],
+  [12.6, 'Then check the maths', ''],
+]
+
+window.render = function (t) {
+  show('s1', t < 3.1); show('s2', t >= 2.7 && t < 15.9); show('s3', t >= 15.6 && t < 17.9)
+  $('s1').style.opacity = window_(t, 0, 3.1, 0.6)
+  $('s1').style.transform = `translateY(${(1 - prog(t, 0, 0.6)) * 60}px)`
+
+  $('s2').style.opacity = window_(t, 2.7, 15.9)
+  const cur = steps.filter(s => t >= s[0]).pop() ?? steps[0]
+  $('step').innerHTML = cur[1]
+  $('explain').innerHTML = cur[2]
+  $('explain').style.opacity = prog(t, cur[0], cur[0] + 0.5) * (t < 12.6 ? 1 : 0)
+
+  const pE = prog(t, 4.2, 5.0), pS = prog(t, 7.0, 7.8), pT = prog(t, 10.0, 10.8)
+  drawChart($('chart'), candles, Math.round(candles.length * prog(t, 3.0, 4.6)), {
+    W: 920, H: 640, range: [150.70, 152.10],
+    zones: [{ from: 151.20, to: 150.80, col: '#ef4444', p: pS }, { from: 151.20, to: 152.00, col: '#22c55e', p: pT }],
+    levels: [
+      { v: 152.00, col: '#22c55e', label: 'Take profit 152.00', left: true, p: pT },
+      { v: 151.20, col: '#60a5fa', label: 'Entry 151.20', left: true, p: pE },
+      { v: 150.80, col: '#ef4444', label: 'Stop loss 150.80', left: true, p: pS },
+    ],
+  })
+
+  const rr = prog(t, 12.8, 13.5)
+  $('rr').style.opacity = rr
+  $('rb').style.width = `${33 * prog(t, 13.2, 13.9)}%`
+  $('gb').style.width = `${66 * prog(t, 13.6, 14.4)}%`
+
+  $('s3').style.opacity = window_(t, 15.6, 17.9)
+  ctaRender(t, 17.6)
+}
+window.render(0)
+</script>
+</body></html>

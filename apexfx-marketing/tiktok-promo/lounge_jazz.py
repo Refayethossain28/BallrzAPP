@@ -7,10 +7,18 @@ a light touch, a large warm room, a whisper of cymbal, and a soft level
 Everything is synthesised here from scratch (no samples, no borrowed melody),
 so the track is ours to use. Writes lounge_jazz.wav (44.1 kHz stereo).
 
-    python3 lounge_jazz.py
+    python3 lounge_jazz.py [--transpose N] [--seed S] [--out file.wav]
 """
+import argparse
 import wave
 import numpy as np
+
+# Variations for a video series: a different key and humanisation per video.
+_ap = argparse.ArgumentParser()
+_ap.add_argument('--transpose', type=int, default=0, help='semitones (e.g. -2 = Eb)')
+_ap.add_argument('--seed', type=int, default=42)
+_ap.add_argument('--out', default='lounge_jazz.wav')
+ARGS = _ap.parse_args()
 
 SR = 44100
 BPM = 72
@@ -18,14 +26,14 @@ BEAT = 60 / BPM               # 0.625 s
 BAR = 4 * BEAT                # 3.33 s → 6 bars = 20 s
 DUR = 20.0
 SWING = 0.62                  # off-beat eighth lands at 62% of the beat
-rng = np.random.default_rng(42)
+rng = np.random.default_rng(ARGS.seed)
 
 def hz(midi):
     return 440.0 * 2 ** ((midi - 69) / 12)
 
 def note_name(n):
     names = {'C': 0, 'Db': 1, 'D': 2, 'Eb': 3, 'E': 4, 'F': 5, 'Gb': 6, 'G': 7, 'Ab': 8, 'A': 9, 'Bb': 10, 'B': 11}
-    return 12 * (int(n[-1]) + 1) + names[n[:-1]]
+    return 12 * (int(n[-1]) + 1) + names[n[:-1]] + ARGS.transpose
 
 def chord(*names):
     return [note_name(n) for n in names]
@@ -210,9 +218,9 @@ hush *= 10 ** (-70 / 20) / np.sqrt(np.mean(hush ** 2))
 out += hush * fade[:, None]
 out = np.clip(out, -0.95, 0.95)
 
-with wave.open('lounge_jazz.wav', 'wb') as w:
+with wave.open(ARGS.out, 'wb') as w:
     w.setnchannels(2)
     w.setsampwidth(2)
     w.setframerate(SR)
     w.writeframes((out * 32767).astype('<i2').tobytes())
-print('wrote lounge_jazz.wav', f'{len(out) / SR:.1f}s')
+print('wrote', ARGS.out, f'{len(out) / SR:.1f}s')

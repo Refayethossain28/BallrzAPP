@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  .tf { left: 110px; right: 110px; height: 300px; overflow: hidden; }
+  .tf .tag { position: absolute; right: 26px; top: 18px; font-size: 28px; font-weight: 700; z-index: 2;
+    padding: 4px 16px; border-radius: 999px; background: #0f1117; border: 2px solid #2a3044; }
+  .tf .scan { top: 0; }
+  .align { position: absolute; left: 36px; right: 36px; top: 150px; padding: 30px 34px; }
+  .align h4 { margin: 0 0 18px; font-size: 30px; color: #9aa3b5; font-weight: 600; }
+  .align .ln { display: flex; align-items: center; gap: 18px; font-size: 34px; padding: 14px 0;
+    border-top: 2px solid #1d2233; }
+  .align .ln b { width: 110px; } .align .ln .ok { margin-left: auto; color: #22c55e; font-weight: 800; }
+  .big { top: 700px; font-size: 84px; font-weight: 800; line-height: 1.1; padding: 0 90px; letter-spacing: -1px; }
+</style></head>
+<body><div id="stage">
+  <div class="scene" id="s1">
+    <div class="abs center hook">Checking one timeframe?</div>
+    <div class="abs center sub" style="top:960px;font-size:52px;color:#e6c27a;font-weight:700">That’s half the picture.</div>
+  </div>
+
+  <div class="scene" id="s2">
+    <div class="abs center step" id="step2">Screenshot all three</div>
+    <div class="abs tf card" id="c0" style="top:330px"><div class="pair">GBP/USD<i>4H</i></div><span class="tag gold">Trend</span><svg id="g0" width="860" height="300"></svg><div class="scan" id="k0"></div></div>
+    <div class="abs tf card" id="c1" style="top:670px"><div class="pair">GBP/USD<i>1H</i></div><span class="tag gold">Pullback</span><svg id="g1" width="860" height="300"></svg><div class="scan" id="k1"></div></div>
+    <div class="abs tf card" id="c2" style="top:1010px"><div class="pair">GBP/USD<i>15M</i></div><span class="tag gold">Entry</span><svg id="g2" width="860" height="300"></svg><div class="scan" id="k2"></div></div>
+  </div>
+
+  <div class="scene" id="s3">
+    <div class="abs center step">One plan from all three</div>
+    <div class="abs phone" id="phone">
+      <div class="bar"><div class="fx">FX</div><div><b>ApexFX</b><small>3 screenshots analysed</small></div></div>
+      <div class="align card" id="align">
+        <h4>Timeframe check</h4>
+        <div class="ln" id="a0"><b>4H</b><span>Uptrend intact</span><span class="ok">✓</span></div>
+        <div class="ln" id="a1"><b>1H</b><span>Pullback to support</span><span class="ok">✓</span></div>
+        <div class="ln" id="a2"><b>15M</b><span>Turning back up</span><span class="ok">✓</span></div>
+      </div>
+      <div class="plan card" id="plan"></div>
+    </div>
+  </div>
+
+  <div class="scene" id="s4">
+    <div class="abs center big">Up to 3 screenshots.<br><span class="gold">One plan.</span></div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+riskInit(); ctaInit('Reads up to 3 timeframes at once')
+const charts = [
+  makeCandles([[26, 0.0007]], { seed: 21, endAt: 1.2725, noise: 0.0012, wick: 0.0005 }),
+  makeCandles([[14, 0.0004], [12, -0.00032]], { seed: 22, endAt: 1.2706, noise: 0.0005, wick: 0.0002 }),
+  makeCandles([[14, -0.00018], [12, 0.00026]], { seed: 23, endAt: 1.2712, noise: 0.00022, wick: 0.0001 }),
+]
+$('plan').innerHTML = planCardHTML({ side: 'BUY', pair: 'GBP/USD', entry: '1.2712', tp: '1.2766', sl: '1.2685', rr: '1 : 2.0' })
+
+window.render = function (t) {
+  show('s1', t < 3.1); show('s2', t >= 2.8 && t < 10.1); show('s3', t >= 9.8 && t < 15.9)
+  show('s4', t >= 15.6 && t < 17.9)
+  $('s1').style.opacity = window_(t, 0, 3.1, 0.6)
+  $('s1').style.transform = `translateY(${(1 - prog(t, 0, 0.6)) * 60}px)`
+
+  $('s2').style.opacity = window_(t, 2.8, 10.1)
+  $('step2').innerHTML = t < 7.4 ? 'Screenshot all three' : 'AI reads them together'
+  charts.forEach((c, i) => {
+    const a = 3.2 + i * 1.2, k = prog(t, a, a + 0.6)
+    $('c' + i).style.opacity = k
+    $('c' + i).style.transform = `translateX(${(1 - k) * (i % 2 ? 120 : -120)}px)`
+    drawChart($('g' + i), c, Math.round(c.length * prog(t, a + 0.2, a + 1.4)), { W: 860, H: 300 })
+    const scanning = t >= 7.6 && t < 9.6
+    show('k' + i, scanning)
+    $('k' + i).style.top = `${(((t - 7.6) / 0.9 + i * 0.3) % 1) * 290}px`
+  })
+
+  const pin = prog(t, 9.8, 10.5)
+  $('s3').style.opacity = pin * (1 - prog(t, 15.4, 15.9))
+  $('phone').style.transform = `translateY(${(1 - pin) * 200}px) scale(${0.96 + 0.04 * pin})`
+  ;['a0', 'a1', 'a2'].forEach((id, i) => { const k = prog(t, 10.6 + i * 0.45, 11.0 + i * 0.45); $(id).style.opacity = k })
+  const pl = prog(t, 12.2, 12.9)
+  $('plan').style.opacity = pl; $('plan').style.transform = `translateY(${(1 - pl) * 120}px)`
+
+  $('s4').style.opacity = window_(t, 15.6, 17.9)
+  ctaRender(t, 17.6)
+}
+window.render(0)
+</script>
+</body></html>

@@ -1,0 +1,45 @@
+/* Shared look for the ApexFX TikTok series (1080×1920). Content stays inside
+   TikTok's safe area: roughly x 80–940, y 160–1560. */
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #07090f;
+  font-family: 'Inter', sans-serif; color: #fff; }
+#stage { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 30%, #151a2b 0%, #07090f 70%); }
+.abs { position: absolute; }
+.center { left: 0; right: 0; text-align: center; }
+.scene { position: absolute; inset: 0; display: none; }
+.gold { color: #e6c27a; }
+.buy { color: #22c55e; } .sell { color: #ef4444; } .muted { color: #9aa3b5; }
+.hook { top: 560px; font-size: 100px; font-weight: 800; line-height: 1.08; letter-spacing: -2px; padding: 0 80px; }
+.sub { top: 920px; font-size: 44px; color: #9aa3b5; font-weight: 500; padding: 0 100px; }
+.step { top: 200px; font-size: 54px; font-weight: 700; padding: 0 80px; }
+.step .n { display: inline-block; width: 76px; height: 76px; line-height: 76px; border-radius: 50%;
+  background: #2563eb; margin-right: 22px; font-size: 42px; vertical-align: middle; }
+.phone { left: 165px; top: 340px; width: 750px; height: 1080px; border-radius: 64px; background: #0f1117;
+  border: 3px solid #2a3044; box-shadow: 0 40px 120px rgba(0,0,0,.6); overflow: hidden; }
+.bar { height: 120px; display: flex; align-items: center; padding: 0 44px; gap: 20px; border-bottom: 2px solid #1d2233; }
+.fx { width: 64px; height: 64px; border-radius: 16px; background: #2563eb; display: flex; align-items: center;
+  justify-content: center; font-weight: 800; font-size: 28px; }
+.bar b { font-size: 36px; } .bar small { display: block; color: #7d869a; font-size: 24px; font-weight: 500; }
+.card { background: #121624; border: 2px solid #1d2233; border-radius: 28px; }
+.chartbox { position: absolute; left: 36px; right: 36px; top: 150px; height: 540px; overflow: hidden; }
+.pair { position: absolute; left: 28px; top: 20px; font-size: 30px; font-weight: 700; z-index: 2; }
+.pair i { font-style: normal; color: #7d869a; font-weight: 500; margin-left: 10px; }
+.scan { position: absolute; left: 0; right: 0; height: 6px; background: linear-gradient(90deg, transparent, #60a5fa, transparent);
+  box-shadow: 0 0 40px 10px rgba(96,165,250,.45); display: none; }
+.plan { position: absolute; left: 36px; right: 36px; top: 720px; padding: 28px 34px; }
+.plan .top { display: flex; align-items: center; gap: 18px; }
+.badge { border-radius: 14px; padding: 6px 18px; font-weight: 800; font-size: 32px; border: 2px solid; }
+.badge.BUY { background: rgba(34,197,94,.15); color: #22c55e; border-color: rgba(34,197,94,.4); }
+.badge.SELL { background: rgba(239,68,68,.15); color: #ef4444; border-color: rgba(239,68,68,.4); }
+.plan .top b { font-size: 34px; }
+.ex { margin-left: auto; color: #7d869a; font-size: 22px; border: 2px solid #2a3044; border-radius: 999px; padding: 4px 14px; }
+.rows { margin-top: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.row { background: #0f1117; border-radius: 18px; padding: 14px 20px; }
+.row small { display: block; color: #7d869a; font-size: 22px; } .row b { font-size: 34px; }
+.row.tp b { color: #22c55e; } .row.sl b { color: #ef4444; }
+.risk { top: 1475px; font-size: 26px; color: #6b7386; padding: 0 140px; line-height: 1.4; }
+.cta-icon { left: 390px; top: 470px; width: 300px; height: 300px; border-radius: 66px; }
+.cta-brand { top: 820px; font-size: 96px; font-weight: 800; letter-spacing: 10px; }
+.cta-line { top: 980px; font-size: 52px; font-weight: 700; padding: 0 80px; }
+.cta-sub { top: 1070px; font-size: 40px; color: #9aa3b5; }
+.cta-pill { left: 290px; width: 500px; top: 1180px; height: 110px; border-radius: 999px; background: #2563eb;
+  font-size: 44px; font-weight: 800; display: flex; align-items: center; justify-content: center; }

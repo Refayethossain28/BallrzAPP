@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  .why { left: 120px; right: 120px; top: 560px; padding: 44px 48px; }
+  .why h3 { margin: 0 0 18px; font-size: 40px; }
+  .why p { margin: 0; font-size: 40px; line-height: 1.35; color: #cdd3df; }
+</style></head>
+<body><div id="stage">
+  <div class="scene" id="s1">
+    <div class="abs center hook">The AI said <span class="sell">SELL</span>.</div>
+    <div class="abs center sub">Here’s exactly why.</div>
+  </div>
+
+  <div class="scene" id="s2">
+    <div class="abs center step" id="step"></div>
+    <div class="abs phone" id="phone">
+      <div class="bar"><div class="fx">FX</div><div><b>ApexFX</b><small>Screenshot Analyzer</small></div></div>
+      <div class="chartbox card"><div class="pair">XAU/USD<i>4H</i></div><svg id="chart" width="678" height="540"></svg>
+        <div class="scan" id="scan"></div></div>
+      <div class="plan card" id="plan"></div>
+    </div>
+  </div>
+
+  <div class="scene" id="s3">
+    <div class="abs center step" style="top:330px">And what would prove it <span class="gold">wrong</span></div>
+    <div class="abs why card" id="why">
+      <h3 class="sell">Invalidation</h3>
+      <p>A 4-hour close above <b>2,342.20</b> breaks the pattern of lower highs. The stop loss sits there, so a wrong call costs a planned amount, not a surprise.</p>
+    </div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+riskInit(); ctaInit('AI trade plans, with the reasoning')
+const candles = makeCandles([[6, 4.0], [6, -5.0], [4, 3.2], [6, -4.4], [4, 2.4], [4, -1.8]],
+  { seed: 11, endAt: 2331.4, noise: 3.0, wick: 2.2 })
+$('plan').innerHTML = planCardHTML({ side: 'SELL', pair: 'XAU/USD', entry: '2,331.40', tp: '2,309.80', sl: '2,342.20', rr: '1 : 2.0' })
+
+window.render = function (t) {
+  show('s1', t < 3.1); show('s2', t >= 2.6 && t < 15.9); show('s3', t >= 15.4 && t < 17.9)
+  $('s1').style.opacity = window_(t, 0, 3.1, 0.6)
+  $('s1').style.transform = `translateY(${(1 - prog(t, 0, 0.6)) * 60}px)`
+
+  const pin = prog(t, 2.6, 3.3)
+  $('s2').style.opacity = pin * (1 - prog(t, 15.4, 15.9))
+  $('phone').style.transform = `translateY(${(1 - pin) * 200}px) scale(${0.96 + 0.04 * pin})`
+  $('step').innerHTML = t < 6 ? 'Reading the 4H chart' : t < 8.6 ? '<span class="n">1</span>Lower highs' :
+    t < 10.8 ? '<span class="n">2</span>Sellers defend <span class="gold">2,340</span>' : '<span class="n">3</span>The plan'
+
+  const lv = prog(t, 11.2, 12.0)
+  drawChart($('chart'), candles, Math.round(candles.length * prog(t, 3.1, 5.6)), {
+    range: [2304, 2380],
+    marks: [5, 15, 25].map((i, j) => ({ i, at: 'h', col: '#e6c27a', p: prog(t, 6.2 + j * 0.5, 6.7 + j * 0.5) })),
+    zones: [{ from: 2338, to: 2344, col: '#ef4444', p: prog(t, 8.8, 9.6) }],
+    levels: [
+      { v: 2342.2, col: '#ef4444', label: 'SL 2,342.20', left: true, p: lv },
+      { v: 2331.4, col: '#60a5fa', label: 'Entry 2,331.40', left: true, p: lv },
+      { v: 2309.8, col: '#22c55e', label: 'TP 2,309.80', left: true, p: lv },
+    ],
+  })
+  const scanning = t >= 5.6 && t < 6.2
+  show('scan', scanning); $('scan').style.top = `${((t - 5.6) / 0.6) * 520 + 10}px`
+  const pl = prog(t, 11.6, 12.3)
+  $('plan').style.opacity = pl; $('plan').style.transform = `translateY(${(1 - pl) * 120}px)`
+
+  const s3 = window_(t, 15.4, 17.9)
+  $('s3').style.opacity = s3; $('why').style.transform = `translateY(${(1 - prog(t, 15.6, 16.3)) * 80}px)`
+  ctaRender(t, 17.6)
+}
+window.render(0)
+</script>
+</body></html>
