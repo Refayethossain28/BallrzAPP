@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { authedFetch } from '@/lib/apiFetch'
 import { usePro, type PlanId } from '@/lib/usePro'
+import { useNativeApp } from '@/lib/native'
 import { Sparkles, Check, Loader2, CreditCard } from 'lucide-react'
 
 // ApexFX Pro: status, start/resume a subscription (Stripe Checkout) and
@@ -26,6 +27,9 @@ function fmtDate(ms: number | null | undefined): string {
 
 export default function ProPanel() {
   const { pro, refresh } = usePro()
+  // In the iPhone app nothing is sold and nothing links to billing
+  // (App Store rule 3.1.1); Pro bought on the web still works there.
+  const native = useNativeApp()
   const [busy, setBusy] = useState<'checkout' | 'portal' | null>(null)
   const [plan, setPlan] = useState<PlanId>('monthly')
   const [error, setError] = useState<string | null>(null)
@@ -96,17 +100,21 @@ export default function ProPanel() {
               : pro.comp
               ? 'You have complimentary Pro. No billing.'
               : trialing && pro.trialEnd
-              ? `Your free trial runs until ${fmtDate(pro.trialEnd)}, then ${myPlanLabel}.`
+              ? native
+                ? `Your free trial runs until ${fmtDate(pro.trialEnd)}.`
+                : `Your free trial runs until ${fmtDate(pro.trialEnd)}, then ${myPlanLabel}.`
               : pro.cancelAtPeriodEnd
                 ? `Cancelled — Pro stays on until ${fmtDate(pro.periodEnd)}.`
-                : `Renews on ${fmtDate(pro.periodEnd)} at ${myPlanLabel}.`}
+                : native
+                  ? `Renews on ${fmtDate(pro.periodEnd)}.`
+                  : `Renews on ${fmtDate(pro.periodEnd)} at ${myPlanLabel}.`}
           </p>
-          {pastDue && (
+          {pastDue && !native && (
             <p className="text-yellow-400 text-xs">
               Your last payment didn’t go through. Update your card to keep Pro.
             </p>
           )}
-          {((!pro.comp && !pro.owner) || pro.hasBillingAccount) && <button
+          {!native && ((!pro.comp && !pro.owner) || pro.hasBillingAccount) && <button
             onClick={() => void go('portal')}
             disabled={busy !== null}
             className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-surface-border text-sm text-gray-300 hover:text-white hover:border-gray-500 transition-colors disabled:opacity-50"
@@ -114,6 +122,17 @@ export default function ProPanel() {
             {busy === 'portal' ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
             Manage billing
           </button>}
+        </>
+      ) : native ? (
+        <>
+          <ul className="space-y-2">
+            {FEATURES.map(f => (
+              <li key={f} className="flex items-start gap-2 text-sm text-gray-300">
+                <Check className="w-4 h-4 text-buy shrink-0 mt-0.5" /> {f}
+              </li>
+            ))}
+          </ul>
+          <p className="text-gray-400 text-sm">ApexFX Pro isn’t available to buy in this app.</p>
         </>
       ) : !pro.billingEnabled ? (
         <p className="text-gray-400 text-sm">Subscriptions are coming soon.</p>

@@ -1,14 +1,19 @@
 'use client'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { computeStats, type JournalEntry, type TradeOutcome } from '@/lib/journal'
-import { loadEntries, markOutcome, deleteEntry, clearAll } from '@/lib/journalStore'
+import { loadEntries, subscribeEntries, markOutcome, deleteEntry, clearAll } from '@/lib/journalStore'
 import { useAuth } from '@/lib/useAuth'
 import PushToggle from '@/components/PushToggle'
 import { Trash2, BookOpen, Cloud, CloudOff, Zap } from 'lucide-react'
 
-// Trade journal + scoreboard. Entries live in this device's localStorage —
-// every analysis is saved automatically; outcomes are marked by the trader.
+// Trade journal + scoreboard. Every analysis is saved automatically. Signed
+// in, the journal is live: it follows the cloud copy, so outcomes settled by
+// the server or on another device appear without a reload. While the page is
+// open it also re-checks open trades against prices every few minutes and
+// whenever the app comes back to the foreground.
+
+const RESCORE_MS = 5 * 60 * 1000
 
 const OUTCOME_OPTIONS: Array<{ value: TradeOutcome; label: string; tone: string }> = [
   { value: 'open', label: 'Open', tone: 'text-blue-300 border-blue-500/50 bg-blue-600/20' },
@@ -30,11 +35,16 @@ export default function JournalPage() {
   const [entries, setEntries] = useState<JournalEntry[]>([])
   const [loaded, setLoaded] = useState(false)
   const [autoScored, setAutoScored] = useState<number | null>(null)
+  // Latest entries for the timers, and a guard so checks never overlap.
+  const entriesRef = useRef<JournalEntry[]>([])
+  const scoringRef = useRef(false)
+  useEffect(() => { entriesRef.current = entries }, [entries])
 
   // Auto-score open trades against real price history whenever the journal opens.
   const autoScore = useCallback(async (current: JournalEntry[]) => {
     const open = current.filter(e => e.verdict !== 'NEUTRAL' && e.outcome === 'open')
-    if (open.length === 0) return
+    if (open.length === 0 || scoringRef.current) return
+    scoringRef.current = true
     try {
       const res = await fetch('/api/score-trades', {
         method: 'POST',
@@ -59,21 +69,46 @@ export default function JournalPage() {
       const reloaded = await loadEntries()
       setEntries(reloaded)
       const settled = hits.filter(h => reloaded.find(e => e.id === h.id)?.outcome === h.outcome).length
-      if (settled > 0) setAutoScored(settled)
-    } catch { /* scoring is best-effort */ }
+      if (settled > 0) setAutoScored(n => (n ?? 0) + settled)
+    } catch { /* scoring is best-effort */ } finally {
+      scoringRef.current = false
+    }
   }, [])
 
   useEffect(() => {
     if (!ready) return
     let cancelled = false
-    ;(async () => {
-      const loadedEntries = await loadEntries()
+    let first = true
+    const show = (list: JournalEntry[]) => {
       if (cancelled) return
-      setEntries(loadedEntries)
+      setEntries(list)
       setLoaded(true)
-      void autoScore(loadedEntries)
-    })()
-    return () => { cancelled = true }
+      if (first) { first = false; void autoScore(list) }
+    }
+    const loadOnce = () => { void loadEntries().then(show).catch(() => setLoaded(true)) }
+
+    // Signed in: follow the cloud copy live. Signed out (or if listening
+    // fails): load once; the timers below keep it fresh.
+    const unsubscribe = subscribeEntries(show, err => {
+      console.error('Journal live updates stopped:', err)
+      loadOnce()
+    })
+    if (!unsubscribe) loadOnce()
+
+    // Re-check open trades every few minutes and on return to the app.
+    const recheck = () => {
+      if (document.visibilityState !== 'visible') return
+      if (unsubscribe) void autoScore(entriesRef.current)
+      else void loadEntries().then(list => { show(list); void autoScore(list) })
+    }
+    const timer = window.setInterval(recheck, RESCORE_MS)
+    document.addEventListener('visibilitychange', recheck)
+    return () => {
+      cancelled = true
+      unsubscribe?.()
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', recheck)
+    }
   }, [ready, user, autoScore])
 
   const stats = computeStats(entries)

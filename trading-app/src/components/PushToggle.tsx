@@ -4,6 +4,7 @@ import { doc, setDoc, deleteDoc } from 'firebase/firestore'
 import { firestore } from '@/lib/firebase'
 import { useAuth } from '@/lib/useAuth'
 import { usePro } from '@/lib/usePro'
+import { useNativeApp } from '@/lib/native'
 import Link from 'next/link'
 import { Bell, BellOff, BellRing, Loader2 } from 'lucide-react'
 
@@ -33,6 +34,7 @@ export default function PushToggle() {
   const { user } = useAuth()
   const { pro } = usePro()
   const [state, setState] = useState<PushState>('checking')
+  const native = useNativeApp()
 
   useEffect(() => {
     if (!user) return
@@ -55,7 +57,8 @@ export default function PushToggle() {
     })()
   }, [user])
 
-  if (!user || state === 'checking' || !pro) return null
+  // iOS app web views can't receive web push.
+  if (native || !user || state === 'checking' || !pro) return null
 
   const pill = 'inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border transition-colors'
 

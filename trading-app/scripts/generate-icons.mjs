@@ -36,20 +36,24 @@ function chunk(type, data) {
   return Buffer.concat([len, typeBuf, data, crc])
 }
 
-function encodePNG(width, height, rgba) {
+// opaque: write RGB with no alpha channel (App Store icons must not have one).
+function encodePNG(width, height, rgba, opaque = false) {
   const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
   const ihdr = Buffer.alloc(13)
   ihdr.writeUInt32BE(width, 0)
   ihdr.writeUInt32BE(height, 4)
   ihdr[8] = 8 // bit depth
-  ihdr[9] = 6 // color type RGBA
+  ihdr[9] = opaque ? 2 : 6 // color type RGB or RGBA
   // 10-12 default (deflate, no filter, no interlace)
   // add filter byte (0) per scanline
-  const stride = width * 4
+  const ch = opaque ? 3 : 4
+  const stride = width * ch
   const raw = Buffer.alloc((stride + 1) * height)
   for (let y = 0; y < height; y++) {
     raw[y * (stride + 1)] = 0
-    rgba.copy(raw, y * (stride + 1) + 1, y * stride, y * stride + stride)
+    for (let x = 0; x < width; x++) {
+      rgba.copy(raw, y * (stride + 1) + 1 + x * ch, (y * width + x) * 4, (y * width + x) * 4 + ch)
+    }
   }
   const idat = zlib.deflateSync(raw, { level: 9 })
   return Buffer.concat([
@@ -63,7 +67,7 @@ function encodePNG(width, height, rgba) {
 // --- drawing ---
 // All geometry lives in the splash monogram's 120x120 viewBox space and is
 // scaled about the center; `scale` < 1 shrinks the mark (maskable safe zone).
-function drawIcon(size, scale) {
+export function drawIcon(size, scale, opaque = false) {
   const W = size
   const H = size
   const px = Buffer.alloc(W * H * 4)
@@ -164,9 +168,11 @@ function drawIcon(size, scale) {
   seg(83, 32, 90, 32, w, cream)
   seg(90, 32, 90, 39, w, cream)
 
-  return encodePNG(W, H, px)
+  return encodePNG(W, H, px, opaque)
 }
 
+// Only write the PWA icons when run directly (apexfx-ios imports drawIcon).
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
 fs.mkdirSync(OUT_DIR, { recursive: true })
 const targets = [
   ['icon-192.png', 192, 0.98],
@@ -177,4 +183,5 @@ const targets = [
 for (const [name, size, scale] of targets) {
   fs.writeFileSync(path.join(OUT_DIR, name), drawIcon(size, scale))
   console.log('wrote', path.relative(path.join(__dirname, '..'), path.join(OUT_DIR, name)))
+}
 }

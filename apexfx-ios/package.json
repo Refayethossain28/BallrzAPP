@@ -1,0 +1,16 @@
+{
+  "name": "apexfx-ios",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ApexFX — iPhone app. A Capacitor shell that loads the live ApexFX site (Firebase App Hosting).",
+  "scripts": {
+    "icons": "node make-icons.mjs",
+    "sync": "npm run icons && npx cap sync ios",
+    "open": "npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/cli": "^8.5.0",
+    "@capacitor/core": "^8.5.0",
+    "@capacitor/ios": "^8.5.0"
+  }
+}
