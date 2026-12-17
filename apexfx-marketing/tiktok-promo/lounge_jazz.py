@@ -2,7 +2,7 @@
 
 Mixed to sit in the background, like a pianist across a quiet luxury lounge:
 a light touch, a large warm room, a whisper of cymbal, and a soft level
-(about -26 LUFS).
+(about -32 LUFS).
 
 Everything is synthesised here from scratch (no samples, no borrowed melody),
 so the track is ours to use. Writes lounge_jazz.wav (44.1 kHz stereo).
@@ -198,8 +198,8 @@ out = out[: int(SR * DUR)]
 t = np.arange(len(out)) / SR
 fade = np.clip(t / 0.3, 0, 1) * np.clip((DUR - t) / 1.2, 0, 1)
 out *= fade[:, None]
-# Background level: scale to a quiet RMS (≈ -26 LUFS for this material).
-TARGET_RMS_DB = -28.5
+# Background level: scale to a quiet RMS (≈ -32 LUFS for this material).
+TARGET_RMS_DB = -34.5
 rms = np.sqrt(np.mean(out ** 2))
 out *= 10 ** (TARGET_RMS_DB / 20) / rms
 
@@ -207,7 +207,7 @@ out *= 10 ** (TARGET_RMS_DB / 20) / rms
 # Brown noise minus its slow drift (a moving average) = a soft low hush.
 hush = np.cumsum(rng.normal(0, 1, (len(out), 2)), axis=0)
 hush -= np.stack([np.convolve(hush[:, c], np.ones(2048) / 2048, mode='same') for c in range(2)], axis=1)
-hush *= 10 ** (-58 / 20) / np.sqrt(np.mean(hush ** 2))
+hush *= 10 ** (-64 / 20) / np.sqrt(np.mean(hush ** 2))
 out += hush * fade[:, None]
 out = np.clip(out, -0.95, 0.95)
 

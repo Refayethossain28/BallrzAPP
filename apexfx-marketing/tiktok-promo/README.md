@@ -2,7 +2,7 @@
 
 `apexfx-tiktok.mp4` is ready to upload. Its music is an original lounge-jazz
 piano piece synthesised by `lounge_jazz.py` (no samples or borrowed melody),
-so it's free to use. Mixed quietly (about -26 LUFS) as background music.
+so it's free to use. Mixed quietly (about -32 LUFS) as background music.
 
 To change it, edit `promo.template.html` (its `render(t)` draws the frame at
 time `t` seconds), then from this folder:
