@@ -5122,7 +5122,7 @@ profile: () => {
       <div style="width:36px;height:36px;border-radius:11px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold-ink)">${lineIcon('music',17)}</div>
       <div style="flex:1;min-width:0">
         <div style="font-size:15px;font-weight:700;margin-bottom:2px">Lounge music</div>
-        <div style="font-size:12px;color:var(--fg-3);line-height:1.45">Soft piano jazz while the app is open. Follows your phone's silent switch.</div>
+        <div style="font-size:12px;color:var(--fg-3);line-height:1.45">Soft piano jazz in the background while you're signed in. Follows your phone's silent switch.</div>
       </div>
       <button type="button" class="tgl${musicOn()?' on':''}" role="switch" aria-checked="${musicOn()}" aria-label="Lounge music" onclick="toggleMusic()"></button>
     </div>
@@ -7634,18 +7634,25 @@ function fmtCard(el){let v=el.value.replace(/\D/g,'').slice(0,16);el.value=v.rep
 function fmtExpiry(el){let v=el.value.replace(/\D/g,'').slice(0,4);if(v.length>2)v=v.slice(0,2)+' / '+v.slice(2);el.value=v;}
 function removeCard(id){state.cards=state.cards.filter(c=>c.id!==id);render();}
 // ── Lounge music ──────────────────────────────────────────────────────────
-// Original piano jazz composed live by apexvip-lounge.js while the app is
-// open. On by default in the iPhone app (and a home-screen install), off in a
-// browser; the guest's own choice is kept. It stops when the app goes to the
-// background and while the concierge microphone is listening.
+// Original piano jazz composed live by apexvip-lounge.js while a client is
+// signed in. On by default in the iPhone app (and a home-screen install), off
+// in a browser; the client's own choice is kept. It stops on sign-out, when
+// the app goes to the background and while the concierge microphone listens.
 const MUSIC_KEY='apexvip_music';
 function musicOn(){
   let v=null; try{ v=localStorage.getItem(MUSIC_KEY); }catch(_){}
   return v===null ? NAV_IN_APP : v==='1';
 }
+// Signed-in clients only: not on the splash or sign-in screens, and not for
+// anonymous viewers of a shared tracking link.
+function musicSignedIn(){
+  if(!state.user) return false;
+  return !FIREBASE_ENABLED || !!(auth.currentUser && !auth.currentUser.isAnonymous);
+}
+function musicShouldPlay(){ return musicOn() && musicSignedIn() && !document.hidden && !_voiceRecording; }
 function musicSync(){
   if(typeof ApexLounge==='undefined') return;
-  if(musicOn() && !document.hidden && !_voiceRecording) ApexLounge.start(); else ApexLounge.stop();
+  if(musicShouldPlay()) ApexLounge.start(); else ApexLounge.stop();
 }
 function toggleMusic(){
   const on=!musicOn();
@@ -7659,7 +7666,7 @@ window.addEventListener('pagehide',()=>{ if(typeof ApexLounge!=='undefined') Ape
 window.addEventListener('pageshow',musicSync);
 // iPhone only lets audio start from a tap, so each tap retries until it plays.
 ['pointerdown','touchend','keydown'].forEach(t=>document.addEventListener(t,()=>{
-  if(typeof ApexLounge!=='undefined' && !ApexLounge.running && musicOn() && !document.hidden && !_voiceRecording) ApexLounge.start();
+  if(typeof ApexLounge!=='undefined' && !ApexLounge.running && musicShouldPlay()) ApexLounge.start();
 },{capture:true,passive:true}));
 setTimeout(musicSync,0);
 
@@ -7674,7 +7681,7 @@ function toggleTheme(){
       :'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:16}).addTo(mapInstance);
   }else{render();}
 }
-function signOut(){try{const FA=_nativeAuthPlugin();if(FA)FA.signOut().catch(function(){});}catch(_){}if(FIREBASE_ENABLED)auth.signOut();else{state.user=null;go('splash');}}
+function signOut(){try{const FA=_nativeAuthPlugin();if(FA)FA.signOut().catch(function(){});}catch(_){}if(FIREBASE_ENABLED)auth.signOut();else{state.user=null;musicSync();go('splash');}}
 
 async function useMyLocation(inputId){
   const input=document.getElementById(inputId);
@@ -7741,6 +7748,7 @@ if(FIREBASE_ENABLED){
         const _emailName=(user.email||'').split('@')[0];
         state.user={uid:user.uid,name:p.name||user.displayName||_emailName||'Guest',email:user.email||'',phone:p.phone||''};
       }catch(e){const _emailName=(user.email||'').split('@')[0];state.user={uid:user.uid,name:user.displayName||_emailName||'Guest',email:user.email||'',phone:''};}
+      musicSync();
       ensureSubscription();
       if(_unsub)_unsub();
       _unsub=db.collection('bookings').where('clientId','==',user.uid)
@@ -7864,6 +7872,7 @@ if(FIREBASE_ENABLED){
       });
     }else{
       state.user=null;
+      musicSync();
       forgetStripeCheckout();
       if(_unsub){_unsub();_unsub=null;}
       if(state._coinUnsub){state._coinUnsub();state._coinUnsub=null;}
