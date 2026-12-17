@@ -1,13 +1,17 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { usePathname } from 'next/navigation'
 
 // Executive intro splash: shown once per browser session, tap to skip.
 // Server-renders visible so it covers the page from the first paint; repeat
 // visitors get dismissed on hydration. Honors prefers-reduced-motion.
 export default function SplashScreen() {
   const [phase, setPhase] = useState<'showing' | 'leaving' | 'gone'>('showing')
+  // The website (/welcome) opens straight away: visitors from TikTok shouldn't wait.
+  const skip = usePathname() === '/welcome'
 
   useEffect(() => {
+    if (skip) return
     if (sessionStorage.getItem('apexfx-splash-seen')) {
       setPhase('gone')
       return
@@ -18,9 +22,9 @@ export default function SplashScreen() {
     const t1 = setTimeout(() => setPhase('leaving'), hold)
     const t2 = setTimeout(() => setPhase('gone'), hold + 800)
     return () => { clearTimeout(t1); clearTimeout(t2) }
-  }, [])
+  }, [skip])
 
-  if (phase === 'gone') return null
+  if (skip || phase === 'gone') return null
 
   const dismiss = () => {
     setPhase('leaving')
