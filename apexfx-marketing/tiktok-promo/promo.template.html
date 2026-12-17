@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #07090f;
+    font-family: 'Inter', sans-serif; color: #fff; }
+  #stage { position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 50% 30%, #151a2b 0%, #07090f 70%); }
+  .abs { position: absolute; }
+  .center { left: 0; right: 0; text-align: center; }
+  .hook { top: 560px; font-size: 104px; font-weight: 800; line-height: 1.08; letter-spacing: -2px; padding: 0 80px; }
+  .gold { color: #e6c27a; }
+  .sub { top: 900px; font-size: 44px; color: #9aa3b5; font-weight: 500; }
+  .step { top: 210px; font-size: 54px; font-weight: 700; }
+  .step span { display: inline-block; width: 76px; height: 76px; line-height: 76px; border-radius: 50%;
+    background: #2563eb; margin-right: 22px; font-size: 42px; vertical-align: middle; }
+  .phone { left: 165px; top: 360px; width: 750px; height: 1060px; border-radius: 64px; background: #0f1117;
+    border: 3px solid #2a3044; box-shadow: 0 40px 120px rgba(0,0,0,.6); overflow: hidden; }
+  .bar { height: 120px; display: flex; align-items: center; padding: 0 44px; gap: 20px; border-bottom: 2px solid #1d2233; }
+  .fx { width: 64px; height: 64px; border-radius: 16px; background: #2563eb; display: flex; align-items: center;
+    justify-content: center; font-weight: 800; font-size: 28px; }
+  .bar b { font-size: 36px; } .bar small { display: block; color: #7d869a; font-size: 24px; font-weight: 500; }
+  .chartbox { position: absolute; left: 36px; right: 36px; top: 150px; height: 520px; border-radius: 28px;
+    background: #121624; border: 2px solid #1d2233; overflow: hidden; }
+  .pair { position: absolute; left: 28px; top: 20px; font-size: 30px; font-weight: 700; }
+  .pair i { font-style: normal; color: #7d869a; font-weight: 500; margin-left: 10px; }
+  .scan { position: absolute; left: 0; right: 0; height: 6px; background: linear-gradient(90deg, transparent, #60a5fa, transparent);
+    box-shadow: 0 0 40px 10px rgba(96,165,250,.45); }
+  .flash { position: absolute; inset: 0; background: #fff; }
+  .analysing { position: absolute; left: 0; right: 0; top: 720px; text-align: center; font-size: 34px; color: #9aa3b5; }
+  .plan { position: absolute; left: 36px; right: 36px; top: 700px; border-radius: 28px; background: #121624;
+    border: 2px solid #1d2233; padding: 30px 34px; }
+  .plan .top { display: flex; align-items: center; gap: 18px; }
+  .badge { background: rgba(34,197,94,.15); color: #22c55e; border: 2px solid rgba(34,197,94,.4);
+    border-radius: 14px; padding: 6px 18px; font-weight: 800; font-size: 32px; }
+  .plan .top b { font-size: 34px; } .ex { margin-left: auto; color: #7d869a; font-size: 22px; border: 2px solid #2a3044;
+    border-radius: 999px; padding: 4px 14px; }
+  .rows { margin-top: 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .row { background: #0f1117; border-radius: 18px; padding: 16px 20px; }
+  .row small { display: block; color: #7d869a; font-size: 22px; } .row b { font-size: 34px; }
+  .tp b { color: #22c55e; } .sl b { color: #ef4444; }
+  .results { left: 120px; right: 120px; top: 520px; }
+  .tile { background: #121624; border: 2px solid #1d2233; border-radius: 28px; padding: 30px 36px; margin-bottom: 24px;
+    display: flex; align-items: center; gap: 26px; font-size: 38px; font-weight: 600; }
+  .tile .dot { width: 26px; height: 26px; border-radius: 50%; flex: none; }
+  .icon { left: 390px; top: 470px; width: 300px; height: 300px; border-radius: 66px; }
+  .brand { top: 820px; font-size: 96px; font-weight: 800; letter-spacing: 10px; }
+  .cta { top: 980px; font-size: 52px; font-weight: 700; }
+  .cta2 { top: 1070px; font-size: 40px; color: #9aa3b5; }
+  .pill { left: 290px; width: 500px; top: 1180px; height: 110px; border-radius: 999px; background: #2563eb;
+    font-size: 44px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+  .risk { top: 1470px; font-size: 26px; color: #6b7386; padding: 0 140px; line-height: 1.4; }
+</style></head>
+<body><div id="stage">
+  <!-- Scene 1: hook -->
+  <div id="s1">
+    <div class="abs center hook">Stop guessing<br>your <span class="gold">entries.</span></div>
+    <div class="abs center sub">Screenshot a chart. Get a trade plan.</div>
+  </div>
+
+  <!-- Scenes 2–4: phone -->
+  <div id="s2">
+    <div class="abs center step" id="stepText"></div>
+    <div class="abs phone" id="phone">
+      <div class="bar"><div class="fx">FX</div><div><b>ApexFX</b><small>Screenshot Analyzer</small></div></div>
+      <div class="chartbox">
+        <div class="pair">EUR/USD<i>1H</i></div>
+        <svg id="chart" width="678" height="520"></svg>
+        <div class="scan" id="scan"></div>
+        <div class="flash" id="flash"></div>
+      </div>
+      <div class="analysing" id="analysing">Reading the chart…</div>
+      <div class="plan" id="plan">
+        <div class="top"><span class="badge">BUY</span><b>EUR/USD</b><span class="ex">Example</span></div>
+        <div class="rows">
+          <div class="row"><small>Entry</small><b>1.0842</b></div>
+          <div class="row tp"><small>Take profit</small><b>1.0895</b></div>
+          <div class="row sl"><small>Stop loss</small><b>1.0815</b></div>
+          <div class="row"><small>Risk : reward</small><b>1 : 2.0</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scene 5: tracked in public -->
+  <div id="s5">
+    <div class="abs center step" style="top:300px">Every call <span class="gold" style="all:unset;color:#e6c27a">tracked in public</span></div>
+    <div class="abs results">
+      <div class="tile" id="t1"><div class="dot" style="background:#60a5fa"></div>Recorded the moment it’s made</div>
+      <div class="tile" id="t2"><div class="dot" style="background:#22c55e"></div>Scored against real prices</div>
+      <div class="tile" id="t3"><div class="dot" style="background:#ef4444"></div>Wins and losses. Nothing hidden.</div>
+    </div>
+  </div>
+
+  <!-- Scene 6: CTA -->
+  <div id="s6">
+    <img class="abs icon" id="icon" src="data:image/png;base64,__ICON__">
+    <div class="abs center brand gold">APEXFX</div>
+    <div class="abs center cta">AI trade plans from any chart</div>
+    <div class="abs center cta2">Free to try · 7-day Pro trial</div>
+    <div class="abs pill" id="pill">Link in bio</div>
+  </div>
+
+  <div class="abs center risk">AI-generated analysis for education, not financial advice. CFDs are complex and
+    high-risk; you can lose money rapidly due to leverage.</div>
+</div>
+<script>
+// Deterministic candles: a dip, then a rising leg (same every render).
+const N = 34, W = 678, H = 520, pad = 80
+let p = 1.0830, seed = 7
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+const candles = []
+for (let i = 0; i < N; i++) {
+  const drift = i < 12 ? -0.00022 : 0.00034
+  const o = p, c = p + drift + (rnd() - 0.5) * 0.0007
+  candles.push({ o, c, h: Math.max(o, c) + rnd() * 0.00035, l: Math.min(o, c) - rnd() * 0.00035 }); p = c
+}
+// Anchor the last close at the plan's entry so the levels sit on the chart.
+const shift = 1.0842 - candles[N - 1].c
+candles.forEach(k => { k.o += shift; k.c += shift; k.h += shift; k.l += shift })
+const hi = Math.max(1.0905, ...candles.map(k => k.h)), lo = Math.min(1.0805, ...candles.map(k => k.l))
+const y = v => pad + (hi - v) / (hi - lo) * (H - pad - 40)
+const cw = (W - 60) / N
+
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x))
+const ease = x => { x = clamp(x); return 1 - Math.pow(1 - x, 3) }
+const prog = (t, a, b) => ease((t - a) / (b - a))
+const vis = (id, on) => { document.getElementById(id).style.display = on ? 'block' : 'none' }
+const $ = id => document.getElementById(id)
+
+window.render = function (t) {
+  vis('s1', t < 2.8); vis('s2', t >= 2.5 && t < 13.6); vis('s5', t >= 13.3 && t < 17); vis('s6', t >= 16.8)
+
+  // Scene 1
+  const a1 = prog(t, 0, 0.6) * (1 - prog(t, 2.3, 2.8))
+  $('s1').style.opacity = a1
+  $('s1').style.transform = `translateY(${(1 - prog(t, 0, 0.6)) * 60}px)`
+
+  // Phone scenes
+  const pin = prog(t, 2.5, 3.2), pout = prog(t, 13.1, 13.6)
+  $('s2').style.opacity = pin * (1 - pout)
+  $('phone').style.transform = `translateY(${(1 - pin) * 200}px) scale(${0.96 + 0.04 * pin})`
+  $('stepText').innerHTML = t < 6.2 ? '<span>1</span>Screenshot any chart' : t < 8.8 ? '<span>2</span>AI reads it' : '<span>3</span>Get the full plan'
+
+  // Candles build in
+  const shown = Math.round(N * prog(t, 3.0, 5.6))
+  let svg = ''
+  candles.slice(0, shown).forEach((k, i) => {
+    const x = 30 + i * cw + cw / 2, up = k.c >= k.o, col = up ? '#22c55e' : '#ef4444'
+    svg += `<line x1="${x}" x2="${x}" y1="${y(k.h)}" y2="${y(k.l)}" stroke="${col}" stroke-width="3"/>`
+    svg += `<rect x="${x - cw * 0.32}" y="${y(Math.max(k.o, k.c))}" width="${cw * 0.64}" height="${Math.max(3, Math.abs(y(k.o) - y(k.c)))}" fill="${col}" rx="2"/>`
+  })
+  // Plan levels drawn once the result is in
+  const lv = prog(t, 9.4, 10.2)
+  if (lv > 0) {
+    const line = (v, col, label, left) => `<line x1="30" x2="${30 + (W - 60) * lv}" y1="${y(v)}" y2="${y(v)}" stroke="${col}" stroke-width="3" stroke-dasharray="12 8"/>` +
+      `<text x="${left ? 40 : W - 40}" y="${left ? y(v) + 32 : y(v) - 10}" fill="${col}" font-size="24" font-weight="700" text-anchor="${left ? 'start' : 'end'}" opacity="${lv}">${label}</text>`
+    svg += line(1.0895, '#22c55e', 'TP 1.0895') + line(1.0842, '#60a5fa', 'Entry 1.0842', true) + line(1.0815, '#ef4444', 'SL 1.0815', true)
+  }
+  $('chart').innerHTML = svg
+
+  // Screenshot flash, then scan line while analysing
+  $('flash').style.opacity = t > 5.9 && t < 6.5 ? 0.85 * (1 - (t - 5.9) / 0.6) : 0
+  const scanning = t >= 6.4 && t < 8.9
+  $('scan').style.display = scanning ? 'block' : 'none'
+  $('scan').style.top = `${((t - 6.4) / 1.25 % 1) * 500 + 10}px`
+  $('analysing').style.opacity = scanning ? 0.5 + 0.5 * Math.sin(t * 8) : 0
+  const pl = prog(t, 8.8, 9.5)
+  $('plan').style.opacity = pl
+  $('plan').style.transform = `translateY(${(1 - pl) * 120}px)`
+
+  // Scene 5
+  const s5 = prog(t, 13.3, 13.9) * (1 - prog(t, 16.5, 17))
+  $('s5').style.opacity = s5
+  ;['t1', 't2', 't3'].forEach((id, i) => {
+    const k = prog(t, 13.9 + i * 0.6, 14.5 + i * 0.6)
+    $(id).style.opacity = k; $(id).style.transform = `translateX(${(1 - k) * -80}px)`
+  })
+
+  // Scene 6
+  const s6 = prog(t, 16.8, 17.5)
+  $('s6').style.opacity = s6
+  $('icon').style.transform = `scale(${0.8 + 0.2 * s6})`
+  $('pill').style.transform = `scale(${1 + 0.035 * Math.sin(Math.max(0, t - 18) * 6)})`
+}
+window.render(0)
+</script>
+</body></html>
