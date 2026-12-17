@@ -51,7 +51,10 @@ export function startScoreWorker() {
 
   if (vapidPublic && vapidPrivate) {
     try {
-      webpush.setVapidDetails('mailto:rafa_hossain@icloud.com', vapidPublic, vapidPrivate)
+      // Contact for push services: a mailto: or https: address. Kept out of
+      // the code (this repo is public); defaults to the ApexFX site.
+      const subject = process.env.VAPID_SUBJECT?.trim() || 'https://apexfx--apexvip-1b4a9.us-central1.hosted.app'
+      webpush.setVapidDetails(subject, vapidPublic, vapidPrivate)
     } catch (err) {
       console.error('[scoreWorker] invalid VAPID keys — pushes disabled:', err)
     }
