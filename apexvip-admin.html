@@ -1230,7 +1230,7 @@ pricing:()=>{
     <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">
       <thead><tr style="border-bottom:1px solid var(--border)"><th style="text-align:left;padding:8px 0;font-size:12px;color:var(--fg-subtle);font-weight:600;text-transform:uppercase;letter-spacing:.6px">Service</th><th style="padding:8px;font-size:12px;color:var(--fg-subtle);font-weight:600;text-transform:uppercase;letter-spacing:.6px">S-Class</th><th style="padding:8px;font-size:12px;color:var(--fg-subtle);font-weight:600;text-transform:uppercase;letter-spacing:.6px">V-Class</th></tr></thead>
       <tbody>
-        <tr><td style="font-weight:500;color:var(--fg);padding:12px 8px 12px 0">Airport Transfer</td><td style="padding:8px">${inp('airport_s','S-Class')}</td><td style="padding:8px">${inp('airport_v','V-Class')}</td></tr>
+        <tr><td style="font-weight:500;color:var(--fg);padding:12px 8px 12px 0">Private aviation<div style="font-size:11px;font-weight:400;color:var(--fg-subtle);margin-top:3px;line-height:1.4">Private terminals, and one-way trips whose route can't be worked out</div></td><td style="padding:8px">${inp('airport_s','S-Class')}</td><td style="padding:8px">${inp('airport_v','V-Class')}</td></tr>
         <tr><td style="font-weight:500;color:var(--fg);padding:12px 8px 12px 0">Hourly Rate (per hour)</td><td style="padding:8px">${inp('hourly_s_rate','S-Class /hr')}</td><td style="padding:8px">${inp('hourly_v_rate','V-Class /hr')}</td></tr>
         <tr><td style="font-weight:500;color:var(--fg);padding:12px 8px 12px 0">Full Day (8 hours)</td><td style="padding:8px">${inp('day_s','S-Class')}</td><td style="padding:8px">${inp('day_v','V-Class')}</td></tr>
       </tbody>
@@ -1238,7 +1238,7 @@ pricing:()=>{
   </div>
   <div class="card" style="margin-bottom:20px">
     <div style="font-size:14px;font-weight:600;margin-bottom:4px;color:var(--fg)">Per-Airport Fixed Rates</div>
-    <div style="font-size:12px;color:var(--fg-subtle);margin-bottom:16px">Includes meet & greet and up to 60 min waiting time</div>
+    <div style="font-size:12px;color:var(--fg-subtle);margin-bottom:16px;line-height:1.5">The price for trips to or from each airport, including arrivals booked as one way, when the other end is within 20 miles of central London. Further out, and airport to airport, trips are priced by distance. Supplements, busy-time pricing and the Congestion Charge are added as usual. Includes meet & greet and up to 60 min waiting time.</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px">
       ${[['Heathrow','heathrow_s','heathrow_v'],['Gatwick','gatwick_s','gatwick_v'],['Stansted','stansted_s','stansted_v'],['Luton','luton_s','luton_v'],['City Airport','city_s','city_v']].map(([name,ks,kv])=>`
       <div style="background:var(--surface-b);border-radius:14px;padding:16px;border:1px solid var(--border)">

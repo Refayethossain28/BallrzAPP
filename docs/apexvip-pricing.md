@@ -28,6 +28,32 @@ Fare = flag-fall + km × rate + minutes × rate, at least the minimum, plus the
 evening supplement (22:00–06:00) and the weekend surcharge (Friday–Sunday),
 rounded up to the next £5.
 
+## Airport fares
+
+Trips to and from Heathrow, Gatwick, Stansted, Luton and London City use the
+admin's **Per-Airport Fixed Rates** (`heathrow_s`, `gatwick_v`, …) instead of
+the distance formula when:
+
+- **exactly one end is one of those airports**: the Airport tab's terminal,
+  or a one-way pickup or destination that names the airport (so arrivals
+  booked as one way get the same price), and
+- **the other end is within 20 miles of central London** (Charing Cross),
+  judged from the geocoded address. If the route can't be looked up, the fixed
+  fare applies.
+
+Airport to airport, and pickups further out, are priced by distance.
+
+On top of the fixed rate come the evening supplement and weekend surcharge (a
+fixed rate with neither stays exactly as set; otherwise the total is rounded up
+to the next £5), then busy-time pricing if it's on, then the Congestion Charge
+when the route enters the zone. The guest sees "fixed Heathrow fare" under the
+live price and on the vehicle screen.
+
+`apexvip-web/src/pricing/airports.ts` (`airportFor`, `fixedAirportFor`) holds
+the rules. The Standard Rates **Private aviation** row (`airport_s`/`airport_v`)
+is now only used for private-terminal bookings and for one-way trips whose route
+can't be worked out.
+
 ## Busy-time pricing
 
 Off by default. The admin **Pricing** screen's **Supplements & Surcharges**

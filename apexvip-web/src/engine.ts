@@ -45,5 +45,8 @@ export {
   RATE_CARD_DEFAULTS, RATE_CARD_KEYS, ZERO_ALLOWED, RATE_CARD_MAX, effectiveRateCard, rateCardProblems, cappedSurge,
 } from './pricing/rateCard.ts';
 export {
+  AIRPORT_NAMES, CENTRAL_LONDON, FIXED_AIRPORT_RADIUS_KM, airportFor, fixedAirportFor, fixedAirportRate,
+} from './pricing/airports.ts';
+export {
   CONGESTION_ZONE, inCongestionZone, routeEntersCongestionZone, congestionHours, congestionCharge,
 } from './pricing/congestion.ts';
