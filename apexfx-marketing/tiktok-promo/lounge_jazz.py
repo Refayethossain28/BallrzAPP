@@ -1,5 +1,9 @@
 """Original lounge-jazz piano bed for the ApexFX promo (20 s, 96 bpm, 8 bars in F).
 
+Mixed to sit in the background, like a pianist across a quiet luxury lounge:
+a light touch, a large warm room, a whisper of cymbal, and a soft level
+(about -26 LUFS).
+
 Everything is synthesised here from scratch (no samples, no borrowed melody),
 so the track is ours to use. Writes lounge_jazz.wav (44.1 kHz stereo).
 
@@ -110,11 +114,11 @@ for b, chords in enumerate(bars):
         if b == 7:
             # Final bar: one rolled, ringing chord with an F at the top.
             for i, m in enumerate(voicing + [note_name('F4'), note_name('A4')]):
-                add(piano(m, 3.0, 0.5), swung(b, 0) + i * 0.035, pan=-0.2 + i * 0.08)
+                add(piano(m, 3.0, 0.36), swung(b, 0) + i * 0.035, pan=-0.2 + i * 0.08)
             add(bass(root, 2.6, 0.7), swung(b, 0), pan=-0.1)
             continue
         # Comping: Charleston-ish hits (on the beat, then the swung "and").
-        hits = [(beat0, 0, 0.55, BEAT * 0.9), (beat0 + 1, 1, 0.42, BEAT * 0.6)]
+        hits = [(beat0, 0, 0.38, BEAT * 0.95), (beat0 + 1, 1, 0.28, BEAT * 0.7)]
         for beat, off, vel, length in hits:
             for i, m in enumerate(voicing):
                 add(piano(m, length, vel * rng.uniform(0.9, 1.05)),
@@ -136,22 +140,35 @@ melody = [
     (6, 0, 0, 'F5', 1.5), (6, 1, 1, 'E5', 0.5), (6, 2, 0, 'D5', 1), (6, 3, 0, 'C5', 1),
 ]
 for b, beat, off, n, beats in melody:
-    add(piano(note_name(n), beats * BEAT, 0.62), swung(b, beat, off), pan=0.2, gain=1.15)
+    add(piano(note_name(n), beats * BEAT, 0.44), swung(b, beat, off), pan=0.2, gain=1.3)
 
 # ── Ride (spang-a-lang) and brushes on 2 & 4, bars 0–6.
 for b in range(7):
     for beat in range(4):
-        add(ride(0.55 if beat % 2 else 0.4), swung(b, beat), pan=0.35)
+        add(ride(0.22 if beat % 2 else 0.16), swung(b, beat), pan=0.35)
         if beat % 2:
-            add(ride(0.3), swung(b, beat, 1), pan=0.35)
-            add(brush(0.5), swung(b, beat), pan=-0.3)
+            add(ride(0.1), swung(b, beat, 1), pan=0.35)
+            add(brush(0.18), swung(b, beat), pan=-0.3)
 
-# ── Simple room: a few short stereo echoes for warmth.
-dry = out.copy()
-for delay, g in ((0.029, 0.18), (0.047, 0.14), (0.071, 0.10), (0.113, 0.07)):
-    d = int(delay * SR)
-    out[d:, 0] += dry[:-d, 1] * g
-    out[d:, 1] += dry[:-d, 0] * g
+# ── A large, warm room: convolution with a synthetic impulse response
+# (decorrelated noise per side, ~1.9 s decay, darker as it fades).
+def lounge_reverb(x, rt60=1.9, predelay=0.025, wet=0.42, dry=0.7):
+    n = int(SR * (rt60 + 0.3))
+    t = np.arange(n) / SR
+    ir = np.zeros((n, 2))
+    for ch in range(2):
+        noise = rng.normal(0, 1, n)
+        # Darken the tail: a moving average whose width grows with time.
+        smooth = np.convolve(noise, np.ones(6) / 6, mode='same')
+        ir[:, ch] = (noise * np.exp(-t * 9) + smooth * (1 - np.exp(-t * 9))) * np.exp(-6.9 * t / rt60)
+    ir[: int(predelay * SR)] = 0
+    ir /= np.sqrt(np.sum(ir ** 2, axis=0))
+    size = 1 << int(np.ceil(np.log2(len(x) + n)))
+    wet_sig = np.stack([np.fft.irfft(np.fft.rfft(x[:, ch], size) * np.fft.rfft(ir[:, ch], size), size)[: len(x)]
+                        for ch in range(2)], axis=1)
+    return x * dry + wet_sig * wet
+
+out = lounge_reverb(out)
 
 # Roll off sub-bass rumble (one-pole high-pass at ~60 Hz): phone speakers
 # can't play it, and it would only eat headroom from the piano.
@@ -166,11 +183,33 @@ for ch in range(2):
         y[i] = prev_y
     out[:, ch] = y
 
+# Soften the top end (one-pole low-pass at ~4.5 kHz): warmer, further away.
+a = np.exp(-2 * np.pi * 4500 / SR)
+for ch in range(2):
+    x = out[:, ch].copy()
+    y = np.empty_like(x)
+    prev = 0.0
+    for i in range(len(x)):
+        prev = (1 - a) * x[i] + a * prev
+        y[i] = prev
+    out[:, ch] = y
+
 out = out[: int(SR * DUR)]
 t = np.arange(len(out)) / SR
 fade = np.clip(t / 0.3, 0, 1) * np.clip((DUR - t) / 1.2, 0, 1)
 out *= fade[:, None]
-out /= np.max(np.abs(out)) / 0.89            # peak ≈ −1 dBFS
+# Background level: scale to a quiet RMS (≈ -26 LUFS for this material).
+TARGET_RMS_DB = -28.5
+rms = np.sqrt(np.mean(out ** 2))
+out *= 10 ** (TARGET_RMS_DB / 20) / rms
+
+# Faint room tone (soft, low hush) so it feels like a real space.
+# Brown noise minus its slow drift (a moving average) = a soft low hush.
+hush = np.cumsum(rng.normal(0, 1, (len(out), 2)), axis=0)
+hush -= np.stack([np.convolve(hush[:, c], np.ones(2048) / 2048, mode='same') for c in range(2)], axis=1)
+hush *= 10 ** (-58 / 20) / np.sqrt(np.mean(hush ** 2))
+out += hush * fade[:, None]
+out = np.clip(out, -0.95, 0.95)
 
 with wave.open('lounge_jazz.wav', 'wb') as w:
     w.setnchannels(2)
