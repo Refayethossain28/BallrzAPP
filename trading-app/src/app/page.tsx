@@ -104,6 +104,9 @@ export default function TradingApp() {
           </div>
           <div className="flex items-center gap-3 sm:gap-4">
             <AIStatusBadge />
+            <Link href="/results" className="hidden sm:inline text-xs text-gray-400 hover:text-white transition-colors">
+              Results
+            </Link>
             <Link href="/journal" className="text-xs text-gray-400 hover:text-white transition-colors">
               Journal
             </Link>

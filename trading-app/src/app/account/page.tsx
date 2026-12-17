@@ -193,6 +193,8 @@ export default function AccountPage() {
           </div>
         )}
         <p className="text-center mt-8">
+          <Link href="/results" className="text-xs text-gray-500 hover:text-gray-300">AI results</Link>
+          <span className="text-gray-700 mx-2">·</span>
           <Link href="/privacy" className="text-xs text-gray-500 hover:text-gray-300">Privacy policy</Link>
         </p>
       </main>

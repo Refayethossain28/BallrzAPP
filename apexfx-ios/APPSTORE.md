@@ -64,9 +64,8 @@ website (Stripe) or in the app (Apple).
 
 1. **App Store Connect → your app → Subscriptions.** Create a subscription
    group "ApexFX Pro" with two auto-renewable subscriptions:
-   - `apexfx_pro_monthly`: 1 month. Pick a price; Apple uses fixed price
-     points, e.g. £99.99.
-   - `apexfx_pro_yearly`: 1 year, e.g. £999.99.
+   - `apexfx_pro_monthly`: 1 month at £29.99 (same as the website).
+   - `apexfx_pro_yearly`: 1 year at £249.99.
    For the 7-day trial, add an *Introductory Offer → Free → 1 week* to each.
    Also accept the **Paid Apps agreement** (Business section) and join the
    **App Store Small Business Program** (Apple's cut 15% instead of 30%).
