@@ -44,6 +44,7 @@
 <script src="https://js.stripe.com/v3/" async></script>
 <script src="firebase.js"></script>
 <script src="apexvip-core.js"></script>
+<script src="apexvip-lounge.js"></script>
 <script src="apexvip-lib.js"></script>
 <style>
 /* ── Design tokens ─────────────────────────────────────────────────── */
@@ -937,7 +938,15 @@ function calcFare(distKm, durationMin, cls, booking) {
 
   let fare = base + distKm*perKm + durationMin*perMin;
   fare = Math.max(fare, minFare);
-
+  return fareSupplements(fare, booking);
+}
+// The evening supplement and weekend surcharge, then round up to the next £5.
+// Distance fares and fixed airport fares both go through this; a fixed fare
+// (keepExact) stays exactly as the admin set it when nothing is added.
+function fareSupplements(fare, booking, keepExact) {
+  booking = booking || {};
+  const n = (k, d) => { const x = Number(PRICES[k]); return Number.isFinite(x) && x >= 0 ? x : d; };
+  const start = fare;
   // Evening supplement (22:00–06:00)
   if (booking.time) {
     const h = parseInt(booking.time.split(':')[0], 10);
@@ -950,6 +959,7 @@ function calcFare(distKm, durationMin, cls, booking) {
     if (day===0||day===5||day===6) fare *= 1 + (PRICES.peak_surcharge_pct||0)/100;
   }
 
+  if (keepExact && fare === start) return fare;
   return Math.ceil(fare/5)*5; // round up to nearest £5
 }
 
@@ -2426,6 +2436,7 @@ function startVoiceInput() {
   // before sendConciergeMsg reads it and could break iOS gesture chain
   const _setUI = on => {
     _voiceRecording = on;
+    musicSync(); // the microphone shouldn't hear the lounge music
     const btn = document.querySelector('[data-mic-btn]');
     const ind = document.getElementById('voice-ind');
     const inp = document.getElementById('concierge-inp');
@@ -3673,6 +3684,9 @@ home: () => {
       </div>
     </div>
     <div style="display:flex;gap:10px;flex-shrink:0">
+      <div role="button" tabindex="0" onclick="toggleMusic()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMusic()}" aria-pressed="${musicOn()}" aria-label="Lounge music" title="${musicOn()?'Lounge music on':'Lounge music off'}" style="position:relative;width:42px;height:42px;border-radius:50%;background:var(--surface-2);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.09);display:flex;align-items:center;justify-content:center;cursor:pointer;color:${musicOn()?'var(--gold-ink)':'var(--fg-4)'}">
+        ${lineIcon('music',17)}${musicOn()?'':'<span aria-hidden="true" style="position:absolute;width:22px;height:1.6px;border-radius:1px;background:currentColor;transform:rotate(-45deg)"></span>'}
+      </div>
       <div onclick="openCmd()" style="width:42px;height:42px;border-radius:50%;background:var(--surface-2);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.09);display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--fg)">
         ${lineIcon('search',17)}
       </div>
@@ -3948,7 +3962,7 @@ book: () => {
   bk.passengers=Math.min(maxPax,Math.max(1,bk.passengers||2));
   if(svc==='airport'&&!BOOK_AIRPORTS.includes(bk.airport)) bk.airport='Heathrow T5';
   const dur=bk.duration||3;
-  const NOTE={point:'Door to door, priced by the live route.',airport:'Meet and greet in Arrivals. We track your flight.',hourly:'Your chauffeur on standby. Two hours minimum.',day:'A car and chauffeur for eight hours.'};
+  const NOTE={point:'Door to door, priced by the live route.',airport:'A fixed price to the terminal. Flying in? Book One way from the airport, at the same fixed price.',hourly:'Your chauffeur on standby. Two hours minimum.',day:'A car and chauffeur for eight hours.'};
   const locate=id=>`<button type="button" onclick="useMyLocation('${id}')" title="Use my location" aria-label="Use my location" style="background:none;border:none;cursor:pointer;padding:4px;flex-shrink:0;display:flex;align-items:center;color:var(--fg-2)">
           <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
         </button>`;
@@ -4059,6 +4073,7 @@ book: () => {
         <div><div style="font-size:11px;color:var(--fg-4)">Distance</div><div style="font-size:16px;font-weight:700">${fareBreakdown.distKm.toFixed(1)} km</div></div>
         <div><div style="font-size:11px;color:var(--fg-4)">Est. journey</div><div style="font-size:16px;font-weight:700">${Math.round(fareBreakdown.durationMin)} min</div></div>
       </div>
+      ${fareBreakdown.fixed?`<div style="font-size:12px;color:var(--fg-3);margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">Fixed ${fareBreakdown.fixed} fare: the same price from anywhere within 20 miles of central London.</div>`:''}
       ${fareBreakdown.cc>0?`<div style="font-size:12px;color:var(--fg-3);margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">Your route enters London's Congestion Charge zone during charging hours, so each price includes the £${fareBreakdown.cc} charge.</div>`:''}
     </div>` : ''}
     ${vehicles.map(v=>`
@@ -4078,7 +4093,7 @@ book: () => {
           </div>
           <div style="text-align:right">
             <div class="tnum" style="font-size:26px;font-weight:800;letter-spacing:-.02em;color:${sel===v.id?'#ffffff':'#fff'}">£${v.price}</div>
-            <div style="font-size:11px;color:var(--fg-4);margin-top:2px">${isLoading?'calculating…':svc==='hourly'?'total':fareBreakdown?'calculated fare':'flat rate'}</div>
+            <div style="font-size:11px;color:var(--fg-4);margin-top:2px">${isLoading?'calculating…':svc==='hourly'?'total':q.fixed?'fixed fare':fareBreakdown?'calculated fare':'flat rate'}</div>
           </div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -5102,6 +5117,14 @@ profile: () => {
         <span style="font-size:15px;flex:1">${r.label}</span>
         <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="rgba(255,255,255,.2)" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
       </div>`).join('')}
+    </div>
+    <div class="card" style="margin-bottom:12px;padding:16px 18px;display:flex;align-items:center;gap:14px">
+      <div style="width:36px;height:36px;border-radius:11px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold-ink)">${lineIcon('music',17)}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:15px;font-weight:700;margin-bottom:2px">Lounge music</div>
+        <div style="font-size:12px;color:var(--fg-3);line-height:1.45">Soft piano jazz while the app is open. Follows your phone's silent switch.</div>
+      </div>
+      <button type="button" class="tgl${musicOn()?' on':''}" role="switch" aria-checked="${musicOn()}" aria-label="Lounge music" onclick="toggleMusic()"></button>
     </div>
     <div class="card" style="margin-bottom:12px;padding:18px 20px">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:${state.paMode?'14px':'0'}">
@@ -6755,10 +6778,30 @@ function bookQuote(bk){
   // before the Congestion Charge, which passes through as it is.
   const m=busySurge(bk);
   const up=x=>m>1?Math.ceil(x*m/5)*5:x;
+  // Fixed airport fare (Admin → Pricing → Per-Airport Fixed Rates): one end is
+  // Heathrow, Gatwick, Stansted, Luton or London City and the other is within
+  // 20 miles of central London. Arrivals booked as one way count too.
+  const E=(typeof ApexEngine!=='undefined'&&ApexEngine.fixedAirportFor)?ApexEngine:null;
+  const ap=(E&&(svc==='airport'||svc==='point'||!svc))
+    ?E.fixedAirportFor({from:bk.pickup,to:bookingDest(bk),fromAt:rt&&rt.from,toAt:rt&&rt.to}):null;
+  const fixed=ap?E.AIRPORT_NAMES[ap]:null;
   let s=0,v=0,cc=0,breakdown=null;
-  if(rt){
+  if(ap){
+    s=up(fareSupplements(E.fixedAirportRate(PRICES,ap,'s'),bk,true));
+    v=up(fareSupplements(E.fixedAirportRate(PRICES,ap,'v'),bk,true));
+  } else if(rt){
     s=up(calcFare(rt.distKm,rt.durationMin,'s',bk));
     v=up(calcFare(rt.distKm,rt.durationMin,'v',bk));
+  } else if(svc==='hourly'){
+    const h=bk.duration||3; s=h*PRICES.hourly_s_rate; v=h*PRICES.hourly_v_rate;
+  } else if(svc==='day'){
+    s=PRICES.day_s; v=PRICES.day_v;
+  } else {
+    // Standard airport rate: private aviation, and a one-way trip whose route
+    // can't be worked out (or while it loads).
+    s=up(PRICES.airport_s); v=up(PRICES.airport_v);
+  }
+  if(rt){
     // London Congestion Charge: added as-is (after the £5 rounding) when the
     // route enters the zone during charging hours. Per vehicle, so a convoy
     // pays it once per van.
@@ -6766,16 +6809,9 @@ function bookQuote(bk){
       ?ApexEngine.congestionCharge({path:rt.path||[rt.from,rt.to],date:bk.date,time:bk.time,durationMin:rt.durationMin,amount:PRICES.cc_charge})
       :0;
     s+=cc; v+=cc;
-    breakdown={distKm:rt.distKm,durationMin:rt.durationMin,source:rt.source,cc};
-  } else if(svc==='hourly'){
-    const h=bk.duration||3; s=h*PRICES.hourly_s_rate; v=h*PRICES.hourly_v_rate;
-  } else if(svc==='day'){
-    s=PRICES.day_s; v=PRICES.day_v;
-  } else {
-    // Flat airport rate (while the route loads, if it can't be found, or for aviation)
-    s=up(PRICES.airport_s); v=up(PRICES.airport_v);
+    breakdown={distKm:rt.distKm,durationMin:rt.durationMin,source:rt.source,cc,fixed};
   }
-  return {s,v,cc,breakdown,needsRoute,surge:m,loading:needsRoute&&!rt&&!bk._routeErr};
+  return {s,v,cc,breakdown,needsRoute,surge:m,fixed,loading:needsRoute&&!rt&&!bk._routeErr};
 }
 function bookPriceHTML(){
   const bk=state.booking, svc=bk.serviceType;
@@ -6788,6 +6824,7 @@ function bookPriceHTML(){
   const amt=pax<=3?q.s:pax<=7?q.v:q.v*vans;
   const firm=!!(bk.date&&bk.time)&&(!q.needsRoute||!!q.breakdown);
   const bits=[cls];
+  if(q.fixed) bits.push(`fixed ${q.fixed} fare`);
   if(q.surge>1) bits.push(`busy time, ${q.surge}× the usual fare`);
   if(q.cc>0) bits.push(`includes the £${q.cc} Congestion Charge`);
   const note=firm?bits.join(' · '):bits.join(' · ')+(bk.date&&bk.time?' · estimate':' · add the date and time for the exact fare');
@@ -7596,6 +7633,36 @@ async function depositApexOnchain(){
 function fmtCard(el){let v=el.value.replace(/\D/g,'').slice(0,16);el.value=v.replace(/(.{4})/g,'$1 ').trim();}
 function fmtExpiry(el){let v=el.value.replace(/\D/g,'').slice(0,4);if(v.length>2)v=v.slice(0,2)+' / '+v.slice(2);el.value=v;}
 function removeCard(id){state.cards=state.cards.filter(c=>c.id!==id);render();}
+// ── Lounge music ──────────────────────────────────────────────────────────
+// Original piano jazz composed live by apexvip-lounge.js while the app is
+// open. On by default in the iPhone app (and a home-screen install), off in a
+// browser; the guest's own choice is kept. It stops when the app goes to the
+// background and while the concierge microphone is listening.
+const MUSIC_KEY='apexvip_music';
+function musicOn(){
+  let v=null; try{ v=localStorage.getItem(MUSIC_KEY); }catch(_){}
+  return v===null ? NAV_IN_APP : v==='1';
+}
+function musicSync(){
+  if(typeof ApexLounge==='undefined') return;
+  if(musicOn() && !document.hidden && !_voiceRecording) ApexLounge.start(); else ApexLounge.stop();
+}
+function toggleMusic(){
+  const on=!musicOn();
+  try{ localStorage.setItem(MUSIC_KEY,on?'1':'0'); }catch(_){}
+  haptic('light');
+  musicSync();
+  render();
+}
+document.addEventListener('visibilitychange',musicSync);
+window.addEventListener('pagehide',()=>{ if(typeof ApexLounge!=='undefined') ApexLounge.stop(); });
+window.addEventListener('pageshow',musicSync);
+// iPhone only lets audio start from a tap, so each tap retries until it plays.
+['pointerdown','touchend','keydown'].forEach(t=>document.addEventListener(t,()=>{
+  if(typeof ApexLounge!=='undefined' && !ApexLounge.running && musicOn() && !document.hidden && !_voiceRecording) ApexLounge.start();
+},{capture:true,passive:true}));
+setTimeout(musicSync,0);
+
 function toggleTheme(){
   state.theme=state.theme==='light'?'dark':'light';
   localStorage.setItem('apexvip_theme',state.theme);
