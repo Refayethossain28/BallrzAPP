@@ -123,6 +123,8 @@ async function isPro(db, uid) {
   const snap = await db.collection('apexfx_members').doc(uid).get();
   const m = snap.exists ? snap.data() : {};
   if (m.comp === true) return true;
+  // Apple In-App Purchase (iPhone app), cached by the web app from RevenueCat.
+  if ((m.appleExpires || 0) > Date.now()) return true;
   return !!m.status && PRO_STATUSES.has(m.status) && (m.periodEnd || 0) > Date.now();
 }
 

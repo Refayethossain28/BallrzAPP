@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { signedInUser } from '@/server/admin'
-import { entitlementFor, stripe, PLANS, PRO_TRIAL_DAYS, DAILY_LIMITS, MONTHLY_LIMITS } from '@/server/billing'
+import {
+  entitlementFor, stripe, revenueCatAppKey, PLANS, PRO_TRIAL_DAYS, DAILY_LIMITS, MONTHLY_LIMITS,
+} from '@/server/billing'
 
 // The signed-in user's ApexFX Pro status. ?fresh=1 re-checks Stripe now
-// (used straight after checkout); otherwise a short-lived cache answers.
+// and Apple now (used straight after checkout or an in-app purchase);
+// otherwise a short-lived cache answers. iapKey is RevenueCat's public iOS
+// key for the iPhone app (null: Apple purchases are off).
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
@@ -13,6 +17,7 @@ export async function GET(request: NextRequest) {
     trialDays: PRO_TRIAL_DAYS,
     limits: { daily: DAILY_LIMITS, monthly: MONTHLY_LIMITS },
     billingEnabled: !!stripe(),
+    iapKey: revenueCatAppKey(),
   }
   const user = await signedInUser(request)
   if (!user) return NextResponse.json({ signedIn: false, pro: false, ...plan })

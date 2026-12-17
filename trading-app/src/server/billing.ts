@@ -54,12 +54,13 @@ export interface Entitlement {
   cancelAtPeriodEnd: boolean
   hasBillingAccount: boolean
   comp: boolean                  // complimentary Pro, granted by hand
+  source: 'stripe' | 'apple' | null  // who bills the live subscription
 }
 
 // apexfx_members/{uid} is server-only (no client rule matches it). Set
 // `comp: true` on a member by hand in the Firebase console to give that
 // account Pro without billing (you, testers, friends); remove it to undo.
-interface MemberDoc {
+export interface MemberDoc {
   comp?: boolean
   stripeCustomerId?: string
   plan?: PlanId | null
@@ -69,27 +70,119 @@ interface MemberDoc {
   trialEnd?: number | null
   cancelAtPeriodEnd?: boolean
   checkedAt?: number
+  // Apple In-App Purchase, as reported by RevenueCat (see refreshFromApple).
+  appleSeen?: boolean            // has ever had an Apple purchase: keep re-checking
+  appleProduct?: string | null
+  appleExpires?: number | null   // ms; Pro while this is in the future
+  appleWillRenew?: boolean
+  appleTrial?: boolean
+  appleCheckedAt?: number
 }
 
 function memberRef(uid: string) {
   return adminDb().collection('apexfx_members').doc(uid)
 }
 
-function toEntitlement(m: MemberDoc): Entitlement {
+export function toEntitlement(m: MemberDoc): Entitlement {
   const now = Date.now()
   const paid = !!m.status && PRO_STATUSES.has(m.status) && (m.periodEnd ?? 0) > now
-  const pro = m.comp === true || paid
-  return {
+  const applePaid = (m.appleExpires ?? 0) > now
+  const pro = m.comp === true || paid || applePaid
+  const base = {
     pro,
+    hasBillingAccount: !!m.stripeCustomerId,
+    comp: m.comp === true && !paid && !applePaid,
+    owner: false,
+  }
+  // A live Stripe subscription wins; otherwise describe the Apple one.
+  if (applePaid && !paid) {
+    return {
+      ...base,
+      plan: /year|annual/i.test(m.appleProduct ?? '') ? 'yearly' : 'monthly',
+      status: m.appleTrial ? 'trialing' : 'active',
+      periodEnd: m.appleExpires ?? null,
+      trialEnd: m.appleTrial ? m.appleExpires ?? null : null,
+      cancelAtPeriodEnd: m.appleWillRenew === false,
+      source: 'apple',
+    }
+  }
+  return {
+    ...base,
     plan: m.plan ?? null,
     status: m.status ?? null,
     periodEnd: m.periodEnd ?? null,
     trialEnd: m.trialEnd ?? null,
     cancelAtPeriodEnd: !!m.cancelAtPeriodEnd,
-    hasBillingAccount: !!m.stripeCustomerId,
-    comp: m.comp === true && !paid,
-    owner: false,
+    source: paid ? 'stripe' : null,
   }
+}
+
+// ── Apple In-App Purchase (iPhone app) via RevenueCat ───────────────────
+// The iPhone app buys through Apple with RevenueCat, using the Firebase uid
+// as RevenueCat's app user id. Here we ask RevenueCat whether that user's
+// "pro" entitlement is live. Off (no Apple check) without the secret key.
+export const REVENUECAT_ENTITLEMENT = 'pro'
+
+function revenueCatKey(): string | null {
+  return process.env.APEXFX_REVENUECAT_SECRET_KEY?.trim() || null
+}
+
+// The public iOS SDK key the app configures RevenueCat with. Null hides
+// Apple purchases in the app.
+export function revenueCatAppKey(): string | null {
+  if (!revenueCatKey()) return null
+  return process.env.APEXFX_REVENUECAT_IOS_KEY?.trim() || null
+}
+
+export interface RevenueCatSubscriber {
+  subscriber?: {
+    entitlements?: Record<string, { expires_date?: string | null; product_identifier?: string }>
+    subscriptions?: Record<string, { unsubscribe_detected_at?: string | null; period_type?: string; expires_date?: string | null }>
+  }
+}
+
+// RevenueCat's subscriber record → the Apple fields cached on the member.
+export function appleFieldsFrom(body: RevenueCatSubscriber, seenBefore: boolean): Partial<MemberDoc> {
+  const ent = body.subscriber?.entitlements?.[REVENUECAT_ENTITLEMENT]
+  const product = ent?.product_identifier ?? null
+  const sub = product ? body.subscriber?.subscriptions?.[product] : undefined
+  // No expiry on a granted entitlement would mean lifetime; Pro is sold only
+  // as subscriptions, so treat a missing date as "not active".
+  const expires = ent?.expires_date ? Date.parse(ent.expires_date) : NaN
+  return {
+    appleSeen: seenBefore || !!ent,
+    appleProduct: product,
+    appleExpires: Number.isFinite(expires) ? expires : null,
+    appleWillRenew: !!sub && !sub.unsubscribe_detected_at,
+    appleTrial: sub?.period_type === 'trial',
+    appleCheckedAt: Date.now(),
+  }
+}
+
+async function refreshFromApple(uid: string, m: MemberDoc): Promise<MemberDoc> {
+  const key = revenueCatKey()
+  if (!key) return m
+  const res = await fetch(`https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(uid)}`, {
+    headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
+    signal: AbortSignal.timeout(8_000),
+  })
+  if (!res.ok) throw new Error(`RevenueCat ${res.status}`)
+  const next: MemberDoc = { ...m, ...appleFieldsFrom(await res.json() as RevenueCatSubscriber, m.appleSeen === true) }
+  await memberRef(uid).set({ ...next, updatedAt: FieldValue.serverTimestamp() }, { merge: true })
+  return next
+}
+
+// Removes the user's RevenueCat record (account deletion). Apple itself
+// bills the subscription: only the user can cancel it, in their Apple ID.
+export async function deleteAppleCustomer(uid: string): Promise<void> {
+  const key = revenueCatKey()
+  if (!key) return
+  const res = await fetch(`https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(uid)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${key}` },
+    signal: AbortSignal.timeout(8_000),
+  })
+  if (!res.ok && res.status !== 404) throw new Error(`RevenueCat delete ${res.status}`)
 }
 
 // Picks the subscription that matters: a live one first, else the newest.
@@ -160,6 +253,17 @@ export async function getEntitlement(uid: string, opts: { fresh?: boolean } = {}
     } catch (err) {
       // Stripe unreachable: keep the cached answer (periodEnd still bounds it).
       console.error('[billing] refresh failed:', err)
+    }
+  }
+  // Apple: checked on demand (the app asks right after a purchase or
+  // restore), then every CACHE_MS for anyone who has ever bought through it.
+  const appleStale = !m.appleCheckedAt || Date.now() - m.appleCheckedAt > CACHE_MS
+  if (revenueCatKey() && (opts.fresh || (m.appleSeen && appleStale))) {
+    try {
+      m = await refreshFromApple(uid, m)
+    } catch (err) {
+      // RevenueCat unreachable: keep the cached answer (appleExpires bounds it).
+      console.error('[billing] Apple refresh failed:', (err as Error).message)
     }
   }
   return toEntitlement(m)
