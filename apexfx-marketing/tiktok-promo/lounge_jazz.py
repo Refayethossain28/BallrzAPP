@@ -1,8 +1,8 @@
-"""Original lounge-jazz piano bed for the ApexFX promo (20 s, 96 bpm, 8 bars in F).
+"""Original lounge-jazz piano bed for the ApexFX promo (20 s, 72 bpm, 6 bars in F).
 
 Mixed to sit in the background, like a pianist across a quiet luxury lounge:
 a light touch, a large warm room, a whisper of cymbal, and a soft level
-(about -32 LUFS).
+(about -38 LUFS).
 
 Everything is synthesised here from scratch (no samples, no borrowed melody),
 so the track is ours to use. Writes lounge_jazz.wav (44.1 kHz stereo).
@@ -13,9 +13,9 @@ import wave
 import numpy as np
 
 SR = 44100
-BPM = 96
+BPM = 72
 BEAT = 60 / BPM               # 0.625 s
-BAR = 4 * BEAT                # 2.5 s → 8 bars = 20 s
+BAR = 4 * BEAT                # 3.33 s → 6 bars = 20 s
 DUR = 20.0
 SWING = 0.62                  # off-beat eighth lands at 62% of the beat
 rng = np.random.default_rng(42)
@@ -90,7 +90,7 @@ def brush(vel=0.4, length=0.18):
     t = np.arange(n) / SR
     return rng.normal(0, 1, n) * np.clip(t / 0.03, 0, 1) * np.exp(-t * 18) * vel * 0.05
 
-# ── Harmony: | Gm9 C13 | Fmaj9 D7b9 | Gm9 C13 | Am7 D7 | Gm9 C13 | Fmaj9 Dm9 | Bbmaj7 C13sus | Fmaj9 |
+# ── Harmony: | Gm9 C13 | Fmaj9 D7b9 | Gm9 C13 | Am7 D7 | Bbmaj7 C13sus | Fmaj9 |
 # Rootless left-hand voicings around middle C; (bass root, voicing).
 G_m9 = (note_name('G2'), chord('F3', 'A3', 'Bb3', 'D4'))
 C13 = (note_name('C2'), chord('E3', 'A3', 'Bb3', 'D4'))
@@ -104,14 +104,15 @@ C13sus = (note_name('C2'), chord('Bb3', 'D4', 'F4', 'A4'))
 
 bars = [
     [G_m9, C13], [F_maj9, D7b9], [G_m9, C13], [A_m7, D7],
-    [G_m9, C13], [F_maj9, D_m9], [Bb_maj7, C13sus], [F_maj9],
+    [Bb_maj7, C13sus], [F_maj9],
 ]
 
+LAST = len(bars) - 1
 for b, chords in enumerate(bars):
     halves = len(chords)
     for h, (root, voicing) in enumerate(chords):
         beat0 = 0 if halves == 1 else 2 * h
-        if b == 7:
+        if b == LAST:
             # Final bar: one rolled, ringing chord with an F at the top.
             for i, m in enumerate(voicing + [note_name('F4'), note_name('A4')]):
                 add(piano(m, 3.0, 0.36), swung(b, 0) + i * 0.035, pan=-0.2 + i * 0.08)
@@ -125,25 +126,23 @@ for b, chords in enumerate(bars):
                     swung(b, beat, off) + i * 0.006 + rng.uniform(0, 0.008), pan=-0.25 + i * 0.12)
         # Walking bass, two beats per chord: the root, then a half step into
         # the next chord's root.
-        nxt = bars[b][h + 1][0] if h + 1 < halves else bars[min(b + 1, 7)][0][0]
+        nxt = bars[b][h + 1][0] if h + 1 < halves else bars[min(b + 1, LAST)][0][0]
         approach = nxt - 1 if nxt > root else nxt + 1
         for i, m in enumerate([root, approach]):
             add(bass(m, BEAT * 0.92, 0.75 if i == 0 else 0.6), swung(b, beat0 + i), pan=-0.1)
 
-# ── Melody (right hand), sparse and singing; bars 2–7. (bar, beat, swung, note, beats long)
+# ── Melody (right hand), sparse and singing; bars 2–5. (bar, beat, swung, note, beats long)
 melody = [
     (1, 0, 0, 'A4', 1.5), (1, 1, 1, 'G4', 0.5), (1, 2, 0, 'E4', 1), (1, 3, 0, 'F4', 1),
     (2, 0, 1, 'D5', 1), (2, 1, 1, 'C5', 0.5), (2, 2, 0, 'Bb4', 1), (2, 3, 0, 'A4', 1),
     (3, 0, 0, 'C5', 1.5), (3, 1, 1, 'B4', 0.5), (3, 2, 0, 'C5', 0.5), (3, 2, 1, 'E5', 1.5),
-    (4, 0, 1, 'D5', 1), (4, 1, 1, 'Bb4', 0.5), (4, 2, 0, 'A4', 1), (4, 3, 0, 'G4', 1),
-    (5, 0, 0, 'A4', 2), (5, 2, 1, 'C5', 0.5), (5, 3, 0, 'D5', 1),
-    (6, 0, 0, 'F5', 1.5), (6, 1, 1, 'E5', 0.5), (6, 2, 0, 'D5', 1), (6, 3, 0, 'C5', 1),
+    (4, 0, 0, 'F5', 1.5), (4, 1, 1, 'E5', 0.5), (4, 2, 0, 'D5', 1), (4, 3, 0, 'C5', 1),
 ]
 for b, beat, off, n, beats in melody:
     add(piano(note_name(n), beats * BEAT, 0.44), swung(b, beat, off), pan=0.2, gain=1.3)
 
-# ── Ride (spang-a-lang) and brushes on 2 & 4, bars 0–6.
-for b in range(7):
+# ── Ride (spang-a-lang) and brushes on 2 & 4, every bar but the last.
+for b in range(LAST):
     for beat in range(4):
         add(ride(0.22 if beat % 2 else 0.16), swung(b, beat), pan=0.35)
         if beat % 2:
@@ -198,8 +197,8 @@ out = out[: int(SR * DUR)]
 t = np.arange(len(out)) / SR
 fade = np.clip(t / 0.3, 0, 1) * np.clip((DUR - t) / 1.2, 0, 1)
 out *= fade[:, None]
-# Background level: scale to a quiet RMS (≈ -32 LUFS for this material).
-TARGET_RMS_DB = -34.5
+# Background level: scale to a quiet RMS (≈ -38 LUFS for this material).
+TARGET_RMS_DB = -40.5
 rms = np.sqrt(np.mean(out ** 2))
 out *= 10 ** (TARGET_RMS_DB / 20) / rms
 
@@ -207,7 +206,7 @@ out *= 10 ** (TARGET_RMS_DB / 20) / rms
 # Brown noise minus its slow drift (a moving average) = a soft low hush.
 hush = np.cumsum(rng.normal(0, 1, (len(out), 2)), axis=0)
 hush -= np.stack([np.convolve(hush[:, c], np.ones(2048) / 2048, mode='same') for c in range(2)], axis=1)
-hush *= 10 ** (-64 / 20) / np.sqrt(np.mean(hush ** 2))
+hush *= 10 ** (-70 / 20) / np.sqrt(np.mean(hush ** 2))
 out += hush * fade[:, None]
 out = np.clip(out, -0.95, 0.95)
 
