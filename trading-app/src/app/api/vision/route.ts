@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { analyzeScreenshot, type AnalyzableImage, type ImageMediaType } from '@/lib/visionModel'
 import { chargeQuota, requirePro } from '@/server/gate'
+import { recordSignal } from '@/server/signals'
 
 // Runs the vision model server-side so ANTHROPIC_API_KEY stays off the client.
 // Locked to signed-in ApexFX Pro members (see src/server/gate.ts).
@@ -56,6 +57,9 @@ export async function POST(request: NextRequest) {
     if ('error' in result) {
       return NextResponse.json(result, { status: 502 })
     }
+    // Public track record (/results): every plan is recorded, best-effort.
+    await recordSignal(result).catch(err =>
+      console.error('Recording signal failed:', (err as Error).message))
     return NextResponse.json(result)
   } catch (err) {
     console.error('Vision route error:', err)
