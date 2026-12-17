@@ -44,6 +44,7 @@
 <script src="https://js.stripe.com/v3/" async></script>
 <script src="firebase.js"></script>
 <script src="apexvip-core.js"></script>
+<script src="apexvip-lounge.js"></script>
 <script src="apexvip-lib.js"></script>
 <style>
 /* ── Design tokens ─────────────────────────────────────────────────── */
@@ -2435,6 +2436,7 @@ function startVoiceInput() {
   // before sendConciergeMsg reads it and could break iOS gesture chain
   const _setUI = on => {
     _voiceRecording = on;
+    musicSync(); // the microphone shouldn't hear the lounge music
     const btn = document.querySelector('[data-mic-btn]');
     const ind = document.getElementById('voice-ind');
     const inp = document.getElementById('concierge-inp');
@@ -3682,6 +3684,9 @@ home: () => {
       </div>
     </div>
     <div style="display:flex;gap:10px;flex-shrink:0">
+      <div role="button" tabindex="0" onclick="toggleMusic()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMusic()}" aria-pressed="${musicOn()}" aria-label="Lounge music" title="${musicOn()?'Lounge music on':'Lounge music off'}" style="position:relative;width:42px;height:42px;border-radius:50%;background:var(--surface-2);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.09);display:flex;align-items:center;justify-content:center;cursor:pointer;color:${musicOn()?'var(--gold-ink)':'var(--fg-4)'}">
+        ${lineIcon('music',17)}${musicOn()?'':'<span aria-hidden="true" style="position:absolute;width:22px;height:1.6px;border-radius:1px;background:currentColor;transform:rotate(-45deg)"></span>'}
+      </div>
       <div onclick="openCmd()" style="width:42px;height:42px;border-radius:50%;background:var(--surface-2);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.09);display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--fg)">
         ${lineIcon('search',17)}
       </div>
@@ -5112,6 +5117,14 @@ profile: () => {
         <span style="font-size:15px;flex:1">${r.label}</span>
         <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="rgba(255,255,255,.2)" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
       </div>`).join('')}
+    </div>
+    <div class="card" style="margin-bottom:12px;padding:16px 18px;display:flex;align-items:center;gap:14px">
+      <div style="width:36px;height:36px;border-radius:11px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--gold-ink)">${lineIcon('music',17)}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:15px;font-weight:700;margin-bottom:2px">Lounge music</div>
+        <div style="font-size:12px;color:var(--fg-3);line-height:1.45">Soft piano jazz while the app is open. Follows your phone's silent switch.</div>
+      </div>
+      <button type="button" class="tgl${musicOn()?' on':''}" role="switch" aria-checked="${musicOn()}" aria-label="Lounge music" onclick="toggleMusic()"></button>
     </div>
     <div class="card" style="margin-bottom:12px;padding:18px 20px">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:${state.paMode?'14px':'0'}">
@@ -7620,6 +7633,36 @@ async function depositApexOnchain(){
 function fmtCard(el){let v=el.value.replace(/\D/g,'').slice(0,16);el.value=v.replace(/(.{4})/g,'$1 ').trim();}
 function fmtExpiry(el){let v=el.value.replace(/\D/g,'').slice(0,4);if(v.length>2)v=v.slice(0,2)+' / '+v.slice(2);el.value=v;}
 function removeCard(id){state.cards=state.cards.filter(c=>c.id!==id);render();}
+// ── Lounge music ──────────────────────────────────────────────────────────
+// Original piano jazz composed live by apexvip-lounge.js while the app is
+// open. On by default in the iPhone app (and a home-screen install), off in a
+// browser; the guest's own choice is kept. It stops when the app goes to the
+// background and while the concierge microphone is listening.
+const MUSIC_KEY='apexvip_music';
+function musicOn(){
+  let v=null; try{ v=localStorage.getItem(MUSIC_KEY); }catch(_){}
+  return v===null ? NAV_IN_APP : v==='1';
+}
+function musicSync(){
+  if(typeof ApexLounge==='undefined') return;
+  if(musicOn() && !document.hidden && !_voiceRecording) ApexLounge.start(); else ApexLounge.stop();
+}
+function toggleMusic(){
+  const on=!musicOn();
+  try{ localStorage.setItem(MUSIC_KEY,on?'1':'0'); }catch(_){}
+  haptic('light');
+  musicSync();
+  render();
+}
+document.addEventListener('visibilitychange',musicSync);
+window.addEventListener('pagehide',()=>{ if(typeof ApexLounge!=='undefined') ApexLounge.stop(); });
+window.addEventListener('pageshow',musicSync);
+// iPhone only lets audio start from a tap, so each tap retries until it plays.
+['pointerdown','touchend','keydown'].forEach(t=>document.addEventListener(t,()=>{
+  if(typeof ApexLounge!=='undefined' && !ApexLounge.running && musicOn() && !document.hidden && !_voiceRecording) ApexLounge.start();
+},{capture:true,passive:true}));
+setTimeout(musicSync,0);
+
 function toggleTheme(){
   state.theme=state.theme==='light'?'dark':'light';
   localStorage.setItem('apexvip_theme',state.theme);

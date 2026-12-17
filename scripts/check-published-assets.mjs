@@ -54,7 +54,7 @@ for (const page of PAGES) {
 
 // ── 3. pages.yml copies what the apps load ───────────────────────────────────
 const pagesYml = readFileSync(resolve(root, '.github/workflows/pages.yml'), 'utf8');
-const MUST_PUBLISH = ['apexvip-engine.js', 'apexvip-core.js', 'apexvip-lib.js', 'firebase.js', 'firebase-messaging-sw.js'];
+const MUST_PUBLISH = ['apexvip-engine.js', 'apexvip-core.js', 'apexvip-lib.js', 'apexvip-lounge.js', 'firebase.js', 'firebase-messaging-sw.js'];
 for (const f of MUST_PUBLISH) {
   if (pagesYml.includes(f)) ok(`pages.yml publishes ${f}`);
   else fail.push(`pages.yml does not copy ${f} into _site — the live site will 404 it`);

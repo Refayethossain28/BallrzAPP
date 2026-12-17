@@ -1,7 +1,7 @@
 // ApexVIP Service Worker — Push Notifications + Offline PWA shell
 // Version 3.2
 
-const CACHE_NAME = 'apexvip-v11';
+const CACHE_NAME = 'apexvip-v12';
 // Every URL here must actually exist on the published site: cache.addAll() is
 // atomic, so a single 404 rejects the whole call and the offline shell ends up
 // EMPTY (the install handler swallows the rejection). CI checks this list.
@@ -12,6 +12,7 @@ const OFFLINE_URLS = [
   './apexvip-core.js',
   './apexvip-lib.js',
   './apexvip-engine.js',
+  './apexvip-lounge.js',
   './firebase.js',
   './manifest.json',
   './manifest-driver.json',
