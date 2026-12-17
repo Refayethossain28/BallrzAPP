@@ -1,9 +1,11 @@
 /*!
- * ApexVIP lounge music — an original piano-jazz trio played live by the Web
- * Audio API. Rootless piano voicings move smoothly through ii–V–I changes, an
- * upright-style bass plays in two, brushes keep a soft swing, and the right
- * hand improvises sparse phrases from each chord's scale. Nothing is recorded
- * or downloaded, so there is no music licence or audio file involved, and it
+ * ApexVIP lounge music — an original solo jazz-piano ballad played live by the
+ * Web Audio API, heard as if from across a quiet hotel lounge. The left hand
+ * plays a low bass note and a soft rootless voicing through ii–V–I changes;
+ * the right hand improvises sparse phrases from each chord's scale. The room
+ * does the rest: most of what you hear is the room's reflections, with the
+ * piano's brightness softened by the distance. Nothing is recorded or
+ * downloaded, so there is no music licence or audio file involved, and it
  * never plays the same way twice.
  *
  *   ApexLounge.start()   fade in. On iPhone the first start must come from a tap.
@@ -17,11 +19,11 @@
 (function (root) {
   'use strict';
 
-  const BPM = 74;
+  const BPM = 52; // a slow ballad
   const BEAT = 60 / BPM;
   const BAR = 4 * BEAT;
   const SWING = 0.64; // the off-beat eighth lands at 64% of the beat
-  const VOLUME = 0.8;
+  const VOLUME = 0.3; // background level, about a quarter as loud as before
 
   function mulberry32(a) {
     return function () {
@@ -54,12 +56,12 @@
   ];
   const KEYS = [5, 10, 3, 1, 8, 0, 7]; // F, B♭, E♭, D♭, A♭, C, G
 
-  // Left-hand comping rhythms for a one-chord bar: [beat, length in beats].
-  // Sparser while the right hand plays a phrase, fuller in the gaps.
-  const WHOLE = [[0, 3.8]], CHARLESTON = [[0, 1.3], [1 + SWING, 2.2]];
-  const HALVES = [[0, 1.9], [2, 1.9]], PUSH = [[0, 1.1], [2 + SWING, 1.2]];
-  const COMP_UNDER = [{ w: 0.5, hits: CHARLESTON }, { w: 0.35, hits: PUSH }, { w: 0.15, hits: HALVES }];
-  const COMP_GAP = [{ w: 0.5, hits: WHOLE }, { w: 0.2, hits: HALVES }, { w: 0.3, hits: CHARLESTON }];
+  // Left-hand voicing rhythms for a one-chord bar: [beat, length in beats].
+  // Ballad style: mostly held chords, sometimes placed after the bass note.
+  const WHOLE = [[0, 3.8]], LATE = [[1, 2.8]], CHARLESTON = [[0, 1.3], [1 + SWING, 2.2]];
+  const HALVES = [[0, 1.9], [2, 1.9]];
+  const COMP_UNDER = [{ w: 0.45, hits: WHOLE }, { w: 0.35, hits: LATE }, { w: 0.2, hits: CHARLESTON }];
+  const COMP_GAP = [{ w: 0.35, hits: WHOLE }, { w: 0.35, hits: HALVES }, { w: 0.3, hits: LATE }];
   // Right-hand rhythm cells: [eighth (0–7), length in eighths].
   const CELLS = [
     [[0, 3]],
@@ -85,16 +87,24 @@
     for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1;
     return b;
   }
+  // A plush room: a few early reflections off nearby walls, then a soft,
+  // dark tail (carpet and furnishings soak up the highs).
   function impulse(ctx, rnd, seconds) {
-    const len = Math.floor(ctx.sampleRate * seconds);
-    const pre = Math.floor(ctx.sampleRate * 0.022);
-    const b = ctx.createBuffer(2, len, ctx.sampleRate);
+    const sr = ctx.sampleRate;
+    const len = Math.floor(sr * seconds);
+    const pre = Math.floor(sr * 0.012);
+    const b = ctx.createBuffer(2, len, sr);
+    const early = [[0.009, 0.5], [0.014, 0.42], [0.021, 0.36], [0.029, 0.3], [0.038, 0.24], [0.051, 0.18], [0.066, 0.13]];
     for (let c = 0; c < 2; c++) {
       const d = b.getChannelData(c);
       let lp = 0;
       for (let i = pre; i < len; i++) {
-        lp += 0.3 * ((rnd() * 2 - 1) - lp); // darker tail
-        d[i] = lp * Math.pow(1 - (i - pre) / (len - pre), 2.8);
+        lp += 0.2 * ((rnd() * 2 - 1) - lp);
+        d[i] = lp * Math.pow(1 - (i - pre) / (len - pre), 3.2);
+      }
+      for (const [at, a] of early) {
+        const i = Math.floor(sr * (at + (c ? 0.0031 : 0) + rnd() * 0.002));
+        d[i] += (rnd() < 0.5 ? -a : a) * 0.6;
       }
     }
     return b;
@@ -125,7 +135,7 @@
     const low = Math.max(0, Math.min(1, (88 - midi) / 52));
     const sustain = 0.8 + 2.8 * low;
     const end = t + dur;
-    const stopAt = end + 0.45;
+    const stopAt = end + 0.6;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass'; lp.Q.value = 0.3;
     const open = Math.min(9000, f * (3 + 6 * vel));
@@ -137,7 +147,7 @@
     e.gain.linearRampToValueAtTime(peak, t + 0.006);
     e.gain.setTargetAtTime(peak * 0.42, t + 0.006, 0.09);
     e.gain.setTargetAtTime(0, t + 0.12, sustain);
-    e.gain.setTargetAtTime(0, end, 0.075); // damper
+    e.gain.setTargetAtTime(0, end, 0.11); // damper, with a little pedal
     lp.connect(e); e.connect(out);
     const wave = pianoWave(ctx);
     for (const [mult, lvl] of [[1, 1], [1.0011, 0.5]]) {
@@ -154,55 +164,11 @@
     bp.type = 'bandpass'; bp.frequency.value = Math.min(3800, f * 5); bp.Q.value = 1.2;
     const he = ctx.createGain();
     he.gain.setValueAtTime(0, t);
-    he.gain.linearRampToValueAtTime(0.012 * vel, t + 0.002);
+    he.gain.linearRampToValueAtTime(0.005 * vel, t + 0.002);
     he.gain.setTargetAtTime(0, t + 0.002, 0.012);
     h.connect(bp); bp.connect(he); he.connect(out);
     h.start(t, (midi * 0.0137) % 0.8); h.stop(t + 0.08);
   }
-  // Upright-style bass: a rounded pluck that blooms and fades.
-  function bass(ctx, node, t, midi, vel, dur) {
-    const f = hz(midi);
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass'; lp.Q.value = 0.8;
-    lp.frequency.setValueAtTime(1100, t);
-    lp.frequency.setTargetAtTime(420, t, 0.07);
-    const e = ctx.createGain();
-    e.gain.setValueAtTime(0, t);
-    e.gain.linearRampToValueAtTime(0.12 * vel, t + 0.014);
-    e.gain.setTargetAtTime(0.056 * vel, t + 0.014, 0.12);
-    e.gain.setTargetAtTime(0, t + 0.3, 1.1);
-    e.gain.setTargetAtTime(0, t + dur, 0.06);
-    lp.connect(e); e.connect(node);
-    for (const [type, mult, lvl] of [['triangle', 1, 1], ['sine', 1, 0.9], ['sine', 2, 0.18]]) {
-      const o = ctx.createOscillator();
-      o.type = type; o.frequency.value = f * mult;
-      const g = ctx.createGain(); g.gain.value = lvl;
-      o.connect(g); g.connect(lp);
-      o.start(t); o.stop(t + dur + 0.4);
-    }
-  }
-  // Brushes: a slow swish on each beat and soft taps on the ride pattern.
-  function brush(ctx, node, noise, t, tap, vel, rnd) {
-    const src = ctx.createBufferSource();
-    src.buffer = noise;
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass'; bp.frequency.value = tap ? 4600 : 3200; bp.Q.value = tap ? 0.9 : 0.5;
-    const e = ctx.createGain();
-    let len;
-    e.gain.setValueAtTime(0, t);
-    if (tap) {
-      e.gain.linearRampToValueAtTime(0.22 * vel, t + 0.003);
-      e.gain.setTargetAtTime(0, t + 0.003, 0.05);
-      len = 0.4;
-    } else {
-      e.gain.linearRampToValueAtTime(0.07 * vel, t + BEAT * 0.55);
-      e.gain.linearRampToValueAtTime(0, t + BEAT * 1.05);
-      len = BEAT * 1.1;
-    }
-    src.connect(bp); bp.connect(e); e.connect(node);
-    src.start(t, rnd() * 0.5); src.stop(t + len);
-  }
-
   // ── The band ──────────────────────────────────────────────────────────────
   function Band(ctx, out, rnd) {
     this.ctx = ctx; this.out = out; this.rnd = rnd;
@@ -261,7 +227,7 @@
   // Schedules one bar starting at time t0.
   Band.prototype.playBar = function (t0) {
     const { ctx, out, rnd, noise } = this;
-    const hum = () => (rnd() - 0.5) * 0.014;
+    const hum = () => (rnd() - 0.5) * 0.02;
     const s0 = this.bar * 2;
     const c1 = this.chordAt(s0), c2 = this.chordAt(s0 + 1), next = this.chordAt(s0 + 2);
     const intro = this.barsPlayed === 0;
@@ -273,10 +239,10 @@
     // Left hand: soft rootless voicings behind the melody.
     const comp = (chord, hits) => {
       const v = this.voicing(chord);
-      const roll = rnd() < 0.35;
+      const roll = rnd() < 0.45;
       for (const [beat, len] of hits) {
-        const vel = 0.2 + rnd() * 0.06;
-        v.forEach((m, k) => piano(ctx, out.lh, noise, t0 + beat * BEAT + hum() + (roll ? k * 0.014 : 0), m, vel, len * BEAT));
+        const vel = 0.17 + rnd() * 0.05;
+        v.forEach((m, k) => piano(ctx, out.lh, noise, t0 + beat * BEAT + 0.02 + hum() + (roll ? k * 0.022 : 0), m, vel, len * BEAT));
       }
     };
     if (c1 === c2) comp(c1, weighted(rnd, singing ? COMP_UNDER : COMP_GAP).hits);
@@ -284,29 +250,19 @@
     // In a gap, sometimes a quiet rising arpeggio of the chord on beats 3–4.
     if (!singing && !intro && c1 === c2 && rnd() < 0.35) {
       const tones = Q[c2.q].tones.slice(0, 3).map((x) => 72 + ((c2.pc + x) % 12)).sort((a, b) => a - b);
-      tones.forEach((m, k) => piano(ctx, out.rh, noise, t0 + eighthAt(4 + k) + hum(), m, 0.32 + k * 0.04, BEAT * (2 - k * 0.5)));
+      tones.forEach((m, k) => piano(ctx, out.rh, noise, t0 + eighthAt(4 + k) + hum(), m, 0.26 + k * 0.03, BEAT * (2 - k * 0.5)));
     }
 
-    // Bass
+    // Left hand's bass notes: the root held under each chord, sometimes
+    // stepping to the fifth (or a low approach note) halfway through.
     if (!intro) {
       const root = (pc) => 36 + pc;
-      const fifthOf = (c) => { const m = root(c.pc) + Q[c.q].fifth; return m > 50 ? m - 12 : m; };
-      if (c1 === c2 && rnd() < 0.3) {
-        const r = root(c1.pc), third = r + Q[c1.q].tones[0] % 12;
-        const target = root(next.pc), approach = target + (rnd() < 0.5 ? 1 : -1);
-        [r, third, fifthOf(c1), approach].forEach((m, k) => bass(ctx, out.bass, t0 + k * BEAT + hum(), m, 0.85 + rnd() * 0.1, BEAT * 0.95));
-      } else if (c1 === c2) {
-        bass(ctx, out.bass, t0 + hum(), root(c1.pc), 0.95, BEAT * 1.9);
-        bass(ctx, out.bass, t0 + 2 * BEAT + hum(), rnd() < 0.75 ? fifthOf(c1) : root(c1.pc) + 12, 0.85, BEAT * 1.9);
-      } else {
-        bass(ctx, out.bass, t0 + hum(), root(c1.pc), 0.95, BEAT * 1.9);
-        bass(ctx, out.bass, t0 + 2 * BEAT + hum(), root(c2.pc), 0.9, BEAT * 1.9);
-      }
-      // Brushes
-      for (let b = 0; b < 4; b++) brush(ctx, out.kit, noise, t0 + b * BEAT, false, 0.8 + rnd() * 0.3, rnd);
-      for (const [beat, v] of [[0, 0.45], [1, 0.9], [1 + SWING, 0.4], [2, 0.45], [3, 0.9], [3 + SWING, 0.4]]) {
-        brush(ctx, out.kit, noise, t0 + beat * BEAT + hum(), true, v * (0.8 + rnd() * 0.3), rnd);
-      }
+      const fifthOf = (c) => { const m = root(c.pc) + Q[c.q].fifth; return m > 47 ? m - 12 : m; };
+      const low = (m, at, len, vel) => piano(ctx, out.bass, noise, t0 + at * BEAT + hum(), m, vel, len * BEAT);
+      if (c1 !== c2) { low(root(c1.pc), 0, 1.9, 0.23); low(root(c2.pc), 2, 1.9, 0.21); }
+      else if (rnd() < 0.55) low(root(c1.pc), 0, 3.8, 0.23);
+      else if (rnd() < 0.6) { low(root(c1.pc), 0, 1.9, 0.23); low(fifthOf(c1), 2, 1.9, 0.19); }
+      else { low(root(c1.pc), 0, 2.9, 0.23); low(root(next.pc) + (rnd() < 0.5 ? 1 : -1), 3, 0.9, 0.17); }
     }
 
     // Right hand: phrases of one or two bars, then space.
@@ -319,8 +275,8 @@
         const n = this.melodyNote(chord, e % 4 === 0 || end);
         const t = t0 + eighthAt(e) + hum();
         const d = (end ? Math.max(len, 3) : len) * BEAT * 0.5;
-        const vel = 0.6 + rnd() * 0.16 + (end ? 0.04 : 0);
-        if (len >= 2 && rnd() < 0.15) piano(ctx, out.rh, noise, t - 0.045, n - 1, vel * 0.55, 0.05);
+        const vel = 0.5 + rnd() * 0.12 + (end ? 0.03 : 0);
+        if (len >= 2 && rnd() < 0.15) piano(ctx, out.rh, noise, t - 0.06, n - 1, vel * 0.55, 0.07);
         piano(ctx, out.rh, noise, t, n, vel, d);
       });
       this.phrase--;
@@ -335,27 +291,34 @@
     }
   };
 
-  // Mixer: dry + room reverb, a gentle compressor, then the fader.
+  // Mixer: the piano across the room. A little direct sound, dulled by the
+  // distance, and mostly the room's reflections; a gentle compressor; the
+  // fader.
   function mixer(ctx, rnd) {
     const master = ctx.createGain();
     master.gain.value = 0;
     const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -20; comp.knee.value = 18; comp.ratio.value = 3;
-    comp.attack.value = 0.01; comp.release.value = 0.3;
+    comp.threshold.value = -24; comp.knee.value = 18; comp.ratio.value = 2.5;
+    comp.attack.value = 0.02; comp.release.value = 0.4;
     const tone = ctx.createBiquadFilter();
-    tone.type = 'lowpass'; tone.frequency.value = 7500;
-    const dry = ctx.createGain(); dry.gain.value = 0.85;
-    const verb = ctx.createConvolver(); verb.buffer = impulse(ctx, rnd, 1.4);
-    const wet = ctx.createGain(); wet.gain.value = 0.4;
-    dry.connect(comp); verb.connect(wet); wet.connect(comp);
-    comp.connect(tone); tone.connect(master); master.connect(ctx.destination);
+    tone.type = 'lowpass'; tone.frequency.value = 4800; tone.Q.value = 0.5;
+    const thin = ctx.createBiquadFilter();
+    thin.type = 'highpass'; thin.frequency.value = 70; thin.Q.value = 0.5;
+    const dry = ctx.createGain(); dry.gain.value = 0.3;
+    const air = ctx.createBiquadFilter();
+    air.type = 'lowpass'; air.frequency.value = 2600; air.Q.value = 0.4;
+    const verb = ctx.createConvolver(); verb.buffer = impulse(ctx, rnd, 2.2);
+    const wet = ctx.createGain(); wet.gain.value = 0.8;
+    dry.connect(air); air.connect(comp); verb.connect(wet); wet.connect(comp);
+    comp.connect(thin); thin.connect(tone); tone.connect(master); master.connect(ctx.destination);
     return {
       master,
-      // One bus per play session (dropped on stop, so queued notes go silent),
-      // with a fixed place in the stereo image for each instrument.
+      // One bus per play session (dropped on stop, so queued notes go silent).
+      // The piano sits in a narrow spot, as a distant source does; the room
+      // around it is wide.
       bus() {
         const b = ctx.createGain(); b.connect(dry); b.connect(verb);
-        return { node: b, lh: panned(ctx, b, -0.22), rh: panned(ctx, b, 0.2), bass: panned(ctx, b, -0.05), kit: panned(ctx, b, 0.3) };
+        return { node: b, lh: panned(ctx, b, -0.06), rh: panned(ctx, b, 0.06), bass: panned(ctx, b, -0.12) };
       },
     };
   }
@@ -383,7 +346,7 @@
       const now = ctx.currentTime;
       mix.master.gain.cancelScheduledValues(now);
       mix.master.gain.setValueAtTime(mix.master.gain.value, now);
-      mix.master.gain.linearRampToValueAtTime(VOLUME, now + 3);
+      mix.master.gain.linearRampToValueAtTime(VOLUME, now + 6);
       nextBar = now + 0.12;
     }
     if (!timer) timer = setInterval(tick, 200);
@@ -405,7 +368,7 @@
     }, 800);
   }
   // Offline render (tests): the same band and mixer, at full fader. `solo`
-  // ('lh', 'rh', 'bass' or 'kit') keeps just that part audible.
+  // ('lh', 'rh' or 'bass') keeps just that part audible.
   function render(seconds, seed, solo) {
     const OAC = root.OfflineAudioContext || root.webkitOfflineAudioContext;
     const oc = new OAC(2, Math.ceil(44100 * seconds), 44100);
@@ -413,7 +376,7 @@
     const m = mixer(oc, rnd);
     m.master.gain.value = VOLUME;
     const parts = m.bus();
-    if (solo) for (const k of ['lh', 'rh', 'bass', 'kit']) if (k !== solo) parts[k].gain.value = 0;
+    if (solo) for (const k of ['lh', 'rh', 'bass']) if (k !== solo) parts[k].gain.value = 0;
     const b = new Band(oc, parts, rnd);
     for (let t = 0.05; t < seconds; t += BAR) b.playBar(t);
     return oc.startRendering();
