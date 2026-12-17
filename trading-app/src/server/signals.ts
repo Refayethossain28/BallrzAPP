@@ -1,6 +1,7 @@
 import { adminDb } from './admin'
 import { scoreTrades, MAX_TRADE_AGE_DAYS } from '@/lib/scoring'
 import type { ScreenshotAnalysis } from '@/lib/types'
+import { buildLessons, type Lessons } from '@/lib/lessons'
 
 // Public track record. Every screenshot trade plan the AI produces is
 // recorded HERE, by the server, at the moment it's made: users can't add,
@@ -18,7 +19,7 @@ const MAX_LOAD = 3000
 
 type Outcome = 'open' | 'tp1' | 'sl' | 'expired' | 'no_trade'
 
-interface SignalDoc {
+export interface SignalDoc {
   createdAt: string
   instrument: string
   timeframe: string
@@ -29,7 +30,13 @@ interface SignalDoc {
   stopLoss: string
   outcome: Outcome
   scoredAt?: string
+  // The AI's own reasoning, kept so later analyses can learn from what
+  // worked and what didn't (see lessons.ts). Older records don't have it.
+  summary?: string
+  rationale?: string[]
 }
+
+const clip = (s: unknown, n: number) => String(s ?? '').slice(0, n)
 
 export async function recordSignal(plan: ScreenshotAnalysis): Promise<void> {
   if (!plan.isChart) return
@@ -43,6 +50,8 @@ export async function recordSignal(plan: ScreenshotAnalysis): Promise<void> {
     takeProfit1: plan.takeProfit1,
     stopLoss: plan.stopLoss,
     outcome: plan.verdict === 'NEUTRAL' ? 'no_trade' : 'open',
+    summary: clip(plan.summary, 240),
+    rationale: (plan.rationale ?? []).slice(0, 4).map(r => clip(r, 200)),
   }
   await adminDb().collection(COLLECTION).add(doc)
 }
@@ -132,7 +141,7 @@ export function summarize(docs: SignalDoc[], now = Date.now()): PublicResults {
 }
 
 // Scores any open plans, saves new outcomes, and returns the summary.
-async function compute(): Promise<PublicResults> {
+async function compute(): Promise<Computed> {
   const db = adminDb()
   const snap = await db.collection(COLLECTION).orderBy('createdAt', 'desc').limit(MAX_LOAD).get()
   const docs = snap.docs.map(d => ({ id: d.id, ...(d.data() as SignalDoc) }))
@@ -163,16 +172,43 @@ async function compute(): Promise<PublicResults> {
       if (o) d.outcome = o
     }
   }
-  return summarize(docs)
+  return { results: summarize(docs), lessons: buildLessons(docs) }
 }
 
-let cache: { at: number; value: PublicResults } | null = null
-let inflight: Promise<PublicResults> | null = null
+interface Computed { results: PublicResults; lessons: Lessons }
 
-export async function getPublicResults(): Promise<PublicResults> {
+let cache: { at: number; value: Computed } | null = null
+let inflight: Promise<Computed> | null = null
+
+async function getComputed(): Promise<Computed> {
   if (cache && Date.now() - cache.at < CACHE_MS) return cache.value
   inflight ??= compute()
     .then(value => { cache = { at: Date.now(), value }; return value })
     .finally(() => { inflight = null })
   return inflight
+}
+
+export async function getPublicResults(): Promise<PublicResults> {
+  return (await getComputed()).results
+}
+
+// What the AI has learned from every scored plan so far (see lessons.ts).
+// Never throws, and never holds up an analysis for long: if the record needs
+// rescoring and that takes more than a few seconds, the last known lessons
+// (or none) are used and the rescoring finishes in the background.
+const LESSONS_WAIT_MS = 4000
+
+export async function getLessons(): Promise<Lessons | null> {
+  const stale = cache?.value.lessons ?? null
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const timeout = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), LESSONS_WAIT_MS) })
+    const fresh = await Promise.race([getComputed().then(c => c.lessons), timeout])
+    return fresh ?? stale
+  } catch (err) {
+    console.error('Loading lessons failed:', (err as Error).message)
+    return stale
+  } finally {
+    clearTimeout(timer)
+  }
 }

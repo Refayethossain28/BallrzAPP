@@ -79,6 +79,7 @@ export interface ScreenshotAnalysis {
   keyRisks: string[]
   liveContext?: string
   model?: string
+  learnedFrom?: number // scored past plans the AI was shown before this one
 }
 
 export interface NewsArticle {

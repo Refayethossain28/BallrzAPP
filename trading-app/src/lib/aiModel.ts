@@ -22,6 +22,8 @@ export interface AIModelInput {
   indicators: TechnicalIndicators
   signal: TradingSignal
   news: NewsArticle[]
+  // How the AI's past screenshot plans on this pair played out (lessons.ts).
+  trackRecord?: string | null
 }
 
 // Structured-output schema. The Messages API constrains the response to this
@@ -74,6 +76,8 @@ a single actionable verdict. Be decisive but honest about uncertainty:
 - If recent news contradicts the technical signal, surface that tension explicitly.
 - Confidence should reflect agreement across indicators AND news, not just one.
 - Never invent prices, levels, or data points that aren't provided.
+- If a track record is included, calibrate your confidence to it: where calls on this pair or
+  direction have mostly lost, demand stronger agreement before repeating them. Small samples are noise.
 This is educational analysis, not financial advice.`
 
 // Identifies exactly what Claude would be asked, for the shared verdict cache.
@@ -163,6 +167,10 @@ function buildMarketBrief(input: AIModelInput): string {
     for (const a of news.slice(0, 6)) {
       lines.push(`  - [${a.sentiment}] ${a.title} (${a.source})`)
     }
+  }
+
+  if (input.trackRecord) {
+    lines.push('', 'Your track record on this pair (past screenshot trade plans, scored against real prices):', input.trackRecord)
   }
 
   return lines.join('\n')
