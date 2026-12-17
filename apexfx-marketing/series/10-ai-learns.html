@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  .list { left: 110px; right: 110px; top: 360px; padding: 26px 30px 10px; }
+  .list h3, .rec h3 { margin: 0 0 18px; font-size: 32px; color: #9aa3b5; font-weight: 600; display: flex; }
+  .list h3 .ex, .rec h3 .ex { margin-left: auto; }
+  .rowr { height: 100px; display: flex; align-items: center; gap: 20px; padding: 0 24px; margin-bottom: 16px;
+    background: #0f1117; border-radius: 20px; }
+  .rowr b { font-size: 32px; } .rowr .tf { color: #7d869a; font-size: 26px; }
+  .pill { margin-left: auto; border-radius: 999px; padding: 8px 22px; font-size: 28px; font-weight: 800; border: 2px solid; }
+  .pill.open { color: #93c5fd; border-color: rgba(59,130,246,.5); background: rgba(37,99,235,.2); }
+  .pill.win { color: #22c55e; border-color: rgba(34,197,94,.5); background: rgba(34,197,94,.15); }
+  .pill.loss { color: #ef4444; border-color: rgba(239,68,68,.5); background: rgba(239,68,68,.15); }
+  .rec { left: 110px; right: 110px; top: 360px; padding: 30px 34px; }
+  .stat { margin-bottom: 30px; }
+  .stat .lbl { display: flex; justify-content: space-between; font-size: 32px; margin-bottom: 12px; }
+  .stat .lbl span:last-child { font-weight: 800; }
+  .track { height: 26px; border-radius: 13px; background: #0f1117; overflow: hidden; }
+  .fill { height: 100%; border-radius: 13px; }
+  .lesson { left: 110px; right: 110px; top: 880px; padding: 26px 32px; font-size: 36px; line-height: 1.35; color: #cdd3df;
+    border-color: rgba(230,194,122,.45); }
+  .plan2 { left: 110px; right: 110px; top: 380px; padding: 30px 34px; }
+  .plan2 .top { display: flex; align-items: center; gap: 18px; }
+  .plan2 .top b { font-size: 36px; }
+  .conf { margin-top: 30px; font-size: 32px; color: #9aa3b5; }
+  .conf b { font-size: 96px; color: #fff; display: block; line-height: 1.05; }
+  .conf s { color: #6b7386; font-size: 56px; margin-right: 20px; }
+  .why { margin-top: 26px; padding-top: 22px; border-top: 2px solid #1d2233; font-size: 32px; line-height: 1.4; color: #cdd3df; }
+  .why b { color: #e6c27a; }
+  .big { top: 660px; font-size: 84px; font-weight: 800; line-height: 1.1; padding: 0 90px; letter-spacing: -1px; }
+</style></head>
+<body><div id="stage">
+  <div class="scene" id="s1">
+    <div class="abs center hook">Does your trading AI ever check if it was <span class="gold">right?</span></div>
+  </div>
+
+  <div class="scene" id="s2">
+    <div class="abs center step"><span class="n">1</span>Every call gets scored</div>
+    <div class="abs list card">
+      <h3>AI plans<span class="ex">Example</span></h3>
+      <div id="rows"></div>
+    </div>
+    <div class="abs center sub" id="s2sub" style="top:1150px;color:#cdd3df">Real prices decide. Not opinions.</div>
+  </div>
+
+  <div class="scene" id="s3">
+    <div class="abs center step"><span class="n">2</span>It studies its record</div>
+    <div class="abs rec card">
+      <h3>Track record<span class="ex">Example</span></h3>
+      <div id="stats"></div>
+    </div>
+    <div class="abs lesson card" id="lesson"><span class="gold">Lesson:</span> high-confidence gold sells on the 15M keep losing.</div>
+  </div>
+
+  <div class="scene" id="s4">
+    <div class="abs center step"><span class="n">3</span>The next call is smarter</div>
+    <div class="abs plan2 card" id="plan2">
+      <div class="top"><span class="badge SELL">SELL</span><b>XAU/USD</b><span class="muted" style="font-size:28px">15M</span><span class="ex">Example</span></div>
+      <div class="conf">Confidence<b><s id="old">85</s><span id="now">85</span></b></div>
+      <div class="why" id="why"><b>Track record:</b> similar setups lost 5 of 6. Confidence lowered, stop moved beyond the last high.</div>
+    </div>
+  </div>
+
+  <div class="scene" id="s5">
+    <div class="abs center big">An AI that learns from <span class="gold">every result.</span></div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+riskInit(); ctaInit('Learns from every result')
+const rows = [
+  ['BUY', 'EUR/USD', '4H', 'win', 'TP ✓'],
+  ['SELL', 'XAU/USD', '15M', 'loss', 'SL ✗'],
+  ['BUY', 'EUR/USD', '4H', 'win', 'TP ✓'],
+  ['SELL', 'XAU/USD', '15M', 'loss', 'SL ✗'],
+  ['SELL', 'XAU/USD', '15M', 'loss', 'SL ✗'],
+]
+$('rows').innerHTML = rows.map((r, i) => `<div class="rowr" id="r${i}">
+  <span class="badge ${r[0]}">${r[0]}</span><b>${r[1]}</b><span class="tf">${r[2]}</span><span class="pill open" id="q${i}">Open</span></div>`).join('')
+const stats = [
+  ['EUR/USD BUY · 4H', 83, '#22c55e'],
+  ['XAU/USD SELL · 15M', 17, '#ef4444'],
+  ['When it said 80%+ sure', 17, '#e6c27a'],
+]
+$('stats').innerHTML = stats.map((s, i) => `<div class="stat" id="st${i}"><div class="lbl"><span>${s[0]}</span><span id="sv${i}" style="color:${s[2]}">0%</span></div>
+  <div class="track"><div class="fill" id="sf${i}" style="background:${s[2]};width:0"></div></div></div>`).join('')
+
+window.render = function (t) {
+  show('s1', t < 3.1); show('s2', t >= 2.7 && t < 8.3); show('s3', t >= 8.0 && t < 12.9)
+  show('s4', t >= 12.6 && t < 15.9); show('s5', t >= 15.6 && t < 17.9)
+  $('s1').style.opacity = window_(t, 0, 3.1, 0.6)
+  $('s1').style.transform = `translateY(${(1 - prog(t, 0, 0.6)) * 60}px)`
+
+  $('s2').style.opacity = window_(t, 2.7, 8.3)
+  rows.forEach((r, i) => {
+    const k = prog(t, 3.0 + i * 0.3, 3.5 + i * 0.3)
+    $('r' + i).style.opacity = k; $('r' + i).style.transform = `translateX(${(1 - k) * 80}px)`
+    const at = 4.6 + i * 0.5, done = t >= at
+    $('q' + i).className = 'pill ' + (done ? r[3] : 'open'); $('q' + i).textContent = done ? r[4] : 'Open'
+    $('q' + i).style.transform = `scale(${done ? 1 + 0.25 * (1 - prog(t, at, at + 0.4)) : 1})`
+  })
+  $('s2sub').style.opacity = prog(t, 6.9, 7.4)
+
+  $('s3').style.opacity = window_(t, 8.0, 12.9)
+  stats.forEach((s, i) => {
+    const k = prog(t, 8.6 + i * 0.6, 9.6 + i * 0.6)
+    $('st' + i).style.opacity = prog(t, 8.4 + i * 0.6, 8.8 + i * 0.6)
+    $('sf' + i).style.width = `${s[1] * k}%`; $('sv' + i).textContent = `${Math.round(s[1] * k)}%`
+  })
+  const ls = prog(t, 10.8, 11.4)
+  $('lesson').style.opacity = ls; $('lesson').style.transform = `translateY(${(1 - ls) * 60}px)`
+
+  $('s4').style.opacity = window_(t, 12.6, 15.9)
+  const drop = prog(t, 13.4, 14.2)
+  $('now').textContent = Math.round(85 - 23 * drop)
+  $('old').style.opacity = drop
+  $('why').style.opacity = prog(t, 14.1, 14.6)
+
+  $('s5').style.opacity = window_(t, 15.6, 17.9)
+  ctaRender(t, 17.6)
+}
+window.render(0)
+</script>
+</body></html>

@@ -1,6 +1,6 @@
 # TikTok captions: ApexFX series
 
-Ten videos in all: `../tiktok-promo/apexfx-tiktok.mp4` plus the nine here.
+Ten videos in all: `../tiktok-promo/apexfx-tiktok.mp4` plus the ten here.
 Post one every two to three days. Pin a comment with the risk line under each.
 Every level in these videos is an example, not a live signal.
 
@@ -57,6 +57,12 @@ Most signal sellers hide their losses. Every ApexFX screenshot plan is logged, s
 POV: you spot a setup at 2am. Screenshot it, drop it into ApexFX, and get an entry, stop, target and the reasons why. Then decide.
 
 #forex #gbpjpy #forextrader #tradinglife #pov #daytrading #ai
+
+## 10. "The AI learns" (`out/apexfx-10-ai-learns.mp4`)
+
+Does your trading AI ever check if it was right? ApexFX scores every call against real prices, studies its own record, and adjusts the next call: less confident where it has been wrong, stricter on setups that keep losing.
+
+#forex #ai #machinelearning #tradingai #xauusd #forextrader #daytrading
 
 ## Pinned comment (every video)
 
