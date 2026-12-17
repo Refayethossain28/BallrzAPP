@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  .verdict { position: absolute; left: 36px; right: 36px; top: 720px; padding: 28px 34px; }
+  .verdict .top { display: flex; align-items: center; gap: 18px; }
+  .badge.NEUTRAL { background: rgba(230,194,122,.14); color: #e6c27a; border-color: rgba(230,194,122,.45); }
+  .verdict .top b { font-size: 34px; }
+  .why { margin-top: 18px; }
+  .why .ln { display: flex; gap: 16px; font-size: 30px; padding: 12px 0; border-top: 2px solid #1d2233; color: #cdd3df; }
+  .why .ln span:first-child { width: 150px; color: #7d869a; }
+  .big { top: 690px; font-size: 84px; font-weight: 800; line-height: 1.1; padding: 0 90px; letter-spacing: -1px; }
+</style></head>
+<body><div id="stage">
+  <div class="scene" id="s1">
+    <div class="abs center hook">The best trade today might be <span class="gold">no trade.</span></div>
+  </div>
+
+  <div class="scene" id="s2">
+    <div class="abs center step" id="step"></div>
+    <div class="abs phone" id="phone">
+      <div class="bar"><div class="fx">FX</div><div><b>ApexFX</b><small>Screenshot Analyzer</small></div></div>
+      <div class="chartbox card"><div class="pair">EUR/USD<i>1H</i></div><svg id="chart" width="678" height="540"></svg><div class="scan" id="scan"></div></div>
+      <div class="verdict card" id="verdict">
+        <div class="top"><span class="badge NEUTRAL">NO TRADE</span><b>EUR/USD</b><span class="ex">Example</span></div>
+        <div class="why">
+          <div class="ln" id="w0"><span>Trend</span><span>Sideways, no direction</span></div>
+          <div class="ln" id="w1"><span>Price</span><span>Middle of the range</span></div>
+          <div class="ln" id="w2"><span>Plan</span><span>Wait for a break</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="scene" id="s3">
+    <div class="abs center big">An AI that tells you when to <span class="gold">sit out.</span></div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+riskInit(); ctaInit('It tells you when there’s no trade')
+const candles = makeCandles([[5, 0.0006], [5, -0.0007], [5, 0.0006], [5, -0.0006], [6, 0.0003]],
+  { seed: 41, endAt: 1.0852, noise: 0.0009, wick: 0.0005 })
+const hi = Math.max(...candles.map(k => k.h)), lo = Math.min(...candles.map(k => k.l))
+
+window.render = function (t) {
+  show('s1', t < 3.1); show('s2', t >= 2.6 && t < 15.9); show('s3', t >= 15.4 && t < 17.9)
+  $('s1').style.opacity = window_(t, 0, 3.1, 0.6)
+  $('s1').style.transform = `translateY(${(1 - prog(t, 0, 0.6)) * 60}px)`
+
+  const pin = prog(t, 2.6, 3.3)
+  $('s2').style.opacity = pin * (1 - prog(t, 15.4, 15.9))
+  $('phone').style.transform = `translateY(${(1 - pin) * 200}px) scale(${0.96 + 0.04 * pin})`
+  $('step').innerHTML = t < 7.6 ? 'Is this a setup?' : t < 10.2 ? 'Choppy. No clear direction.' : 'So the AI says: wait.'
+  const z = prog(t, 7.8, 8.6)
+  drawChart($('chart'), candles, Math.round(candles.length * prog(t, 3.1, 5.6)), {
+    zones: [{ from: hi, to: lo, col: '#e6c27a', p: z }],
+    levels: [
+      { v: hi, col: '#e6c27a', label: 'Range high', p: z },
+      { v: lo, col: '#e6c27a', label: 'Range low', left: false, p: z },
+    ],
+  })
+  show('scan', t >= 5.8 && t < 7.2); $('scan').style.top = `${(((t - 5.8) / 0.7) % 1) * 520 + 10}px`
+  const v = prog(t, 10.3, 11.0)
+  $('verdict').style.opacity = v; $('verdict').style.transform = `translateY(${(1 - v) * 120}px)`
+  ;['w0', 'w1', 'w2'].forEach((id, i) => { $(id).style.opacity = prog(t, 11.2 + i * 0.6, 11.7 + i * 0.6) })
+
+  $('s3').style.opacity = window_(t, 15.4, 17.9)
+  ctaRender(t, 17.6)
+}
+window.render(0)
+</script>
+</body></html>

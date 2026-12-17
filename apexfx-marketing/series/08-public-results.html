@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  .page { left: 110px; right: 110px; top: 360px; height: 900px; overflow: hidden; }
+  .page h3 { margin: 0; padding: 30px 36px; font-size: 38px; border-bottom: 2px solid #1d2233; }
+  .page h3 small { display: block; font-size: 24px; color: #7d869a; font-weight: 500; margin-top: 6px; }
+  .rowr { position: absolute; left: 30px; right: 30px; height: 110px; display: flex; align-items: center; gap: 20px; padding: 0 26px;
+    background: #0f1117; border-radius: 20px; }
+  .rowr b { font-size: 32px; } .rowr .tf { color: #7d869a; font-size: 26px; }
+  .pill { margin-left: auto; border-radius: 999px; padding: 8px 22px; font-size: 28px; font-weight: 800; border: 2px solid; }
+  .pill.open { color: #93c5fd; border-color: rgba(59,130,246,.5); background: rgba(37,99,235,.2); }
+  .pill.win { color: #22c55e; border-color: rgba(34,197,94,.5); background: rgba(34,197,94,.15); }
+  .pill.loss { color: #ef4444; border-color: rgba(239,68,68,.5); background: rgba(239,68,68,.15); }
+  .pill.exp { color: #9aa3b5; border-color: #2a3044; background: #121624; }
+  .explain { top: 1300px; font-size: 42px; color: #cdd3df; padding: 0 110px; line-height: 1.3; }
+  .big { top: 660px; font-size: 84px; font-weight: 800; line-height: 1.1; padding: 0 90px; letter-spacing: -1px; }
+</style></head>
+<body><div id="stage">
+  <div class="scene" id="s1">
+    <div class="abs center hook">Most signal sellers <span class="sell">hide their losses.</span></div>
+  </div>
+
+  <div class="scene" id="s2">
+    <div class="abs center step" id="step"></div>
+    <div class="abs page card">
+      <h3>ApexFX · AI results<small>Every screenshot plan the AI makes · examples shown</small></h3>
+      <div id="rows"></div>
+    </div>
+    <div class="abs center explain" id="explain"></div>
+  </div>
+
+  <div class="scene" id="s3">
+    <div class="abs center big">Check the record <span class="gold">before you pay.</span></div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+riskInit(); ctaInit('Every AI call, published')
+const rows = [
+  ['BUY', 'EUR/USD', '1H', 'win', 'Take profit'],
+  ['SELL', 'XAU/USD', '4H', 'loss', 'Stop loss'],
+  ['BUY', 'GBP/USD', '15M', 'win', 'Take profit'],
+  ['SELL', 'USD/JPY', '1H', 'exp', 'Expired'],
+  ['BUY', 'AUD/USD', '4H', 'loss', 'Stop loss'],
+]
+$('rows').innerHTML = rows.map((r, i) => `<div class="rowr" id="r${i}" style="top:${170 + i * 130}px">
+  <span class="badge ${r[0]}">${r[0]}</span><b>${r[1]}</b><span class="tf">${r[2]}</span><span class="pill open" id="q${i}">Open</span></div>`).join('')
+
+window.render = function (t) {
+  show('s1', t < 3.1); show('s2', t >= 2.7 && t < 15.9); show('s3', t >= 15.6 && t < 17.9)
+  $('s1').style.opacity = window_(t, 0, 3.1, 0.6)
+  $('s1').style.transform = `translateY(${(1 - prog(t, 0, 0.6)) * 60}px)`
+  $('s2').style.opacity = window_(t, 2.7, 15.9)
+
+  const phase = t < 7.2 ? 0 : t < 11.4 ? 1 : 2
+  $('step').innerHTML = ['<span class="n">1</span>Every AI plan is logged', '<span class="n">2</span>Scored on real prices', '<span class="n">3</span>Published. <span class="sell">Losses too.</span>'][phase]
+  const ex = [['No cherry-picking. No deleting.', 5.6], ['Did it hit the target or the stop?', 7.6], ['On a public results page anyone can check.', 11.8]][phase]
+  $('explain').innerHTML = ex[0]; $('explain').style.opacity = prog(t, ex[1], ex[1] + 0.5)
+
+  rows.forEach((r, i) => {
+    const k = prog(t, 3.2 + i * 0.45, 3.7 + i * 0.45)
+    $('r' + i).style.opacity = k; $('r' + i).style.transform = `translateY(${(1 - k) * 60}px)`
+    const at = 8.2 + i * 0.6, done = t >= at
+    $('q' + i).className = 'pill ' + (done ? r[3] : 'open'); $('q' + i).textContent = done ? r[4] : 'Open'
+    $('q' + i).style.transform = `scale(${done ? 1 + 0.25 * (1 - prog(t, at, at + 0.4)) : 1})`
+  })
+
+  $('s3').style.opacity = window_(t, 15.6, 17.9)
+  ctaRender(t, 17.6)
+}
+window.render(0)
+</script>
+</body></html>

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  .calc { left: 110px; right: 110px; top: 360px; padding: 20px 44px; }
+  .calc .ln { display: flex; justify-content: space-between; align-items: baseline; padding: 30px 0; border-top: 2px solid #1d2233; }
+  .calc .ln:first-child { border-top: 0; }
+  .calc .ln span { font-size: 40px; color: #9aa3b5; } .calc .ln b { font-size: 60px; }
+  .calc .res b { color: #e6c27a; font-size: 72px; }
+  .note { top: 1180px; font-size: 44px; color: #cdd3df; padding: 0 110px; line-height: 1.3; }
+  .big { top: 690px; font-size: 84px; font-weight: 800; line-height: 1.1; padding: 0 90px; letter-spacing: -1px; }
+</style></head>
+<body><div id="stage">
+  <div class="scene" id="s1">
+    <div class="abs center hook">How big should your trade <span class="gold">actually be?</span></div>
+  </div>
+
+  <div class="scene" id="s2">
+    <div class="abs center step" id="step">The 1% rule</div>
+    <div class="abs calc card">
+      <div class="ln" id="l0"><span>Account</span><b>£1,000</b></div>
+      <div class="ln" id="l1"><span>Risk per trade</span><b>1%</b></div>
+      <div class="ln" id="l2"><span>Max loss</span><b class="sell" id="loss">£10</b></div>
+      <div class="ln" id="l3"><span>Stop loss</span><b id="stop">20 pips</b></div>
+      <div class="ln res" id="l4"><span>Position size</span><b id="size">£0.50 / pip</b></div>
+    </div>
+    <div class="abs center note" id="note"></div>
+  </div>
+
+  <div class="scene" id="s3">
+    <div class="abs center big">ApexFX works it out <span class="gold">from your plan.</span></div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+riskInit(); ctaInit('Position size worked out for you')
+
+window.render = function (t) {
+  show('s1', t < 3.1); show('s2', t >= 2.7 && t < 15.9); show('s3', t >= 15.6 && t < 17.9)
+  $('s1').style.opacity = window_(t, 0, 3.1, 0.6)
+  $('s1').style.transform = `translateY(${(1 - prog(t, 0, 0.6)) * 60}px)`
+  $('s2').style.opacity = window_(t, 2.7, 15.9)
+
+  ;['l0', 'l1', 'l2', 'l3', 'l4'].forEach((id, i) => {
+    const k = prog(t, 3.2 + i * 1.1, 3.7 + i * 1.1)
+    $(id).style.opacity = k; $(id).style.transform = `translateX(${(1 - k) * 80}px)`
+  })
+  // Second half: the stop doubles, so the size halves and the loss stays £10.
+  const wide = t >= 10.4
+  const k = prog(t, 10.4, 11.4)
+  $('stop').textContent = `${Math.round(20 + 20 * k)} pips`
+  $('size').textContent = `£${(10 / (20 + 20 * k)).toFixed(2)} / pip`
+  $('stop').style.color = wide ? '#e6c27a' : '#fff'
+  $('step').innerHTML = wide ? 'Wider stop? Smaller size.' : 'The 1% rule'
+  $('note').innerHTML = t < 9.2 ? '' : wide ? 'Same £10 at risk. <span class="gold">Always.</span>' : '£10 ÷ 20 pips = £0.50 per pip'
+  $('note').style.opacity = wide ? prog(t, 11.6, 12.2) : prog(t, 9.2, 9.7) * (1 - prog(t, 10.0, 10.4))
+
+  $('s3').style.opacity = window_(t, 15.6, 17.9)
+  ctaRender(t, 17.6)
+}
+window.render(0)
+</script>
+</body></html>

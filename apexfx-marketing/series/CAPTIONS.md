@@ -1,5 +1,6 @@
 # TikTok captions: ApexFX series
 
+Ten videos in all: `../tiktok-promo/apexfx-tiktok.mp4` plus the nine here.
 Post one every two to three days. Pin a comment with the risk line under each.
 Every level in these videos is an example, not a live signal.
 
@@ -21,6 +22,42 @@ Never enter a trade without these 3 numbers: entry, stop loss, take profit. Then
 
 #forex #usdjpy #riskmanagement #tradingpsychology #forextips #learntotrade #ai
 
-## Pinned comment (all three)
+## 4. "No trade" (`out/apexfx-04-no-trade.mp4`)
+
+The best trade today might be no trade. When the chart is choppy, ApexFX says so and tells you what to wait for. Protecting your account is part of the job.
+
+#forex #eurusd #tradingdiscipline #patience #forextrader #tradingtips #ai
+
+## 5. "Stop placement" (`out/apexfx-05-stop-placement.mp4`)
+
+Why your stop loss keeps getting hit 👇 A stop inside normal noise gets taken out before the move. Put it beyond the swing low, then size the trade down to match.
+
+#forex #stoploss #riskmanagement #eurusd #priceaction #learntotrade #daytrading
+
+## 6. "Position size" (`out/apexfx-06-position-size.mp4`)
+
+How big should your trade actually be? £1,000 account, 1% risk = £10. 20 pip stop = £0.50 a pip. 40 pip stop = £0.25 a pip. Same £10 at risk either way. Save this 📌
+
+#forex #positionsizing #riskmanagement #1percentrule #forexeducation #tradingtips
+
+## 7. "Journal" (`out/apexfx-07-journal.mp4`)
+
+Still updating your trading journal by hand? ApexFX checks your open trades against real price data and marks them: wins, losses, all of it.
+
+#forex #tradingjournal #forextrader #tradingpsychology #daytrader #ai
+
+## 8. "Public results" (`out/apexfx-08-public-results.mp4`)
+
+Most signal sellers hide their losses. Every ApexFX screenshot plan is logged, scored against real prices, and published, losses included. Check the record before you pay.
+
+#forex #forexsignals #transparency #tradingresults #forextrader #ai
+
+## 9. "2am setup" (`out/apexfx-09-2am-setup.mp4`)
+
+POV: you spot a setup at 2am. Screenshot it, drop it into ApexFX, and get an entry, stop, target and the reasons why. Then decide.
+
+#forex #gbpjpy #forextrader #tradinglife #pov #daytrading #ai
+
+## Pinned comment (every video)
 
 AI-generated analysis for education, not financial advice. CFDs are complex and high-risk; you can lose money rapidly due to leverage.

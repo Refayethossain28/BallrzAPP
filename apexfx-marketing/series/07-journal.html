@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  .stats { position: absolute; left: 36px; right: 36px; top: 150px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .stats div { padding: 20px 10px; text-align: center; }
+  .stats b { display: block; font-size: 46px; } .stats small { color: #7d869a; font-size: 22px; text-transform: uppercase; letter-spacing: 1px; }
+  .entry { position: absolute; left: 36px; right: 36px; height: 140px; display: flex; align-items: center; gap: 22px; padding: 0 30px; }
+  .entry .pairname { font-size: 34px; font-weight: 700; } .entry .px { display: block; font-size: 24px; color: #7d869a; font-weight: 500; }
+  .pill { margin-left: auto; border-radius: 999px; padding: 8px 22px; font-size: 28px; font-weight: 800; border: 2px solid; }
+  .pill.open { color: #93c5fd; border-color: rgba(59,130,246,.5); background: rgba(37,99,235,.2); }
+  .pill.win { color: #22c55e; border-color: rgba(34,197,94,.5); background: rgba(34,197,94,.15); }
+  .pill.loss { color: #ef4444; border-color: rgba(239,68,68,.5); background: rgba(239,68,68,.15); }
+  .toast { position: absolute; left: 36px; right: 36px; top: 950px; padding: 22px; text-align: center; font-size: 28px; color: #cdd3df; }
+  .big { top: 690px; font-size: 84px; font-weight: 800; line-height: 1.1; padding: 0 90px; letter-spacing: -1px; }
+</style></head>
+<body><div id="stage">
+  <div class="scene" id="s1">
+    <div class="abs center hook">Still updating your trading journal <span class="gold">by hand?</span></div>
+  </div>
+
+  <div class="scene" id="s2">
+    <div class="abs center step" id="step"></div>
+    <div class="abs phone" id="phone">
+      <div class="bar"><div class="fx">FX</div><div><b>Trade journal</b><small>Example entries</small></div></div>
+      <div class="stats">
+        <div class="card"><b id="wr">—</b><small>Win rate</small></div>
+        <div class="card"><b class="buy" id="wins">0</b><small>Wins</small></div>
+        <div class="card"><b class="sell" id="losses">0</b><small>Losses</small></div>
+        <div class="card"><b style="color:#93c5fd" id="open">0</b><small>Open</small></div>
+      </div>
+      <div id="list"></div>
+      <div class="toast card" id="toast">✓ Checked against real price data</div>
+    </div>
+  </div>
+
+  <div class="scene" id="s3">
+    <div class="abs center big">A trading journal that <span class="gold">updates itself.</span></div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+riskInit(); ctaInit('A journal that scores your trades')
+const trades = [
+  ['EUR/USD', 'BUY', '1.0852', 'win', 'TP1 ✓'],
+  ['GBP/JPY', 'SELL', '191.40', 'loss', 'SL ✗'],
+  ['XAU/USD', 'BUY', '2,318.50', 'win', 'TP1 ✓'],
+  ['USD/CAD', 'SELL', '1.3640', 'open', 'Open'],
+]
+$('list').innerHTML = trades.map((r, i) => `<div class="entry card" id="e${i}" style="top:${330 + i * 156}px">
+  <span class="badge ${r[1]}">${r[1]}</span><div><span class="pairname">${r[0]}</span><span class="px">Entry ${r[2]}</span></div>
+  <span class="pill open" id="p${i}">Open</span></div>`).join('')
+const resolveAt = [9.2, 10.0, 10.8]
+
+window.render = function (t) {
+  show('s1', t < 3.1); show('s2', t >= 2.6 && t < 15.9); show('s3', t >= 15.4 && t < 17.9)
+  $('s1').style.opacity = window_(t, 0, 3.1, 0.6)
+  $('s1').style.transform = `translateY(${(1 - prog(t, 0, 0.6)) * 60}px)`
+  const pin = prog(t, 2.6, 3.3)
+  $('s2').style.opacity = pin * (1 - prog(t, 15.4, 15.9))
+  $('phone').style.transform = `translateY(${(1 - pin) * 200}px) scale(${0.96 + 0.04 * pin})`
+  $('step').innerHTML = t < 6.6 ? 'You log your trades…' : t < 8.6 ? '…then life gets busy.' : t < 12 ? 'ApexFX checks them for you' : 'Losses included. <span class="gold">That’s the point.</span>'
+
+  let added = 0, wins = 0, losses = 0
+  trades.forEach((r, i) => {
+    const k = prog(t, 3.6 + i * 0.7, 4.1 + i * 0.7); $('e' + i).style.opacity = k
+    $('e' + i).style.transform = `translateX(${(1 - k) * 100}px)`
+    if (k > 0.5) added++
+    const done = i < 3 && t >= resolveAt[i]
+    $('p' + i).className = 'pill ' + (done ? r[3] : 'open'); $('p' + i).textContent = done ? r[4] : 'Open'
+    $('p' + i).style.transform = `scale(${done ? 1 + 0.25 * (1 - prog(t, resolveAt[i], resolveAt[i] + 0.4)) : 1})`
+    if (done) r[3] === 'win' ? wins++ : losses++
+  })
+  $('wins').textContent = wins; $('losses').textContent = losses; $('open').textContent = added - wins - losses
+  $('wr').textContent = wins + losses ? Math.round(100 * wins / (wins + losses)) + '%' : '—'
+  $('toast').style.opacity = window_(t, 9.0, 12.4)
+
+  $('s3').style.opacity = window_(t, 15.4, 17.9)
+  ctaRender(t, 17.6)
+}
+window.render(0)
+</script>
+</body></html>

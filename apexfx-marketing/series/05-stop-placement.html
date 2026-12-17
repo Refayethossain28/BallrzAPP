@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  .chart { left: 80px; right: 80px; top: 360px; height: 640px; overflow: hidden; }
+  .explain { top: 1050px; font-size: 46px; color: #cdd3df; padding: 0 110px; line-height: 1.3; }
+  .big { top: 690px; font-size: 84px; font-weight: 800; line-height: 1.1; padding: 0 90px; letter-spacing: -1px; }
+</style></head>
+<body><div id="stage">
+  <div class="scene" id="s1">
+    <div class="abs center hook">Why your stop loss <span class="sell">keeps getting hit</span></div>
+  </div>
+
+  <div class="scene" id="s2">
+    <div class="abs center step" id="step"></div>
+    <div class="abs chart card"><div class="pair">EUR/USD<i>1H</i></div><svg id="chart" width="920" height="640"></svg></div>
+    <div class="abs center explain" id="explain"></div>
+  </div>
+
+  <div class="scene" id="s3">
+    <div class="abs center big">Give the trade room. <span class="gold">Then size it down.</span></div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+riskInit(); ctaInit('Stops placed beyond the structure')
+const candles = makeCandles([[5, 0.0008], [6, -0.0012], [3, 0.0009], [2, -0.0008], [6, 0.0010]],
+  { seed: 52, endAt: 1.0960, noise: 0.0004, wick: 0.00025 })
+const E = 13, entry = candles[E].c
+let sw = 6; for (let i = 6; i <= 12; i++) if (candles[i].l < candles[sw].l) sw = i
+const swingLow = candles[sw].l
+const tight = entry - (entry - swingLow) * 0.3
+// The shake-out wick: dips through the tight stop, holds above the swing low.
+const shake = 15; candles[shake].l = Math.min(candles[shake].l, tight - (tight - swingLow) * 0.45)
+const good = swingLow - (entry - swingLow) * 0.2
+
+window.render = function (t) {
+  show('s1', t < 3.1); show('s2', t >= 2.7 && t < 15.9); show('s3', t >= 15.6 && t < 17.9)
+  $('s1').style.opacity = window_(t, 0, 3.1, 0.6)
+  $('s1').style.transform = `translateY(${(1 - prog(t, 0, 0.6)) * 60}px)`
+  $('s2').style.opacity = window_(t, 2.7, 15.9)
+
+  const phase = t < 5.4 ? 0 : t < 9.6 ? 1 : 2
+  $('step').innerHTML = ['You buy here…', '<span class="sell">Stop too tight</span>', '<span class="buy">Stop beyond the swing low</span>'][phase]
+  const ex = [['', 3], ['Normal noise takes you out. Then price goes your way.', 6.6], ['A wick has to break the structure to stop you out.', 11.2]][phase]
+  $('explain').innerHTML = ex[0]; $('explain').style.opacity = prog(t, ex[1], ex[1] + 0.5)
+
+  const shown = t < 6.2 ? Math.round((E + 1) * prog(t, 3.0, 4.4)) : E + 1 + Math.round((candles.length - E - 1) * prog(t, 6.2, 8.0))
+  const pT = prog(t, 5.5, 6.1) * (1 - prog(t, 9.6, 10.1)), pG = prog(t, 10.2, 11.0)
+  drawChart($('chart'), candles, shown, {
+    W: 920, H: 640, range: [good - 0.0008],
+    levels: [
+      { v: entry, col: '#60a5fa', label: 'Entry', left: true, p: prog(t, 4.4, 5.0) },
+      { v: tight, col: '#ef4444', label: 'Tight stop', left: false, p: pT },
+      { v: good, col: '#22c55e', label: 'Stop below the swing low', left: false, p: pG },
+    ],
+    marks: [{ i: shake, at: 'l', col: '#ef4444', p: prog(t, 7.0, 7.5) * (1 - prog(t, 9.6, 10.1)) },
+      { i: sw, at: 'l', col: '#e6c27a', p: prog(t, 10.6, 11.2) }],
+  })
+
+  $('s3').style.opacity = window_(t, 15.6, 17.9)
+  ctaRender(t, 17.6)
+}
+window.render(0)
+</script>
+</body></html>
