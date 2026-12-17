@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { isOutOfCredits, OUT_OF_CREDITS_MESSAGE } from './anthropicErrors'
 import type { ScreenshotAnalysis, SignalType } from './types'
+import { LESSONS_GUIDE } from './lessons'
 
 // Reads a trading-platform screenshot (Plus500, MT4, TradingView, ...) with
 // Claude vision and produces a trade plan: BUY/SELL verdict, entry, take
@@ -132,8 +133,11 @@ export interface AnalyzableImage {
   mediaType: ImageMediaType
 }
 
+// `trackRecord` is the brief from lessonsBrief(): how the AI's past plans
+// actually played out. Null when there isn't enough history yet.
 export async function analyzeScreenshot(
   images: AnalyzableImage[],
+  trackRecord: { brief: string; settled: number } | null = null,
 ): Promise<ScreenshotAnalysis | { error: string }> {
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
@@ -153,7 +157,7 @@ export async function analyzeScreenshot(
 
     let response: Anthropic.Beta.BetaMessage
     try {
-      response = await runModel(client, images, true, searchDeadline)
+      response = await runModel(client, images, true, searchDeadline, trackRecord?.brief ?? null)
     } catch (err) {
       // If the web-search combination is ever rejected, degrade gracefully to
       // a chart-only analysis rather than failing the request. Same if the
@@ -165,7 +169,7 @@ export async function analyzeScreenshot(
           rejected ? 'Web search request rejected, retrying without search:' : 'Search attempt timed out, retrying without search:',
           (err as Error).message,
         )
-        response = await runModel(client, images, false, deadline)
+        response = await runModel(client, images, false, deadline, trackRecord?.brief ?? null)
       } else {
         throw err
       }
@@ -191,6 +195,7 @@ export async function analyzeScreenshot(
       rationale: Array.isArray(parsed.rationale) ? parsed.rationale : [],
       keyRisks: Array.isArray(parsed.keyRisks) ? parsed.keyRisks : [],
       model: response.model,
+      ...(trackRecord ? { learnedFrom: trackRecord.settled } : {}),
     }
   } catch (err) {
     console.error('Vision model error:', describeError(err))
@@ -222,12 +227,16 @@ async function runModel(
   images: AnalyzableImage[],
   withSearch: boolean,
   deadline: number,
+  trackRecord: string | null,
 ): Promise<Anthropic.Beta.BetaMessage> {
   const multi = images.length > 1
   let messages: Anthropic.Beta.BetaMessageParam[] = [
     {
       role: 'user',
       content: [
+        ...(trackRecord
+          ? [{ type: 'text' as const, text: `YOUR TRACK RECORD\n\n${trackRecord}\n\nNow the chart.` }]
+          : []),
         ...images.map((img): Anthropic.Beta.BetaImageBlockParam => ({
           type: 'image',
           source: { type: 'base64', media_type: img.mediaType, data: img.base64 },
@@ -250,7 +259,7 @@ async function runModel(
     max_tokens: 8192,
     betas: ['server-side-fallback-2026-06-01'],
     fallbacks: [{ model: FALLBACK_MODEL }],
-    system: SYSTEM_PROMPT,
+    system: trackRecord ? `${SYSTEM_PROMPT}\n\n${LESSONS_GUIDE}` : SYSTEM_PROMPT,
     output_config: {
       effort: 'medium' as const,
       format: { type: 'json_schema' as const, schema: OUTPUT_SCHEMA },

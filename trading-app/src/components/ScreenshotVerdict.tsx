@@ -130,7 +130,10 @@ export default function ScreenshotVerdict({ result }: { result: ScreenshotAnalys
       </div>
 
       {result.model && (
-        <p className="text-center text-[11px] text-gray-600">Analyzed by {result.model}</p>
+        <p className="text-center text-[11px] text-gray-600">
+          Analyzed by {result.model}
+          {result.learnedFrom ? ` · learned from ${result.learnedFrom} scored past plans` : ''}
+        </p>
       )}
     </div>
   )

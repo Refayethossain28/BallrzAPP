@@ -19,7 +19,7 @@ export default function PrivacyPage() {
         <li><b>Trade journal:</b> the analyses you save and their outcomes, stored in Google Firebase so they sync across your devices.</li>
         <li><b>Screenshots you choose to analyse:</b> sent to Anthropic’s Claude AI to produce the trade plan. We don’t keep the full images; the journal stores a small thumbnail.</li>
         <li><b>Subscription:</b> if you subscribe on the website, Stripe handles your payment details. We never see your card number.</li>
-        <li><b>Public results:</b> an anonymous copy of each AI trade plan (instrument, verdict and price levels, with no link to your account or your screenshot), used to publish the AI’s track record.</li>
+        <li><b>Public results:</b> an anonymous copy of each AI trade plan (instrument, verdict, price levels and the AI’s short written reasoning, with no link to your account or your screenshot), used to publish the AI’s track record and to help the AI learn from how its past plans turned out.</li>
         <li><b>Usage counts:</b> how many AI analyses you’ve used, to apply the fair-use limits.</li>
         <li><b>Push alerts:</b> if you turn them on in a browser, the browser’s push address.</li>
       </ul>

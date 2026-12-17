@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { aiCacheInput, heuristicInsight, runAIModel, type AIModelInput } from '@/lib/aiModel'
 import { chargeQuota, requirePro } from '@/server/gate'
 import { cacheKey, getCached, putCached } from '@/server/aiCache'
+import { getLessons } from '@/server/signals'
+import { lessonsBrief } from '@/lib/lessons'
 
 // Runs the AI model server-side so ANTHROPIC_API_KEY stays off the client.
 // Claude runs only for signed-in ApexFX Pro members; everyone else gets the
@@ -33,6 +35,10 @@ export async function POST(request: NextRequest) {
     if ('denied' in gate) {
       return NextResponse.json({ ...heuristicInsight(input), locked: gate.code })
     }
+
+    // Learn from how past plans on this pair played out (part of the brief,
+    // so the shared cache refreshes when the track record changes).
+    input.trackRecord = lessonsBrief(await getLessons(), input.pair)
 
     // Same market, same question: reuse the shared answer (free, no quota).
     let key: string | null = null

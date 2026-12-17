@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { analyzeScreenshot, type AnalyzableImage, type ImageMediaType } from '@/lib/visionModel'
 import { chargeQuota, requirePro } from '@/server/gate'
-import { recordSignal } from '@/server/signals'
+import { getLessons, recordSignal } from '@/server/signals'
+import { lessonsBrief } from '@/lib/lessons'
 
 // Runs the vision model server-side so ANTHROPIC_API_KEY stays off the client.
 // Locked to signed-in ApexFX Pro members (see src/server/gate.ts).
@@ -52,7 +53,10 @@ export async function POST(request: NextRequest) {
     const overQuota = await chargeQuota(gate, 'vision')
     if (overQuota) return overQuota.denied
 
-    const result = await analyzeScreenshot(images)
+    // Learn from every scored plan so far (cached; never blocks the analysis).
+    const lessons = await getLessons()
+    const brief = lessonsBrief(lessons)
+    const result = await analyzeScreenshot(images, brief && lessons ? { brief, settled: lessons.settled } : null)
 
     if ('error' in result) {
       return NextResponse.json(result, { status: 502 })
