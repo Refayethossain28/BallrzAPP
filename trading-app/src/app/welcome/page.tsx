@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { headers } from 'next/headers'
 import {
   Camera, Layers, Target, PauseCircle, Calculator, NotebookPen, BellRing, BarChart3, Check, ChevronDown,
+  ScanLine, Scale, Brain, Gauge,
 } from 'lucide-react'
 import { getPublicResults, type PublicResults } from '@/server/signals'
 import { PLANS, PRO_TRIAL_DAYS } from '@/server/billing'
@@ -14,7 +15,7 @@ import { POPULAR_PAIRS } from '@/lib/types'
 export const metadata: Metadata = {
   title: 'ApexFX — AI trade plans from any forex chart',
   description:
-    'Screenshot a forex or gold chart and get an AI trade plan: entry, stop loss, take profit and the reasoning. Every AI plan is published, wins and losses.',
+    'Screenshot a forex or gold chart and get an AI trade plan: entry, stop loss, take profit and the reasoning. Every AI plan is published, wins and losses, and the AI learns from every result.',
   openGraph: {
     title: 'ApexFX — AI trade plans from any forex chart',
     description: 'Screenshot a chart. Get the entry, stop, target and the reasoning. Every AI call published, losses included.',
@@ -41,10 +42,18 @@ const FEATURES = [
   { icon: BarChart3, title: 'Live market dashboard', body: `Prices, indicators, news and an AI read on ${POPULAR_PAIRS.length} pairs, including gold.` },
 ]
 
+const LOOP = [
+  { icon: ScanLine, title: 'It makes a plan', body: 'Every screenshot gets a plan: direction, entry, stop, target, confidence and the reasons.' },
+  { icon: Scale, title: 'Price decides', body: 'Each plan is checked against real prices until it hits its target or its stop.' },
+  { icon: Brain, title: 'It studies the record', body: 'Before each new chart it sees what has worked and what hasn’t: by pair, direction, timeframe and its own reasoning.' },
+  { icon: Gauge, title: 'It recalibrates', body: 'Less confident where it has been overconfident, stricter on setups that keep losing, better-placed stops and targets.' },
+]
+
 const FAQ = [
   ['Is this financial advice?', 'No. ApexFX gives AI-generated analysis for education. You decide whether to trade, and you are responsible for your own risk.'],
   ['Which markets does it cover?', `The live dashboard covers ${POPULAR_PAIRS.length} pairs, including EUR/USD, GBP/USD, USD/JPY and gold (XAU/USD). The screenshot analyser works on a chart of any forex pair or gold.`],
   ['Which AI does it use?', 'ApexFX Pro uses Claude, by Anthropic, to read charts and write the plans. Free users see a rule-based read from the indicators.'],
+  ['Does the AI learn?', 'Yes, from its own results. Every plan is scored against real prices, and before each new analysis the AI is shown how its past plans turned out: which pairs and setups have worked, whether its confidence matched reality, and the reasoning behind recent wins and losses. It uses that to calibrate its confidence and be stricter on setups that keep losing. It starts once there are enough scored plans to be meaningful. It can’t guarantee better results: markets change.'],
   ['How do you know if the AI is any good?', 'Every screenshot plan the AI makes is logged and scored automatically against real price history, then published on the results page. Nothing is picked out or deleted.'],
   ['Can I cancel?', 'Yes, any time, from your Account page. You keep Pro until the end of the period you have paid for.'],
   ['Is there a limit?', 'Pro has generous fair-use limits (for example 10 screenshot analyses a day) so the service stays fast for everyone.'],
@@ -149,7 +158,7 @@ export default async function WelcomePage() {
               </h1>
               <p className="mt-6 text-lg text-gray-400 max-w-xl">
                 ApexFX reads your chart and gives you an entry, a stop loss and a take profit, with the reasons behind them.
-                When there is no good trade, it says so.
+                When there is no good trade, it says so. And it learns from how every past plan turned out.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link href={primaryCta.href} className="rounded-xl bg-blue-600 hover:bg-blue-500 px-6 py-3.5 font-bold text-white transition-colors">
@@ -214,7 +223,7 @@ export default async function WelcomePage() {
         {/* Results */}
         <section id="results" className="max-w-6xl mx-auto px-5 py-20 scroll-mt-16">
           <h2 className="text-3xl sm:text-4xl font-extrabold text-white text-center">
-            Most signal sellers hide their losses. <span className={GOLD}>We publish ours.</span>
+            Most signal sellers hide their losses. <span className={GOLD}>We publish ours, and learn from them.</span>
           </h2>
           <p className="mt-4 text-center text-gray-400 max-w-2xl mx-auto">
             Every screenshot plan the AI makes is logged, scored automatically against real price history and shown on a public page.
@@ -224,6 +233,28 @@ export default async function WelcomePage() {
           <p className="mt-6 text-center">
             <Link href="/results" className="text-blue-400 hover:text-blue-300 font-semibold">See every result →</Link>
           </p>
+
+          {/* The learning loop */}
+          <div className="mt-20">
+            <h3 className="text-2xl sm:text-3xl font-extrabold text-white text-center">An AI that learns from every result</h3>
+            <p className="mt-3 text-center text-gray-400 max-w-2xl mx-auto">
+              The AI keeps a scored record of its own calls and reads it before every new chart, like a trader rereading their journal.
+            </p>
+            <ol className="mt-10 grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {LOOP.map(({ icon: Icon, title, body }, i) => (
+                <li key={title} className="card p-5 relative">
+                  <span className="absolute top-4 right-5 text-xs font-bold text-gray-600">{i + 1}/{LOOP.length}</span>
+                  <Icon className={`w-6 h-6 ${GOLD}`} />
+                  <h4 className="mt-4 font-bold text-white">{title}</h4>
+                  <p className="mt-1.5 text-sm text-gray-400 leading-relaxed">{body}</p>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-6 text-center text-xs text-gray-500 max-w-2xl mx-auto">
+              Learning starts once enough plans have been scored to mean something, and small samples are ignored.
+              Learning from the past can’t guarantee future results.
+            </p>
+          </div>
         </section>
 
         {/* Pricing (not shown inside the iPhone app) */}
@@ -256,7 +287,7 @@ export default async function WelcomePage() {
                   </p>
                   <p className="text-sm text-gray-500">or £{yearly.toFixed(2)} a year (save {saving}%)</p>
                   <ul className="mt-6 space-y-3 text-sm text-gray-300 flex-1">
-                    {['Everything in Free', 'Claude’s AI analysis on every pair', 'Screenshot trade plans, up to 3 timeframes', 'Entry, stop, target and the reasoning', 'Position size calculator', 'Real-time TP and SL alerts', 'Cancel any time'].map(f => (
+                    {['Everything in Free', 'Claude’s AI analysis on every pair', 'Screenshot trade plans, up to 3 timeframes', 'Entry, stop, target and the reasoning', 'An AI that learns from its scored results', 'Position size calculator', 'Real-time TP and SL alerts', 'Cancel any time'].map(f => (
                       <li key={f} className="flex gap-2.5"><Check className={`w-4 h-4 shrink-0 mt-0.5 ${GOLD}`} />{f}</li>
                     ))}
                   </ul>
