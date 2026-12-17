@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { signOut } from 'firebase/auth'
 import { firebaseAuth } from '@/lib/firebase'
 import { authedFetch } from '@/lib/apiFetch'
+import { usePro } from '@/lib/usePro'
 import { Loader2, Trash2 } from 'lucide-react'
 
 // Permanently deletes the signed-in account: any Pro subscription is
@@ -10,6 +11,8 @@ import { Loader2, Trash2 } from 'lucide-react'
 // App Store (rule 5.1.1(v)) and offered on the web too.
 export default function DeleteAccount() {
   const [open, setOpen] = useState(false)
+  const { pro } = usePro()
+  const apple = pro?.source === 'apple'
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -49,8 +52,14 @@ export default function DeleteAccount() {
       <h2 className="text-white font-bold">Delete your account?</h2>
       <p className="text-gray-400 text-xs leading-relaxed">
         This permanently deletes your ApexFX account and your trade journal, and cancels any
-        Pro subscription straight away with no refund for the rest of the period. It can’t be undone.
+        website (card) subscription straight away with no refund for the rest of the period. It can’t be undone.
       </p>
+      {apple && (
+        <p className="text-yellow-400 text-xs leading-relaxed">
+          Your Pro subscription is billed by Apple, and deleting your account doesn’t stop it. Cancel it
+          first in your iPhone’s Settings → your name → Subscriptions.
+        </p>
+      )}
       <input
         value={typed}
         onChange={e => setTyped(e.target.value)}

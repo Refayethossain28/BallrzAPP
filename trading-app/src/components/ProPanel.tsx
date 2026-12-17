@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import { authedFetch } from '@/lib/apiFetch'
 import { usePro, type PlanId } from '@/lib/usePro'
 import { useNativeApp } from '@/lib/native'
+import { useAuth } from '@/lib/useAuth'
+import { iapSupported, loadPlans, buyPlan, restore, type IapPlan } from '@/lib/iap'
 import { Sparkles, Check, Loader2, CreditCard } from 'lucide-react'
 
 // ApexFX Pro: status, start/resume a subscription (Stripe Checkout) and
@@ -30,6 +32,11 @@ export default function ProPanel() {
   // In the iPhone app nothing is sold and nothing links to billing
   // (App Store rule 3.1.1); Pro bought on the web still works there.
   const native = useNativeApp()
+  const { user } = useAuth()
+  // Apple In-App Purchase (iPhone app with RevenueCat keys set up).
+  const [iapPlans, setIapPlans] = useState<IapPlan[] | null>(null)
+  const [iapPlan, setIapPlan] = useState<'monthly' | 'yearly'>('monthly')
+  const [iapBusy, setIapBusy] = useState<'buy' | 'restore' | null>(null)
   const [busy, setBusy] = useState<'checkout' | 'portal' | null>(null)
   const [plan, setPlan] = useState<PlanId>('monthly')
   const [error, setError] = useState<string | null>(null)
@@ -46,6 +53,66 @@ export default function ProPanel() {
     }
     window.history.replaceState(null, '', window.location.pathname)
   }, [refresh])
+
+  const iapKey = pro?.iapKey ?? null
+  const needsPlans = native && !!iapKey && !!user && pro?.pro === false
+  useEffect(() => {
+    if (!needsPlans || !iapKey || !user) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        if (!(await iapSupported())) return
+        const plans = await loadPlans(iapKey, user.uid)
+        if (!cancelled) setIapPlans(plans)
+      } catch (err) {
+        console.error('Loading App Store plans failed:', err)
+        if (!cancelled) setIapPlans([])
+      }
+    })()
+    return () => { cancelled = true }
+  }, [needsPlans, iapKey, user])
+
+  // After Apple confirms, ask the server to check with RevenueCat; it can
+  // take a few seconds to show up there.
+  const confirmApple = async (): Promise<boolean> => {
+    for (let i = 0; i < 4; i++) {
+      if (i) await new Promise(r => setTimeout(r, 2500))
+      const next = await refresh(true)
+      if (next?.pro) return true
+    }
+    return false
+  }
+
+  const appleBuy = async () => {
+    const plan = iapPlans?.find(p => p.id === iapPlan)
+    if (!plan || !iapKey || !user) return
+    setIapBusy('buy')
+    setError(null)
+    try {
+      if (!(await buyPlan(iapKey, user.uid, plan))) return
+      if (await confirmApple()) setNotice('Welcome to ApexFX Pro.')
+      else setNotice('Purchase complete. Pro will switch on in a moment; if it doesn’t, tap Restore Purchases.')
+    } catch (err) {
+      setError((err as Error).message || 'The purchase didn’t go through. Please try again.')
+    } finally {
+      setIapBusy(null)
+    }
+  }
+
+  const appleRestore = async () => {
+    if (!iapKey || !user) return
+    setIapBusy('restore')
+    setError(null)
+    try {
+      await restore(iapKey, user.uid)
+      if (await confirmApple()) setNotice('Purchases restored. Welcome back to ApexFX Pro.')
+      else setNotice('No active App Store subscription was found for this Apple ID.')
+    } catch (err) {
+      setError((err as Error).message || 'Couldn’t restore purchases. Please try again.')
+    } finally {
+      setIapBusy(null)
+    }
+  }
 
   const go = async (kind: 'checkout' | 'portal') => {
     setBusy(kind)
@@ -114,7 +181,20 @@ export default function ProPanel() {
               Your last payment didn’t go through. Update your card to keep Pro.
             </p>
           )}
-          {!native && ((!pro.comp && !pro.owner) || pro.hasBillingAccount) && <button
+          {pro.source === 'apple' && (
+            <p className="text-gray-400 text-xs">
+              Billed by Apple. Manage or cancel it in your iPhone’s Settings → your name → Subscriptions.
+            </p>
+          )}
+          {native && pro.source === 'apple' && (
+            <a
+              href="https://apps.apple.com/account/subscriptions"
+              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-surface-border text-sm text-gray-300 hover:text-white"
+            >
+              Manage subscription
+            </a>
+          )}
+          {!native && pro.source !== 'apple' && ((!pro.comp && !pro.owner) || pro.hasBillingAccount) && <button
             onClick={() => void go('portal')}
             disabled={busy !== null}
             className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-surface-border text-sm text-gray-300 hover:text-white hover:border-gray-500 transition-colors disabled:opacity-50"
@@ -132,7 +212,20 @@ export default function ProPanel() {
               </li>
             ))}
           </ul>
-          <p className="text-gray-400 text-sm">ApexFX Pro isn’t available to buy in this app.</p>
+          {iapPlans && iapPlans.length > 0 ? (
+            <AppleOffer
+              plans={iapPlans}
+              selected={iapPlan}
+              onSelect={setIapPlan}
+              busy={iapBusy}
+              onBuy={() => void appleBuy()}
+              onRestore={() => void appleRestore()}
+            />
+          ) : needsPlans && iapPlans === null ? (
+            <Loader2 className="w-5 h-5 text-blue-400 animate-spin mx-auto" />
+          ) : (
+            <p className="text-gray-400 text-sm">ApexFX Pro isn’t available to buy in this app.</p>
+          )}
         </>
       ) : !pro.billingEnabled ? (
         <p className="text-gray-400 text-sm">Subscriptions are coming soon.</p>
@@ -193,5 +286,63 @@ export default function ProPanel() {
       </p>}
       <p className="text-gray-500 text-[11px] leading-relaxed">{RISK_NOTICE}</p>
     </div>
+  )
+}
+
+// The App Store offer. Apple requires the price, period, auto-renewal terms,
+// and links to the Terms of Use and privacy policy beside the button, plus a
+// way to restore purchases.
+function AppleOffer({ plans, selected, onSelect, busy, onBuy, onRestore }: {
+  plans: IapPlan[]
+  selected: 'monthly' | 'yearly'
+  onSelect: (id: 'monthly' | 'yearly') => void
+  busy: 'buy' | 'restore' | null
+  onBuy: () => void
+  onRestore: () => void
+}) {
+  const plan = plans.find(p => p.id === selected) ?? plans[0]
+  return (
+    <>
+      <div className={`grid gap-2 ${plans.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`} role="radiogroup" aria-label="Billing period">
+        {plans.map(p => (
+          <button
+            key={p.id}
+            role="radio"
+            aria-checked={plan.id === p.id}
+            onClick={() => onSelect(p.id)}
+            className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
+              plan.id === p.id ? 'border-blue-500 bg-blue-500/10' : 'border-surface-border hover:border-gray-500'
+            }`}
+          >
+            <span className="block text-white text-sm font-semibold">{p.priceString}/{p.periodLabel}</span>
+            <span className="block text-[11px] text-gray-400 mt-0.5">{p.freeTrial ?? 'Cancel any time'}</span>
+          </button>
+        ))}
+      </div>
+      <button
+        onClick={onBuy}
+        disabled={busy !== null}
+        className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold transition-colors disabled:opacity-50"
+      >
+        {busy === 'buy' && <Loader2 className="w-4 h-4 animate-spin" />}
+        {plan.freeTrial ? 'Start free trial' : 'Subscribe'}
+      </button>
+      <p className="text-gray-500 text-[11px] leading-relaxed">
+        {plan.freeTrial ? `${plan.freeTrial}, then ` : ''}{plan.priceString} per {plan.periodLabel}, paid through
+        your Apple ID. Renews automatically unless you cancel at least 24 hours before the end of the
+        period; manage or cancel any time in Settings → your name → Subscriptions.{' '}
+        <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/" className="underline">Terms of Use</a>
+        {' · '}
+        <a href="/privacy" className="underline">Privacy policy</a>
+      </p>
+      <button
+        onClick={onRestore}
+        disabled={busy !== null}
+        className="w-full flex items-center justify-center gap-2 text-xs text-gray-400 hover:text-white disabled:opacity-50"
+      >
+        {busy === 'restore' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+        Restore Purchases
+      </button>
+    </>
   )
 }
