@@ -23,7 +23,7 @@
   const BEAT = 60 / BPM;
   const BAR = 4 * BEAT;
   const SWING = 0.64; // the off-beat eighth lands at 64% of the beat
-  const VOLUME = 0.3; // background level, about a quarter as loud as before
+  const VOLUME = 0.085; // background level: a soft hint of music, not a feature
 
   function mulberry32(a) {
     return function () {
@@ -99,7 +99,7 @@
       const d = b.getChannelData(c);
       let lp = 0;
       for (let i = pre; i < len; i++) {
-        lp += 0.2 * ((rnd() * 2 - 1) - lp);
+        lp += 0.14 * ((rnd() * 2 - 1) - lp);
         d[i] = lp * Math.pow(1 - (i - pre) / (len - pre), 3.2);
       }
       for (const [at, a] of early) {
@@ -301,15 +301,17 @@
     comp.threshold.value = -24; comp.knee.value = 18; comp.ratio.value = 2.5;
     comp.attack.value = 0.02; comp.release.value = 0.4;
     const tone = ctx.createBiquadFilter();
-    tone.type = 'lowpass'; tone.frequency.value = 4800; tone.Q.value = 0.5;
+    tone.type = 'lowpass'; tone.frequency.value = 3400; tone.Q.value = 0.5;
     const thin = ctx.createBiquadFilter();
     thin.type = 'highpass'; thin.frequency.value = 70; thin.Q.value = 0.5;
-    const dry = ctx.createGain(); dry.gain.value = 0.3;
+    const dry = ctx.createGain(); dry.gain.value = 0.12;
     const air = ctx.createBiquadFilter();
-    air.type = 'lowpass'; air.frequency.value = 2600; air.Q.value = 0.4;
-    const verb = ctx.createConvolver(); verb.buffer = impulse(ctx, rnd, 2.2);
+    air.type = 'lowpass'; air.frequency.value = 1700; air.Q.value = 0.4;
+    const verb = ctx.createConvolver(); verb.buffer = impulse(ctx, rnd, 2.8);
     const wet = ctx.createGain(); wet.gain.value = 0.8;
-    dry.connect(air); air.connect(comp); verb.connect(wet); wet.connect(comp);
+    const unboom = ctx.createBiquadFilter(); // keeps the room's low end from booming
+    unboom.type = 'highpass'; unboom.frequency.value = 140; unboom.Q.value = 0.5;
+    dry.connect(air); air.connect(comp); verb.connect(unboom); unboom.connect(wet); wet.connect(comp);
     comp.connect(thin); thin.connect(tone); tone.connect(master); master.connect(ctx.destination);
     return {
       master,
@@ -318,7 +320,7 @@
       // around it is wide.
       bus() {
         const b = ctx.createGain(); b.connect(dry); b.connect(verb);
-        return { node: b, lh: panned(ctx, b, -0.06), rh: panned(ctx, b, 0.06), bass: panned(ctx, b, -0.12) };
+        return { node: b, lh: panned(ctx, b, -0.03), rh: panned(ctx, b, 0.03), bass: panned(ctx, b, -0.06) };
       },
     };
   }
