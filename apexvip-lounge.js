@@ -23,7 +23,7 @@
   const BEAT = 60 / BPM;
   const BAR = 4 * BEAT;
   const SWING = 0.64; // the off-beat eighth lands at 64% of the beat
-  const VOLUME = 0.085; // background level: a soft hint of music, not a feature
+  const VOLUME = 0.052; // background level: a soft hint of music, not a feature
 
   function mulberry32(a) {
     return function () {
@@ -144,8 +144,8 @@
     const e = ctx.createGain();
     const peak = 0.2 * vel;
     e.gain.setValueAtTime(0, t);
-    e.gain.linearRampToValueAtTime(peak, t + 0.006);
-    e.gain.setTargetAtTime(peak * 0.42, t + 0.006, 0.09);
+    e.gain.linearRampToValueAtTime(peak, t + 0.014); // a rounded, unhurried touch
+    e.gain.setTargetAtTime(peak * 0.42, t + 0.014, 0.1);
     e.gain.setTargetAtTime(0, t + 0.12, sustain);
     e.gain.setTargetAtTime(0, end, 0.11); // damper, with a little pedal
     lp.connect(e); e.connect(out);
@@ -233,7 +233,7 @@
     const intro = this.barsPlayed === 0;
 
     // The right hand decides first, so the left hand can leave it room.
-    if (this.phrase === 0) this.phrase = rnd() < (this.pass ? 0.75 : 0.55) ? 1 + Math.floor(rnd() * 2) : -1;
+    if (this.phrase === 0) this.phrase = rnd() < (this.pass ? 0.55 : 0.4) ? 1 + Math.floor(rnd() * 2) : -1;
     const singing = this.phrase > 0;
 
     // Left hand: soft rootless voicings behind the melody.
@@ -241,16 +241,16 @@
       const v = this.voicing(chord);
       const roll = rnd() < 0.45;
       for (const [beat, len] of hits) {
-        const vel = 0.17 + rnd() * 0.05;
+        const vel = 0.14 + rnd() * 0.04;
         v.forEach((m, k) => piano(ctx, out.lh, noise, t0 + beat * BEAT + 0.02 + hum() + (roll ? k * 0.022 : 0), m, vel, len * BEAT));
       }
     };
     if (c1 === c2) comp(c1, weighted(rnd, singing ? COMP_UNDER : COMP_GAP).hits);
     else { comp(c1, [[0, 1.9]]); comp(c2, [[2, 1.9]]); }
     // In a gap, sometimes a quiet rising arpeggio of the chord on beats 3–4.
-    if (!singing && !intro && c1 === c2 && rnd() < 0.35) {
+    if (!singing && !intro && c1 === c2 && rnd() < 0.2) {
       const tones = Q[c2.q].tones.slice(0, 3).map((x) => 72 + ((c2.pc + x) % 12)).sort((a, b) => a - b);
-      tones.forEach((m, k) => piano(ctx, out.rh, noise, t0 + eighthAt(4 + k) + hum(), m, 0.26 + k * 0.03, BEAT * (2 - k * 0.5)));
+      tones.forEach((m, k) => piano(ctx, out.rh, noise, t0 + eighthAt(4 + k) + hum(), m, 0.2 + k * 0.025, BEAT * (2 - k * 0.5)));
     }
 
     // Left hand's bass notes: the root held under each chord, sometimes
@@ -259,10 +259,10 @@
       const root = (pc) => 36 + pc;
       const fifthOf = (c) => { const m = root(c.pc) + Q[c.q].fifth; return m > 47 ? m - 12 : m; };
       const low = (m, at, len, vel) => piano(ctx, out.bass, noise, t0 + at * BEAT + hum(), m, vel, len * BEAT);
-      if (c1 !== c2) { low(root(c1.pc), 0, 1.9, 0.23); low(root(c2.pc), 2, 1.9, 0.21); }
-      else if (rnd() < 0.55) low(root(c1.pc), 0, 3.8, 0.23);
-      else if (rnd() < 0.6) { low(root(c1.pc), 0, 1.9, 0.23); low(fifthOf(c1), 2, 1.9, 0.19); }
-      else { low(root(c1.pc), 0, 2.9, 0.23); low(root(next.pc) + (rnd() < 0.5 ? 1 : -1), 3, 0.9, 0.17); }
+      if (c1 !== c2) { low(root(c1.pc), 0, 1.9, 0.2); low(root(c2.pc), 2, 1.9, 0.18); }
+      else if (rnd() < 0.55) low(root(c1.pc), 0, 3.8, 0.2);
+      else if (rnd() < 0.6) { low(root(c1.pc), 0, 1.9, 0.2); low(fifthOf(c1), 2, 1.9, 0.16); }
+      else { low(root(c1.pc), 0, 2.9, 0.2); low(root(next.pc) + (rnd() < 0.5 ? 1 : -1), 3, 0.9, 0.14); }
     }
 
     // Right hand: phrases of one or two bars, then space.
@@ -275,7 +275,7 @@
         const n = this.melodyNote(chord, e % 4 === 0 || end);
         const t = t0 + eighthAt(e) + hum();
         const d = (end ? Math.max(len, 3) : len) * BEAT * 0.5;
-        const vel = 0.5 + rnd() * 0.12 + (end ? 0.03 : 0);
+        const vel = 0.4 + rnd() * 0.1 + (end ? 0.02 : 0);
         if (len >= 2 && rnd() < 0.15) piano(ctx, out.rh, noise, t - 0.06, n - 1, vel * 0.55, 0.07);
         piano(ctx, out.rh, noise, t, n, vel, d);
       });
