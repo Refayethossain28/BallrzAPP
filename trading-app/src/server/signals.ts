@@ -38,8 +38,9 @@ export interface SignalDoc {
 
 const clip = (s: unknown, n: number) => String(s ?? '').slice(0, n)
 
-export async function recordSignal(plan: ScreenshotAnalysis): Promise<void> {
-  if (!plan.isChart) return
+// Returns the record's id (null when nothing was recorded).
+export async function recordSignal(plan: ScreenshotAnalysis): Promise<string | null> {
+  if (!plan.isChart) return null
   const doc: SignalDoc = {
     createdAt: new Date().toISOString(),
     instrument: plan.instrument,
@@ -53,7 +54,8 @@ export async function recordSignal(plan: ScreenshotAnalysis): Promise<void> {
     summary: clip(plan.summary, 240),
     rationale: (plan.rationale ?? []).slice(0, 4).map(r => clip(r, 200)),
   }
-  await adminDb().collection(COLLECTION).add(doc)
+  const ref = await adminDb().collection(COLLECTION).add(doc)
+  return ref.id
 }
 
 export interface PublicResults {

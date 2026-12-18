@@ -11,6 +11,7 @@ import { useNativeApp } from '@/lib/native'
 import { UserRound, LogOut, Loader2, CloudUpload } from 'lucide-react'
 import ProPanel from '@/components/ProPanel'
 import DeleteAccount from '@/components/DeleteAccount'
+import { usePro } from '@/lib/usePro'
 
 // Sign in / sign up. Accounts sync the trade journal to the cloud so it
 // follows the trader across devices.
@@ -38,6 +39,7 @@ export default function AccountPage() {
   // In the iPhone app: no Google button (Google blocks sign-in inside app
   // web views) and no invitation to buy Pro.
   const native = useNativeApp()
+  const { pro } = usePro()
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -193,6 +195,12 @@ export default function AccountPage() {
           </div>
         )}
         <p className="text-center mt-8">
+          {pro?.owner && (
+            <>
+              <Link href="/trading" className="text-xs text-gray-500 hover:text-gray-300">Trading (owner)</Link>
+              <span className="text-gray-700 mx-2">·</span>
+            </>
+          )}
           <Link href="/results" className="text-xs text-gray-500 hover:text-gray-300">AI results</Link>
           <span className="text-gray-700 mx-2">·</span>
           <Link href="/privacy" className="text-xs text-gray-500 hover:text-gray-300">Privacy policy</Link>

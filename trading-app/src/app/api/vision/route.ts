@@ -62,9 +62,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(result, { status: 502 })
     }
     // Public track record (/results): every plan is recorded, best-effort.
-    await recordSignal(result).catch(err =>
-      console.error('Recording signal failed:', (err as Error).message))
-    return NextResponse.json(result)
+    const planId = await recordSignal(result).catch(err => {
+      console.error('Recording signal failed:', (err as Error).message)
+      return null
+    })
+    // The owner can place the plan on their OANDA demo account (by this id).
+    return NextResponse.json(gate.owner && planId ? { ...result, planId } : result)
   } catch (err) {
     console.error('Vision route error:', err)
     return NextResponse.json({ error: 'Failed to analyze screenshot' }, { status: 500 })

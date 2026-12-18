@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { ScreenshotAnalysis } from '@/lib/types'
 import { shareResultCard } from '@/lib/shareCard'
 import PositionSizeCalculator from '@/components/PositionSizeCalculator'
+import OandaTradeButton from '@/components/OandaTradeButton'
 import { TrendingUp, TrendingDown, Minus, Target, ShieldAlert, LogIn, AlertTriangle, Globe, Share2, Loader2 } from 'lucide-react'
 
 const VERDICT_STYLES = {
@@ -128,6 +129,8 @@ export default function ScreenshotVerdict({ result }: { result: ScreenshotAnalys
           </ul>
         </div>
       </div>
+
+      {result.planId && result.verdict !== 'NEUTRAL' && <OandaTradeButton planId={result.planId} />}
 
       {result.model && (
         <p className="text-center text-[11px] text-gray-600">

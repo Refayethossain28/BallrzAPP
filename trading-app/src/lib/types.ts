@@ -80,6 +80,7 @@ export interface ScreenshotAnalysis {
   liveContext?: string
   model?: string
   learnedFrom?: number // scored past plans the AI was shown before this one
+  planId?: string      // owner only: the recorded plan, for one-tap OANDA demo trading
 }
 
 export interface NewsArticle {
