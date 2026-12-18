@@ -63,13 +63,12 @@ env:
   #   availability: [RUNTIME]
 
   # Owner-only one-tap trading on an OANDA DEMO account (src/server/oanda.ts
-  # only talks to OANDA's practice server). Uncomment ONLY after creating both
-  # secrets and granting this backend access — a missing secret fails the build:
-  #   firebase apphosting:secrets:set OANDA_API_TOKEN
-  #   firebase apphosting:secrets:set OANDA_ACCOUNT_ID
-  # - variable: OANDA_API_TOKEN
-  #   secret: OANDA_API_TOKEN
-  #   availability: [RUNTIME]
-  # - variable: OANDA_ACCOUNT_ID
-  #   secret: OANDA_ACCOUNT_ID
-  #   availability: [RUNTIME]
+  # only talks to OANDA's practice server). Both secrets must exist and this
+  # backend's compute account must have Secret Accessor on them, or the
+  # build fails.
+  - variable: OANDA_API_TOKEN
+    secret: OANDA_API_TOKEN
+    availability: [RUNTIME]
+  - variable: OANDA_ACCOUNT_ID
+    secret: OANDA_ACCOUNT_ID
+    availability: [RUNTIME]
