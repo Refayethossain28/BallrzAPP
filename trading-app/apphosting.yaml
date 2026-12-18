@@ -65,7 +65,7 @@ env:
   # Owner-only one-tap trading on an OANDA DEMO account (src/server/oanda.ts
   # only talks to OANDA's practice server). Both secrets must exist and this
   # backend's compute account must have Secret Accessor on them, or the
-  # build fails.
+  # build fails. Grant it on each secret in Secret Manager > Permissions.
   - variable: OANDA_API_TOKEN
     secret: OANDA_API_TOKEN
     availability: [RUNTIME]
