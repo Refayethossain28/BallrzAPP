@@ -6040,45 +6040,56 @@ profile: () => {
 },
 
 'year-review': () => {
-  const year = new Date().getFullYear() - 1;
-  const journeys = TRIPS.length;
-  const cities = 2;
-  const distance = Math.round(journeys * 14.7);
-  const tier = apexTier(state.apexBalance);
-  const fav = TRIPS[0]?.dropoff || '—';
+  // Every figure comes from the client's own completed bookings
+  // (ApexEngine.yearInReview); nothing is estimated.
+  const E=(typeof ApexEngine!=='undefined'&&ApexEngine.yearInReview)?ApexEngine:null;
+  const year=E?E.reviewYear(new Date()):new Date().getFullYear();
+  const r=E?E.yearInReview(TRIPS,year):null;
+  const n=r?r.journeys:0;
+  const tier=apexTier(state.apexBalance);
+  const times=c=>c===1?'once':c===2?'twice':c+' times';
+  const monthName=m=>new Date(2000,m,1).toLocaleString('en-GB',{month:'long'});
+  const rows=r?[
+    r.airport?{icon:'plane',label:'Airport journeys',value:String(r.airport)}:null,
+    r.chauffeurs?{icon:'user',label:'Chauffeurs',value:String(r.chauffeurs)}:null,
+    r.topVehicle?{icon:'car',label:'Most booked',value:r.topVehicle.name,sub:n>1?times(r.topVehicle.count):''}:null,
+    r.topDestination&&r.topDestination.count>1?{icon:'pin',label:'Favourite destination',value:r.topDestination.name,sub:times(r.topDestination.count)}:null,
+    r.busiestMonth&&r.busiestMonth.count>1&&n>2?{icon:'calendar',label:'Busiest month',value:monthName(r.busiestMonth.month),sub:r.busiestMonth.count+' journeys'}:null,
+  ].filter(Boolean):[];
+  const shareText=`I took ${n} ${n===1?'journey':'journeys'} with ApexVIP in ${year}`;
   return `
 <div style="min-height:100vh;background:var(--bg);display:flex;flex-direction:column;animation:fadeIn .4s ease">
   <div class="back-row">
     <div class="back-btn" onclick="go('profile')"><svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></div>
-    <div><div class="screen-title">Your ${year} in review</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">Your ApexVIP year</div></div>
+    <div><div class="screen-title">Your ${year} in review</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">${year===new Date().getFullYear()?'So far this year':'Your ApexVIP year'}</div></div>
   </div>
   <div style="padding:0 22px 100px">
+    ${!r?`<div style="text-align:center;padding:48px 0;font-size:14px;color:var(--fg-3)">Loading your journeys…</div>`:n===0?`
+    <div style="text-align:center;padding:40px 8px 28px">
+      <div style="font-family:var(--font-serif);font-size:30px;font-weight:400;color:var(--fg);margin-bottom:10px">No journeys yet in ${year}</div>
+      <div style="font-size:14px;color:var(--fg-3);line-height:1.6;margin-bottom:24px">Your review fills in as you travel. Completed journeys appear here.</div>
+      <button class="btn btn-gold" onclick="go('book')">Book a chauffeur</button>
+    </div>`:`
     <div style="text-align:center;padding:20px 0 28px">
-      <div style="font-family:var(--font-serif);font-size:64px;font-weight:300;color:var(--gold);line-height:1;animation:logoReveal 1s ease">${journeys}</div>
-      <div style="font-size:13px;color:var(--fg-3);margin-top:4px">journeys</div>
+      <div style="font-family:var(--font-serif);font-size:64px;font-weight:300;color:var(--gold);line-height:1;animation:logoReveal 1s ease">${n}</div>
+      <div style="font-size:13px;color:var(--fg-3);margin-top:4px">${n===1?'journey':'journeys'} completed</div>
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:16px">
-      ${[
-        {label:'Cities visited',value:cities,icon:'landmark'},
-        {label:'Total distance',value:distance+' km',icon:'pin'},
-        {label:'APEX earned',value:state.apexBalance.toLocaleString(),icon:'star'},
-      ].map(s=>`<div style="background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:18px 8px;text-align:center">
-        <div style="display:flex;justify-content:center;margin-bottom:8px;color:var(--gold-ink)">${lineIcon(s.icon,20)}</div>
-        <div style="font-size:20px;font-weight:800;margin-bottom:4px">${s.value}</div>
-        <div style="font-size:10px;color:var(--fg-4);letter-spacing:.5px">${s.label}</div>
+    ${rows.length?`<div style="background:var(--surface);border:1px solid var(--border);border-radius:20px;overflow:hidden;margin-bottom:14px">
+      ${rows.map((x,i)=>`<div style="display:flex;align-items:center;gap:14px;padding:15px 18px;${i?'border-top:1px solid var(--border);':''}">
+        <div style="display:flex;color:var(--gold-ink);flex-shrink:0">${lineIcon(x.icon,20)}</div>
+        <div style="flex:1;min-width:0;font-size:13px;color:var(--fg-3)">${x.label}</div>
+        <div style="text-align:right;min-width:0;max-width:60%">
+          <div style="font-size:15px;font-weight:600;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x.value}</div>
+          ${x.sub?`<div style="font-size:12px;color:var(--fg-4);margin-top:2px">${x.sub}</div>`:''}
+        </div>
       </div>`).join('')}
-    </div>
+    </div>`:''}`}
     <div style="background:linear-gradient(135deg,${apexTierColor(tier)}18,transparent);border:1px solid ${apexTierColor(tier)}44;border-radius:20px;padding:20px;margin-bottom:14px;text-align:center">
-      <div style="margin-bottom:8px;color:var(--gold)">${lineIcon('star',28)}</div>
-      <div style="font-size:18px;font-weight:700;color:${apexTierColor(tier)};margin-bottom:4px">${tier} Member</div>
-      <div style="font-size:13px;color:var(--fg-3)">You reached ${tier} status this year</div>
+      <div style="margin-bottom:8px;color:${apexTierColor(tier)}">${lineIcon('star',28)}</div>
+      <div style="font-size:18px;font-weight:700;color:${apexTierColor(tier)};margin-bottom:4px">${tier} tier</div>
+      <div style="font-size:13px;color:var(--fg-3)">Your balance is ${state.apexBalance.toLocaleString()} APEX</div>
     </div>
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:20px;margin-bottom:14px">
-      <div class="section-label" style="margin-bottom:12px">Favourite destination</div>
-      <div style="font-size:20px;font-weight:700;margin-bottom:4px">${fav}</div>
-      <div style="font-size:13px;color:var(--fg-3)">Your most visited destination</div>
-    </div>
-    <button class="btn btn-white" onclick="if(navigator.share){navigator.share({title:'My ApexVIP ${year}',text:'I completed ${journeys} journeys with ApexVIP this year'})}else{navigator.clipboard?.writeText('I completed ${journeys} journeys with ApexVIP this year').catch(reportError);}">Share my year</button>
+    ${n>0?`<button class="btn btn-white" onclick="if(navigator.share){navigator.share({title:'My ApexVIP ${year}',text:'${shareText}'}).catch(()=>{})}else{navigator.clipboard?.writeText('${shareText}').then(()=>showToast('Copied','success')).catch(reportError);}">Share my year</button>`:''}
   </div>
 </div>`;
 },
