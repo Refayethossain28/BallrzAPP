@@ -54,7 +54,7 @@ async function newPage(seed = {}) {
 // Drive the client to the payment screen (same path booking.e2e.mjs guards).
 async function toPayment(page) {
   await page.goto(`${BASE}/apexvip-client.html`, { waitUntil: 'domcontentloaded' });
-  await page.getByText('Explore as guest').click();
+  await page.getByText('Look around first').click();
   // Home: the Hourly tile opens the booking form on its Hourly tab.
   await page.getByText('Where to?', { exact: true }).waitFor({ timeout: 5000 });
   await page.locator(`[onclick="goBook('hourly')"]`).first().click();
@@ -67,12 +67,12 @@ async function toPayment(page) {
   await page.locator('button', { hasText: 'Choose vehicle' }).click();
   await page.locator('.vcard').first().waitFor({ timeout: 5000 });
   await page.locator('.vcard').first().click();
-  await page.locator('button', { hasText: 'Continue · £' }).first().click();
-  const payBtn = page.getByText(/Continue to payment · £\d+/);
+  await page.locator('button', { hasText: 'Continue for £' }).first().click();
+  const payBtn = page.getByText(/Continue to pay £\d+/);
   await payBtn.waitFor({ timeout: 5000 });
   const total = Number(((await payBtn.textContent()) || '').match(/£(\d+)/)?.[1] || 0);
   await payBtn.click();
-  await page.getByText(/Loading payment form|Pay £|Confirm ·/).waitFor({ timeout: 5000 });
+  await page.getByText(/Loading payment form|Pay £|Confirm with/).waitFor({ timeout: 5000 });
   return total;
 }
 
@@ -100,7 +100,7 @@ try {
   await page.getByText('No card needed').waitFor({ timeout: 5000 });
   pass('client: full redemption hides the card form');
 
-  await page.locator('#sq-pay-btn', { hasText: `Confirm · ${total} APEX` }).click();
+  await page.locator('#sq-pay-btn', { hasText: `Confirm with ${total} APEX` }).click();
   await page.getByText('Booking Confirmed').waitFor({ timeout: 8000 });
   pass('client: fully-covered booking confirms without a charge');
 
