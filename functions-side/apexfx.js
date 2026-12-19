@@ -198,6 +198,95 @@ async function notifyUser(db, uid, trade, outcome) {
   }
 }
 
+// ── Public plan record + result-video alerts for the owner ────────────────
+//
+// Scores open plans in apexfx_signals (the public record the web app writes,
+// trading-app/src/server/signals.ts, which also scores them when its pages
+// are visited) so results land within minutes, then tells the OWNER's
+// devices that a result video can be made (/trading/videos). The owner's uid
+// is saved in apexfx_trading/videos by that page; until it has been opened
+// once, nobody is notified. Wins and losses alike.
+
+async function scorePublicPlans(db) {
+  const snap = await db.collection('apexfx_signals').where('outcome', '==', 'open').limit(300).get();
+  if (snap.empty) return 0;
+  const maxAge = MAX_TRADE_AGE_DAYS * 86400_000;
+  const live = [];
+  const now = new Date().toISOString();
+  const writer = db.bulkWriter();
+  snap.forEach((d) => {
+    const t = d.data();
+    if (t.verdict !== 'BUY' && t.verdict !== 'SELL') return;
+    if (Date.now() - Date.parse(t.createdAt) > maxAge) {
+      writer.update(d.ref, { outcome: 'expired', scoredAt: now });
+      return;
+    }
+    if (!t.instrument || !t.takeProfit1 || !t.stopLoss || !t.createdAt) return;
+    live.push({
+      id: d.id, instrument: t.instrument, verdict: t.verdict,
+      takeProfit1: t.takeProfit1, stopLoss: t.stopLoss, createdAt: t.createdAt,
+    });
+  });
+  let settled = 0;
+  if (live.length) {
+    for (const r of await scoreTrades(live)) {
+      if (!r.outcome) continue;
+      writer.update(db.collection('apexfx_signals').doc(r.id), { outcome: r.outcome, scoredAt: now });
+      settled++;
+    }
+  }
+  await writer.close();
+  return settled;
+}
+
+async function notifyOwnerOfResults(db) {
+  const ref = db.collection('apexfx_trading').doc('videos');
+  const cfg = (await ref.get()).data() || {};
+  if (!cfg.ownerUid) return;
+  if (!cfg.notifiedThrough) {
+    // First run: start from now, so the backlog doesn't arrive as alerts.
+    await ref.set({ notifiedThrough: new Date().toISOString() }, { merge: true });
+    return;
+  }
+  const snap = await db.collection('apexfx_signals')
+    .where('scoredAt', '>', cfg.notifiedThrough).orderBy('scoredAt').limit(25).get();
+  if (snap.empty) return;
+  let through = cfg.notifiedThrough;
+  const results = [];
+  snap.forEach((d) => {
+    const t = d.data();
+    if (t.scoredAt > through) through = t.scoredAt;
+    if (t.outcome === 'tp1' || t.outcome === 'sl') results.push(t);
+  });
+  await ref.set({ notifiedThrough: through }, { merge: true });
+  if (!results.length) return;
+
+  const first = results[0];
+  const what = `${first.instrument} ${first.verdict} ${first.outcome === 'tp1' ? 'hit take profit ✅' : 'stopped out ❌'}`;
+  const payload = JSON.stringify({
+    title: results.length === 1 ? '🎬 New result video ready' : `🎬 ${results.length} new result videos ready`,
+    body: results.length === 1
+      ? `${what}. Tap to make the TikTok.`
+      : `${what}, and ${results.length - 1} more. Tap to make the TikToks.`,
+    url: '/trading/videos',
+    tag: 'apexfx-result-videos',
+  });
+  const subsSnap = await db.collection('apexfx').doc(cfg.ownerUid).collection('pushSubs').get();
+  for (const subDoc of subsSnap.docs) {
+    const sub = subDoc.data();
+    if (!sub.endpoint || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) continue;
+    try {
+      await webpush.sendNotification(
+        { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } },
+        payload,
+      );
+    } catch (err) {
+      const status = err && err.statusCode;
+      if (status === 404 || status === 410) await subDoc.ref.delete().catch(() => {});
+    }
+  }
+}
+
 exports.apexfxScoreTrades = onSchedule(
   {
     schedule: 'every 5 minutes',
@@ -230,6 +319,14 @@ exports.apexfxScoreTrades = onSchedule(
       }
     }
     if (settled) logger.info('apexfxScoreTrades settled', { settled, users: userRefs.length });
+
+    try {
+      const plans = await scorePublicPlans(db);
+      if (plans) logger.info('apexfxScoreTrades public plans settled', { plans });
+      if (canPush) await notifyOwnerOfResults(db);
+    } catch (err) {
+      logger.warn('apexfxScoreTrades public plans failed', err.message);
+    }
 
     // Sweep the shared Claude-verdict cache (trading-app/src/server/aiCache.ts):
     // entries are only served for 10 minutes; drop anything over an hour old.

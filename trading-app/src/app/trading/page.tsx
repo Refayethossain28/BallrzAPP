@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Loader2, OctagonX, RefreshCw } from 'lucide-react'
+import { Film, Loader2, OctagonX, RefreshCw } from 'lucide-react'
 import { authedFetch } from '@/lib/apiFetch'
 import { useAuth } from '@/lib/useAuth'
 
@@ -82,7 +82,10 @@ export default function TradingPage() {
               <p className="text-gray-400 text-xs">Trading · OANDA demo</p>
             </div>
           </Link>
-          <button onClick={() => void load()} className="text-gray-400 hover:text-white" aria-label="Refresh"><RefreshCw className="w-4 h-4" /></button>
+          <div className="flex items-center gap-4">
+            {!denied && <Link href="/trading/videos" className="text-xs font-semibold text-blue-400 hover:text-blue-300 flex items-center gap-1"><Film className="w-4 h-4" /> Result videos</Link>}
+            <button onClick={() => void load()} className="text-gray-400 hover:text-white" aria-label="Refresh"><RefreshCw className="w-4 h-4" /></button>
+          </div>
         </div>
       </header>
 

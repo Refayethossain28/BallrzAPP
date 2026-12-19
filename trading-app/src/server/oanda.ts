@@ -187,3 +187,36 @@ export async function placeMarketOrder(o: MarketOrder): Promise<OrderResult> {
 export async function closeTrade(tradeId: string): Promise<void> {
   await call('PUT', `/trades/${encodeURIComponent(tradeId)}/close`, {})
 }
+
+export interface TradeDetail {
+  id: string
+  state: 'OPEN' | 'CLOSED' | 'CLOSE_WHEN_TRADEABLE'
+  instrument: string
+  units: number           // initial units, negative = sell
+  price: number           // fill price
+  openTime: string
+  closeTime: string | null
+  closePrice: number | null
+  realizedPL: number
+}
+
+// One trade by id, open or closed (null if OANDA doesn't know it).
+export async function getTrade(tradeId: string): Promise<TradeDetail | null> {
+  try {
+    const { trade: t } = await call<{ trade: Record<string, unknown> }>('GET', `/trades/${encodeURIComponent(tradeId)}`)
+    return {
+      id: String(t.id),
+      state: t.state as TradeDetail['state'],
+      instrument: String(t.instrument),
+      units: Number(t.initialUnits),
+      price: Number(t.price),
+      openTime: String(t.openTime),
+      closeTime: t.closeTime ? String(t.closeTime) : null,
+      closePrice: t.averageClosePrice ? Number(t.averageClosePrice) : null,
+      realizedPL: Number(t.realizedPL ?? 0),
+    }
+  } catch (err) {
+    if (err instanceof OandaError && err.status === 404) return null
+    throw err
+  }
+}
