@@ -5086,11 +5086,6 @@ profile: () => {
     </div>
     <button onclick="go('apex-benefits')" style="width:100%;margin-top:10px;margin-bottom:16px;padding:9px 16px;background:${apexTierColor(apexTier(state.apexBalance))}18;border:1px solid ${apexTierColor(apexTier(state.apexBalance))}44;border-radius:20px;font-size:12px;font-weight:700;color:${apexTierColor(apexTier(state.apexBalance))};cursor:pointer;letter-spacing:.5px;font-family:inherit">View tier benefits & rewards</button>
 
-    ${TRIPS.length?`<div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px 18px;margin-bottom:16px;display:flex;align-items:center;gap:14px">
-      <div style="display:flex;color:var(--gold)">${lineIcon('leaf',22)}</div>
-      <div style="flex:1;font-size:13px;color:var(--fg-3);line-height:1.45"><span style="color:var(--fg);font-weight:600">${(TRIPS.length*14.7*0.21).toFixed(1)} kg of CO₂ offset</span> across your journeys, about what ${Math.max(1,Math.round(TRIPS.length*14.7*0.21/21))} ${Math.round(TRIPS.length*14.7*0.21/21)>1?'trees absorb':'tree absorbs'} in a year.</div>
-    </div>`:''}
-
     <div style="background:var(--surface);border-radius:20px;overflow:hidden;border:1px solid var(--border);margin-bottom:12px">
       ${[
         {icon:state.theme==='light'?'sun':'moon',label:'Appearance',action:'toggleTheme()'},
@@ -6049,7 +6044,6 @@ profile: () => {
   const journeys = TRIPS.length;
   const cities = 2;
   const distance = Math.round(journeys * 14.7);
-  const saved = (journeys * 0.21 * 14.7).toFixed(1);
   const tier = apexTier(state.apexBalance);
   const fav = TRIPS[0]?.dropoff || '—';
   return `
@@ -6063,13 +6057,12 @@ profile: () => {
       <div style="font-family:var(--font-serif);font-size:64px;font-weight:300;color:var(--gold);line-height:1;animation:logoReveal 1s ease">${journeys}</div>
       <div style="font-size:13px;color:var(--fg-3);margin-top:4px">journeys</div>
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:16px">
       ${[
         {label:'Cities visited',value:cities,icon:'landmark'},
         {label:'Total distance',value:distance+' km',icon:'pin'},
-        {label:'CO₂ offset',value:saved+' kg',icon:'leaf'},
         {label:'APEX earned',value:state.apexBalance.toLocaleString(),icon:'star'},
-      ].map(s=>`<div style="background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:18px 16px;text-align:center">
+      ].map(s=>`<div style="background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:18px 8px;text-align:center">
         <div style="display:flex;justify-content:center;margin-bottom:8px;color:var(--gold-ink)">${lineIcon(s.icon,20)}</div>
         <div style="font-size:20px;font-weight:800;margin-bottom:4px">${s.value}</div>
         <div style="font-size:10px;color:var(--fg-4);letter-spacing:.5px">${s.label}</div>
