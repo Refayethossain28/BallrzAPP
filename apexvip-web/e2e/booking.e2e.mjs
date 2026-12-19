@@ -61,7 +61,7 @@ try {
   const { page, errors } = await newPage();
   await page.goto(`${BASE}/apexvip-client.html`, { waitUntil: 'domcontentloaded' });
 
-  await page.getByText('Explore as guest').click();
+  await page.getByText('Look around first').click();
   // Home: booking starts with "Where to?", with Concierge one tap away.
   await page.getByText('Where to?', { exact: true }).waitFor({ timeout: 5000 });
   await page.locator(`[onclick="go('concierge')"]`).first().waitFor({ timeout: 5000 });
@@ -92,11 +92,11 @@ try {
 
   await page.locator('.vcard').first().waitFor({ timeout: 5000 });
   await page.locator('.vcard').first().click();
-  await page.locator('button', { hasText: 'Continue · £' }).first().click();
+  await page.locator('button', { hasText: 'Continue for £' }).first().click();
   pass('client: vehicle selected');
 
   // Booking summary: VAT-inclusive fare math from the shared engine.
-  const payBtn = page.getByText(/Continue to payment · £\d+/);
+  const payBtn = page.getByText(/Continue to pay £\d+/);
   await payBtn.waitFor({ timeout: 5000 });
   const label = (await payBtn.textContent()) || '';
   const total = Number((label.match(/£(\d+)/) || [])[1] || 0);
