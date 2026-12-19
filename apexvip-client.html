@@ -4141,9 +4141,9 @@ book: () => {
 
     <!-- Gold service banner -->
     <div style="background:linear-gradient(135deg,rgba(212,168,67,.14) 0%,rgba(212,168,67,.06) 100%);border:1px solid rgba(212,168,67,.3);border-radius:16px;padding:14px 16px;margin-bottom:18px;display:flex;align-items:center;gap:12px">
-      <div style="font-size:22px;flex-shrink:0">&#x1F3CE;</div>
+      <div style="flex-shrink:0;display:flex">${lineIcon('car',22,'#D4A843')}</div>
       <div>
-        <div style="font-size:12px;font-weight:700;color:#D4A843;letter-spacing:1px">PERSONAL DRIVER &amp; ASSISTANT</div>
+        <div style="font-size:13px;font-weight:700;color:#D4A843">Your chauffeur for the day</div>
         <div style="font-size:12px;color:var(--fg-3);margin-top:2px">Your driver is at your disposal all day. Use this brief to prepare them.</div>
       </div>
     </div>
@@ -4183,8 +4183,8 @@ book: () => {
         </div>`).join('')}
       </div>` : `<div style="font-size:13px;color:var(--fg-4);text-align:center;padding:10px 0">No stops added yet</div>`}
       ${c.itinerary.length>=2?`
-      <button onclick="optimiseItinerary()" style="width:100%;margin-top:12px;background:linear-gradient(135deg,rgba(212,168,67,.14),rgba(212,168,67,.05));border:1px solid rgba(212,168,67,.4);color:#D4A843;padding:12px;border-radius:12px;cursor:pointer;font-size:13px;font-weight:700;font-family:inherit;letter-spacing:.4px;transition:transform .12s">Optimise my day</button>
-      ${state._autoPlanned?`<div style="margin-top:8px;text-align:center;font-size:11px;color:rgba(212,168,67,.65);letter-spacing:.6px">Ordered by Concierge AutoPlan™</div>`:''}`:''}
+      <button onclick="optimiseItinerary()" style="width:100%;margin-top:12px;background:linear-gradient(135deg,rgba(212,168,67,.14),rgba(212,168,67,.05));border:1px solid rgba(212,168,67,.4);color:#D4A843;padding:12px;border-radius:12px;cursor:pointer;font-size:13px;font-weight:700;font-family:inherit;transition:transform .12s">Optimise my day</button>
+      ${state._autoPlanned?`<div style="margin-top:8px;text-align:center;font-size:12px;color:rgba(212,168,67,.75)">Times suggested for stops without one</div>`:''}`:''}
     </div>
 
     <!-- Section 2: Errands -->
