@@ -12,6 +12,7 @@ interface Status {
   scansToday: number
   estCostPerScanGBP: number
   marketClosed: boolean
+  spreadWindow?: boolean
   pairs: string[]
   timeframes: string[]
   recent: Array<{ id: string; lastAt: number | null; note: string }>
@@ -100,6 +101,7 @@ export function AutopilotCard() {
       </div>
       {note && <p className="text-xs text-gray-400">{note}</p>}
       {on && s.marketClosed && <p className="text-xs text-gray-500">The market is closed: the autopilot waits until it opens (Sunday evening).</p>}
+      {on && !s.marketClosed && s.spreadWindow && <p className="text-xs text-gray-500">Spreads are wide around the nightly rollover (about 9:45–11pm UK): the autopilot pauses until they settle.</p>}
 
       {s.recent.length > 0 && (
         <div className="space-y-1.5">

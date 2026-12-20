@@ -8,6 +8,7 @@ import { placePlan } from './ownerTrading'
 import { analyzeScreenshot } from '@/lib/visionModel'
 import { lessonsBrief } from '@/lib/lessons'
 import { OUT_OF_CREDITS_MESSAGE } from '@/lib/anthropicErrors'
+import { inSpreadWindow } from '@/lib/tradeGuards'
 
 // Autopilot: builds the track record faster by having the AI analyse charts
 // on its own, owner-switched, on a fixed list of pairs and timeframes.
@@ -139,6 +140,10 @@ export async function autopilotTick(key: string | null): Promise<TickResult | 'f
   if (!oandaConfigured()) return { ran: false, reason: 'OANDA not connected' }
   const now = Date.now()
   if (marketClosedNow(now)) return { ran: false, reason: 'market closed' }
+  // Spreads are wide around the nightly rollover and the Sunday reopen: no
+  // analyses (or trades) until they settle. Calls already waiting to be
+  // placed wait too, and lapse if they get too old.
+  if (inSpreadWindow(now)) return { ran: false, reason: 'wide spreads (rollover)' }
 
   // One tick at a time.
   const db = adminDb()
@@ -225,7 +230,11 @@ export async function autopilotTick(key: string | null): Promise<TickResult | 'f
         }, { merge: true })
         return { id, counted: true, note: `${plan.verdict} ${plan.confidence}`, planId: trade }
       } catch (err) {
-        await slotRef(id).set({ lastScanAt: now, lastNote: `error: ${(err as Error).message}`, lastAt: now }, { merge: true }).catch(() => {})
+        // A failure before the AI was asked (an OANDA hiccup fetching
+        // candles) leaves the chart due, so the next tick tries it again
+        // instead of waiting for the next candle.
+        const retry = attempted ? { lastScanAt: now } : {}
+        await slotRef(id).set({ ...retry, lastNote: `error: ${(err as Error).message}${attempted ? '' : ' · retrying'}`, lastAt: now }, { merge: true }).catch(() => {})
         return { id, counted: attempted, note: `error: ${(err as Error).message}` }
       }
     }))
@@ -268,6 +277,7 @@ export async function autopilotStatus() {
     scansToday,
     estCostPerScanGBP: EST_COST_GBP,
     marketClosed: marketClosedNow(Date.now()),
+    spreadWindow: inSpreadWindow(Date.now()),
     pairs: AUTOPILOT_PAIRS.map(pairLabel),
     timeframes: AUTOPILOT_TIMEFRAMES.map(t => t.label),
     recent: slots.slice(0, 12),

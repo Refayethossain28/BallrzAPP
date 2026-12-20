@@ -4,6 +4,7 @@ import { adminDb, signedInUser, type SignedInUser } from './admin'
 import { isOwner } from './billing'
 import type { SignalDoc } from './signals'
 import { normPair } from '@/lib/lessons'
+import { exposureBlock } from '@/lib/tradeGuards'
 import {
   OANDA_ENVIRONMENT, getAccount, getInstrument, getOpenTrades, getQuote, oandaConfigured, placeMarketOrder,
   type AccountSummary, type InstrumentInfo, type Quote,
@@ -214,6 +215,8 @@ async function check(planId: string): Promise<Preview & { plan?: SignalDoc }> {
   const quote = await getQuote(instrument, account.currency)
   const sizing = sizeTrade(plan as PlanLevels, quote, inst, account.nav, settings.riskPct)
   if ('blocked' in sizing) return { ...base, instrument, blocked: sizing.blocked }
+  const pile = exposureBlock(await getOpenTrades(), instrument, sizing.units)
+  if (pile) return { ...base, instrument, blocked: pile }
   return { ...base, instrument, currency: account.currency, sizing, riskPct: settings.riskPct, plan }
 }
 
