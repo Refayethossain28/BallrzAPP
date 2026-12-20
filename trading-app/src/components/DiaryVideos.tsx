@@ -54,7 +54,7 @@ export function DiarySection({ onOpen }: { onOpen: (e: DiaryEntry) => void }) {
         <button onClick={() => void load()} className="text-gray-400 hover:text-white" aria-label="Refresh diary"><RefreshCw className="w-4 h-4" /></button>
       </div>
       <p className="text-xs text-gray-400">
-        Every weekday at about 10pm UK time, today’s demo account numbers become a “Day N” video with a voiceover.
+        Every weekday at about 9:30pm UK time, today’s demo account numbers become a “Day N” video with a voiceover.
         You get a notification when it’s ready.
       </p>
       <div className="flex flex-wrap items-center gap-2 text-sm">

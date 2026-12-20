@@ -2,7 +2,8 @@
  * ApexFX daily diary voiceover (see trading-app/src/lib/diary.ts).
  *
  * Every 10 minutes:
- *  1. On weekdays after 22:05 UTC (after the New York close), if today has
+ *  1. On weekdays from 16:30 New York time (about 9:30pm UK), just before
+ *     the nightly rollover widens spreads, if today has
  *     no diary entry yet, ask the web app to take one: POST
  *     /api/diary/snapshot with the autopilot's key. The app reads the OANDA
  *     DEMO account and writes apexfx_diary/{date} with the stats and the
@@ -21,12 +22,23 @@ const admin = require('firebase-admin');
 if (!admin.apps.length) admin.initializeApp();
 
 const APEXFX_APP_URL = 'https://apexfx--apexvip-1b4a9.us-central1.hosted.app';
-const SNAPSHOT_AFTER_UTC_MINUTES = 22 * 60 + 5;
+// 16:30 New York: the trading day is nearly done, and it's before the 5pm
+// rollover (spreads widen from about 16:45, see trading-app/src/lib/
+// tradeGuards.ts), so open trades aren't valued at rollover spreads.
+const SNAPSHOT_AFTER_NY_MINUTES = 16 * 60 + 30;
+const NY = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: 'numeric', minute: 'numeric', hourCycle: 'h23',
+});
 
+// Due on a weekday from 16:30 New York until that New York day ends in UTC
+// (the diary is keyed by UTC date, which rolls over at 19:00/20:00 New York).
 function dueForSnapshot(now) {
   const wd = now.getUTCDay();
   if (wd === 0 || wd === 6) return false;
-  return now.getUTCHours() * 60 + now.getUTCMinutes() >= SNAPSHOT_AFTER_UTC_MINUTES;
+  const p = Object.fromEntries(NY.formatToParts(now).map(x => [x.type, x.value]));
+  if (`${p.year}-${p.month}-${p.day}` !== now.toISOString().slice(0, 10)) return false;
+  return Number(p.hour) * 60 + Number(p.minute) >= SNAPSHOT_AFTER_NY_MINUTES;
 }
 
 async function maybeSnapshot(db) {
