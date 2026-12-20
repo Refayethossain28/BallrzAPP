@@ -199,6 +199,8 @@ export default function AccountPage() {
             <>
               <Link href="/trading" className="text-xs text-gray-500 hover:text-gray-300">Trading (owner)</Link>
               <span className="text-gray-700 mx-2">·</span>
+              <Link href="/trading/videos" className="text-xs text-gray-500 hover:text-gray-300">Result videos</Link>
+              <span className="text-gray-700 mx-2">·</span>
             </>
           )}
           <Link href="/results" className="text-xs text-gray-500 hover:text-gray-300">AI results</Link>
