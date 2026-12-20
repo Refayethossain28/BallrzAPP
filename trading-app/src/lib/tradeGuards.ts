@@ -24,16 +24,21 @@ export const MAX_SAME_WAY = 2
 
 // +1 for each currency the trade is long, -1 for each it is short.
 // "EUR_USD" with +units: long EUR, short USD.
+// A stock index (US30_USD) is a bet on the index alone, not against the
+// currency it's priced in.
+const CURRENCIES = new Set(['USD', 'EUR', 'GBP', 'JPY', 'CHF', 'AUD', 'NZD', 'CAD', 'XAU', 'XAG'])
 function legs(instrument: string, units: number): Array<[string, 1 | -1]> {
   const [base, quote] = instrument.split('_')
   if (!base || !quote || !units) return []
   const d: 1 | -1 = units > 0 ? 1 : -1
+  if (!CURRENCIES.has(base)) return [[base, d]]
   return [[base, d], [quote, d === 1 ? -1 : 1]]
 }
 
 const words: Record<string, string> = {
   USD: 'the US dollar', EUR: 'the euro', GBP: 'the pound', JPY: 'the yen', CHF: 'the Swiss franc',
   AUD: 'the Australian dollar', NZD: 'the New Zealand dollar', CAD: 'the Canadian dollar', XAU: 'gold',
+  US30: 'the USA 30', JP225: 'the Japan 225', UK100: 'the UK 100',
 }
 
 // Says why a new trade would pile onto a bet that's already open, or null.

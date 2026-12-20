@@ -28,5 +28,8 @@ const LIB = new URL('../src/lib/', import.meta.url).pathname
   assert.equal(G.exposureBlock([open[0]], 'GBP_USD', -1000), null)       // only one so far
   assert.match(G.exposureBlock([...open, { instrument: 'EUR_JPY', units: -1 }], 'EUR_GBP', -1)!, /euro going down/)
   assert.equal(G.exposureBlock([], 'XAU_USD', 5), null)
+  // Indices are their own bet: a USA 30 short isn't a dollar bet.
+  assert.equal(G.exposureBlock(open, 'US30_USD', -3), null)
+  assert.match(G.exposureBlock([{ instrument: 'UK100_GBP', units: 2 }, { instrument: 'UK100_GBP', units: 1 }], 'UK100_GBP', 1)!, /the UK 100 going up/)
   console.log('trade guards ok')
 })()

@@ -27,9 +27,10 @@ import { inSpreadWindow } from '@/lib/tradeGuards'
 // autopilot switches itself off if the AI account runs out of credits (so
 // customers' analyses aren't starved by it for longer than one batch).
 
+// The owner's watchlist (21 Dec 2026): 8 currency pairs and 3 stock indices.
 export const AUTOPILOT_PAIRS = [
-  'EUR_USD', 'GBP_USD', 'USD_JPY', 'AUD_USD', 'USD_CAD', 'USD_CHF',
-  'NZD_USD', 'EUR_JPY', 'GBP_JPY', 'EUR_GBP', 'XAU_USD',
+  'EUR_USD', 'GBP_USD', 'USD_JPY', 'USD_CHF', 'EUR_GBP', 'USD_CAD',
+  'GBP_CHF', 'US30_USD', 'JP225_USD', 'UK100_GBP', 'GBP_JPY',
 ] as const
 
 export const AUTOPILOT_TIMEFRAMES: ReadonlyArray<{ g: Granularity; label: string; ms: number }> = [
@@ -61,7 +62,9 @@ const dayRef = (day: string) => adminDb().collection('apexfx_trading').doc(`auto
 const slotRef = (id: string) => adminDb().collection('apexfx_autopilot').doc(id)
 const today = () => new Date().toISOString().slice(0, 10)
 
-export const pairLabel = (p: string) => p.replace('_', '/')
+// How each market is named in plans and on screen ("USA 30", not "US30/USD").
+const INDEX_LABELS: Record<string, string> = { US30_USD: 'USA 30', JP225_USD: 'Japan 225', UK100_GBP: 'UK 100' }
+export const pairLabel = (p: string) => INDEX_LABELS[p] ?? p.replace('_', '/')
 export const slotId = (pair: string, g: Granularity) => `${pair}-${g}`
 
 export function sanitizeAutopilot(input: Partial<AutopilotSettings>, base = AUTOPILOT_DEFAULTS): AutopilotSettings {
