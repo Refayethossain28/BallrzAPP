@@ -77,14 +77,14 @@ export default function TradingPage() {
       <header className="border-b border-surface-border bg-surface-card/50 backdrop-blur sticky top-0 z-40">
         <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white text-sm font-bold">FX</div>
+            <img src="/icons/icon-192.png" alt="" width={32} height={32} className="w-8 h-8 rounded-lg" />
             <div>
               <h1 className="text-white font-bold text-base leading-none">ApexFX</h1>
               <p className="text-gray-400 text-xs">Trading · OANDA demo</p>
             </div>
           </Link>
           <div className="flex items-center gap-4">
-            {!denied && <Link href="/trading/videos" className="text-xs font-semibold text-blue-400 hover:text-blue-300 flex items-center gap-1"><Film className="w-4 h-4" /> Result videos</Link>}
+            {!denied && <Link href="/trading/videos" className="text-xs font-semibold text-gold-400 hover:text-gold-300 flex items-center gap-1"><Film className="w-4 h-4" /> Result videos</Link>}
             <button onClick={() => void load()} className="text-gray-400 hover:text-white" aria-label="Refresh"><RefreshCw className="w-4 h-4" /></button>
           </div>
         </div>
@@ -94,7 +94,7 @@ export default function TradingPage() {
         {!ready || (!status && !denied) ? (
           <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 text-gray-500 animate-spin" /></div>
         ) : denied ? (
-          <p className="text-center text-gray-400 py-20">This page isn’t available. <Link href="/" className="text-blue-400">Back to the app</Link></p>
+          <p className="text-center text-gray-400 py-20">This page isn’t available. <Link href="/" className="text-gold-400">Back to the app</Link></p>
         ) : !status?.configured ? (
           <div className="card p-6 space-y-4 text-sm text-gray-300">
             <h2 className="text-white text-lg font-bold">Connect your OANDA demo account</h2>
@@ -175,7 +175,7 @@ export default function TradingPage() {
                 </div>
                 <button
                   onClick={() => void post('/api/trade/settings', draft, 'save')} disabled={!!busy}
-                  className="rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 px-5 py-2.5 text-sm font-bold text-white"
+                  className="rounded-lg bg-gold-600 hover:bg-gold-500 disabled:opacity-60 px-5 py-2.5 text-sm font-bold text-ink"
                 >{busy === 'save' ? 'Saving…' : 'Save'}</button>
               </div>
             )}

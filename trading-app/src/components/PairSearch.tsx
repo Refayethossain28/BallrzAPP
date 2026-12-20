@@ -38,7 +38,7 @@ export default function PairSearch({ value, onChange, loading }: Props) {
       <div className="flex gap-2">
         <div className="relative flex-1">
           <input
-            className="w-full bg-surface-muted border border-surface-border rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 font-mono text-lg uppercase tracking-widest"
+            className="w-full bg-surface-muted border border-surface-border rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-gold-500 focus:ring-1 focus:ring-gold-500 font-mono text-lg uppercase tracking-widest"
             placeholder="EUR/USD"
             value={input}
             onChange={e => { setInput(e.target.value); setOpen(true) }}
@@ -62,7 +62,7 @@ export default function PairSearch({ value, onChange, loading }: Props) {
         <button
           onClick={submit}
           disabled={loading}
-          className="px-6 py-3 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-900 disabled:text-blue-700 text-white rounded-lg font-semibold transition-colors flex items-center gap-2"
+          className="px-6 py-3 bg-gold-600 hover:bg-gold-500 disabled:bg-gold-900 disabled:text-gold-700 text-ink rounded-lg font-semibold transition-colors flex items-center gap-2"
         >
           {loading ? (
             <svg className="animate-spin h-5 w-5" fill="none" viewBox="0 0 24 24">

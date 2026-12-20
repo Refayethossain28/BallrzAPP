@@ -82,7 +82,7 @@ export default function AccountPage() {
       <header className="border-b border-surface-border bg-surface-card/50 backdrop-blur sticky top-0 z-40">
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white text-sm font-bold">FX</div>
+            <img src="/icons/icon-192.png" alt="" width={32} height={32} className="w-8 h-8 rounded-lg" />
             <div>
               <h1 className="text-white font-bold text-base leading-none">ApexFX</h1>
               <p className="text-gray-400 text-xs">Account</p>
@@ -93,12 +93,12 @@ export default function AccountPage() {
 
       <main className="max-w-md mx-auto px-4 py-10">
         {!ready ? (
-          <div className="text-center py-16"><Loader2 className="w-6 h-6 text-blue-400 animate-spin mx-auto" /></div>
+          <div className="text-center py-16"><Loader2 className="w-6 h-6 text-gold-400 animate-spin mx-auto" /></div>
         ) : user ? (
           <div className="space-y-6">
           <ProPanel />
           <div className="card p-6 text-center space-y-4">
-            <div className="w-14 h-14 rounded-full bg-blue-600/20 border border-blue-500/40 flex items-center justify-center mx-auto text-blue-300 text-xl font-bold">
+            <div className="w-14 h-14 rounded-full bg-gold-600/20 border border-gold-500/40 flex items-center justify-center mx-auto text-gold-300 text-xl font-bold">
               {(user.email ?? 'U')[0].toUpperCase()}
             </div>
             <div>
@@ -109,7 +109,7 @@ export default function AccountPage() {
             </div>
             <Link
               href="/journal"
-              className="block w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold transition-colors"
+              className="block w-full py-2.5 rounded-xl bg-gold-600 hover:bg-gold-500 text-ink text-sm font-semibold transition-colors"
             >
               Open my journal
             </Link>
@@ -125,8 +125,8 @@ export default function AccountPage() {
         ) : (
           <div className="card p-6 space-y-4">
             <div className="text-center mb-2">
-              <div className="w-14 h-14 rounded-full bg-blue-600/20 border border-blue-500/40 flex items-center justify-center mx-auto mb-3">
-                <UserRound className="w-7 h-7 text-blue-300" />
+              <div className="w-14 h-14 rounded-full bg-gold-600/20 border border-gold-500/40 flex items-center justify-center mx-auto mb-3">
+                <UserRound className="w-7 h-7 text-gold-300" />
               </div>
               <h2 className="text-white font-bold text-lg">
                 {mode === 'signin' ? 'Sign in to ApexFX' : 'Create your ApexFX account'}
@@ -144,7 +144,7 @@ export default function AccountPage() {
               value={email}
               autoComplete="email"
               onChange={e => setEmail(e.target.value)}
-              className="w-full bg-surface-muted border border-surface-border rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-blue-500"
+              className="w-full bg-surface-muted border border-surface-border rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-gold-500"
             />
             <input
               type="password"
@@ -153,7 +153,7 @@ export default function AccountPage() {
               autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
               onChange={e => setPassword(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') void submit() }}
-              className="w-full bg-surface-muted border border-surface-border rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-blue-500"
+              className="w-full bg-surface-muted border border-surface-border rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-gold-500"
             />
 
             {error && <p className="text-sell text-xs">{error}</p>}
@@ -162,7 +162,7 @@ export default function AccountPage() {
             <button
               onClick={() => void submit()}
               disabled={busy || !email || !password}
-              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold transition-colors disabled:opacity-50"
+              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-gold-600 hover:bg-gold-500 text-ink text-sm font-bold transition-colors disabled:opacity-50"
             >
               {busy && <Loader2 className="w-4 h-4 animate-spin" />}
               {mode === 'signin' ? 'Sign in' : 'Create account'}
@@ -179,7 +179,7 @@ export default function AccountPage() {
             <div className="flex items-center justify-between text-xs">
               <button
                 onClick={() => { setMode(mode === 'signin' ? 'signup' : 'signin'); setError(null) }}
-                className="text-blue-400 hover:text-blue-300"
+                className="text-gold-400 hover:text-gold-300"
               >
                 {mode === 'signin' ? 'New here? Create account' : 'Have an account? Sign in'}
               </button>

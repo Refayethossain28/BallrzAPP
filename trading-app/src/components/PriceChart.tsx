@@ -62,11 +62,11 @@ export default function PriceChart({ data, signal, pair }: Props) {
               width={70}
             />
             <Tooltip
-              contentStyle={{ background: '#1a1d2e', border: '1px solid #2a2d3e', borderRadius: 8, color: '#e2e8f0', fontSize: 12 }}
+              contentStyle={{ background: '#15181f', border: '1px solid #262a33', borderRadius: 8, color: '#e2e8f0', fontSize: 12 }}
               formatter={(v: number) => [fmt(pair, v), 'Close']}
             />
             <Area type="monotone" dataKey="close" stroke={color} strokeWidth={2} fill="url(#priceGrad)" dot={false} />
-            <ReferenceLine y={signal.entryPrice} stroke="#3b82f6" strokeDasharray="5 5" strokeWidth={1.5} label={{ value: 'Entry', fill: '#3b82f6', fontSize: 10 }} />
+            <ReferenceLine y={signal.entryPrice} stroke="#d1a752" strokeDasharray="5 5" strokeWidth={1.5} label={{ value: 'Entry', fill: '#d1a752', fontSize: 10 }} />
             <ReferenceLine y={signal.stopLoss} stroke="#d50000" strokeDasharray="5 5" strokeWidth={1.5} label={{ value: 'SL', fill: '#d50000', fontSize: 10 }} />
             <ReferenceLine y={signal.takeProfit1} stroke="#00c853" strokeDasharray="5 5" strokeWidth={1.5} label={{ value: 'TP1', fill: '#00c853', fontSize: 10 }} />
             <ReferenceLine y={signal.takeProfit2} stroke="#00c853" strokeDasharray="5 5" strokeWidth={1} label={{ value: 'TP2', fill: '#00c853', fontSize: 10 }} />

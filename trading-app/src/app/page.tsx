@@ -95,7 +95,7 @@ export default function TradingApp() {
       <header className="border-b border-surface-border bg-surface-card/50 backdrop-blur sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white text-sm font-bold">FX</div>
+            <img src="/icons/icon-192.png" alt="" width={32} height={32} className="w-8 h-8 rounded-lg" />
             <div>
               <h1 className="text-white font-bold text-base leading-none">ApexFX</h1>
               <p className="text-gray-400 text-xs hidden sm:block">Currency Trading Analysis</p>
@@ -115,17 +115,17 @@ export default function TradingApp() {
         {/* Screenshot analyzer banner */}
         <Link
           href="/screenshot"
-          className="block mb-6 card p-4 hover:border-blue-500/50 hover:bg-blue-600/5 transition-all"
+          className="block mb-6 card p-4 hover:border-gold-500/50 hover:bg-gold-600/5 transition-all"
         >
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-xl">📸</div>
+              <div className="w-10 h-10 rounded-xl bg-gold-600/20 border border-gold-500/30 flex items-center justify-center text-xl">📸</div>
               <div>
                 <p className="text-white font-semibold text-sm">New: AI Screenshot Analysis</p>
                 <p className="text-gray-400 text-xs">Paste a Plus500 / MT4 / TradingView screenshot and get Buy/Sell with entry, TP and SL</p>
               </div>
             </div>
-            <span className="text-blue-400 text-sm shrink-0">Try it →</span>
+            <span className="text-gold-400 text-sm shrink-0">Try it →</span>
           </div>
         </Link>
 
@@ -147,7 +147,7 @@ export default function TradingApp() {
                 onClick={() => analyze(p)}
                 className={`px-3 py-1 rounded-full text-xs font-mono transition-colors border ${
                   pair === p
-                    ? 'bg-blue-600/30 border-blue-500 text-blue-300'
+                    ? 'bg-gold-600/30 border-gold-500 text-gold-300'
                     : 'bg-surface-muted border-surface-border text-gray-400 hover:text-white hover:border-gray-500'
                 }`}
               >
@@ -215,8 +215,8 @@ export default function TradingApp() {
         {/* Welcome state */}
         {!analysis && !loading && !error && (
           <div className="text-center py-20">
-            <div className="w-20 h-20 rounded-2xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center mx-auto mb-6">
-              <svg className="w-10 h-10 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+            <div className="w-20 h-20 rounded-2xl bg-gold-600/20 border border-gold-500/30 flex items-center justify-center mx-auto mb-6">
+              <svg className="w-10 h-10 text-gold-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
               </svg>
             </div>
@@ -229,7 +229,7 @@ export default function TradingApp() {
                 <button
                   key={p}
                   onClick={() => analyze(p)}
-                  className="p-3 card hover:border-blue-500/50 hover:bg-blue-600/10 transition-all text-sm font-mono text-gray-300 hover:text-white"
+                  className="p-3 card hover:border-gold-500/50 hover:bg-gold-600/10 transition-all text-sm font-mono text-gray-300 hover:text-white"
                 >
                   {p}
                 </button>

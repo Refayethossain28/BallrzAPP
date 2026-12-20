@@ -59,7 +59,7 @@ export default function ScreenshotVerdict({ result }: { result: ScreenshotAnalys
         </div>
         <p className="text-gray-300 text-sm mt-4">{result.summary}</p>
         {result.liveContext && !/^not available/i.test(result.liveContext.trim()) && (
-          <div className="mt-3 flex gap-2 items-start text-sm text-blue-300/90 bg-blue-600/10 border border-blue-500/20 rounded-lg px-3 py-2">
+          <div className="mt-3 flex gap-2 items-start text-sm text-gold-300/90 bg-gold-600/10 border border-gold-500/20 rounded-lg px-3 py-2">
             <Globe className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{result.liveContext}</span>
           </div>
@@ -69,7 +69,7 @@ export default function ScreenshotVerdict({ result }: { result: ScreenshotAnalys
       {/* Trade levels */}
       {result.verdict !== 'NEUTRAL' && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <LevelCard label="Entry" value={result.entry} icon={<LogIn className="w-4 h-4" />} tone="text-blue-400" />
+          <LevelCard label="Entry" value={result.entry} icon={<LogIn className="w-4 h-4" />} tone="text-gold-400" />
           <LevelCard label="Take Profit 1" value={result.takeProfit1} icon={<Target className="w-4 h-4" />} tone="text-buy" />
           <LevelCard label="Take Profit 2" value={result.takeProfit2} icon={<Target className="w-4 h-4" />} tone="text-buy" />
           <LevelCard label="Stop Loss" value={result.stopLoss} icon={<ShieldAlert className="w-4 h-4" />} tone="text-sell" />
@@ -96,7 +96,7 @@ export default function ScreenshotVerdict({ result }: { result: ScreenshotAnalys
       <button
         onClick={share}
         disabled={sharing}
-        className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-surface-border bg-surface-card hover:border-blue-500/50 hover:bg-blue-600/10 text-sm font-semibold text-gray-300 hover:text-white transition-all disabled:opacity-60"
+        className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-surface-border bg-surface-card hover:border-gold-500/50 hover:bg-gold-600/10 text-sm font-semibold text-gray-300 hover:text-white transition-all disabled:opacity-60"
       >
         {sharing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Share2 className="w-4 h-4" />}
         Share signal card
@@ -109,7 +109,7 @@ export default function ScreenshotVerdict({ result }: { result: ScreenshotAnalys
           <ul className="space-y-2">
             {result.rationale.map((r, i) => (
               <li key={i} className="text-gray-400 text-sm flex gap-2">
-                <span className="text-blue-400 shrink-0">•</span>
+                <span className="text-gold-400 shrink-0">•</span>
                 {r}
               </li>
             ))}

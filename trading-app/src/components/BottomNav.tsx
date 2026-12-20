@@ -57,9 +57,9 @@ export default function BottomNav() {
           return (
             <li key={t.href} className="flex-1">
               <Link href={t.href} aria-current={active ? 'page' : undefined}
-                className={`flex flex-col items-center justify-center gap-0.5 h-14 text-[10px] font-semibold transition-colors ${active ? 'text-blue-400' : 'text-gray-500 hover:text-gray-300'}`}>
+                className={`flex flex-col items-center justify-center gap-0.5 h-14 text-[10px] font-semibold transition-colors ${active ? 'text-gold-400' : 'text-gray-500 hover:text-gray-300'}`}>
                 {t.main ? (
-                  <span className={`flex items-center justify-center w-9 h-9 -mt-1 rounded-full ${active ? 'bg-blue-500' : 'bg-blue-600'} text-white`}>
+                  <span className={`flex items-center justify-center w-9 h-9 -mt-1 rounded-full ${active ? 'bg-gold-500' : 'bg-gold-600'} text-ink`}>
                     <Icon className="w-5 h-5" />
                   </span>
                 ) : <Icon className="w-5 h-5" />}

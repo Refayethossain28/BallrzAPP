@@ -103,9 +103,9 @@ export default function SignalCard({ signal, pair, currentPrice }: Props) {
         </div>
 
         {/* Entry */}
-        <div className="flex items-center justify-between bg-blue-500/10 border border-blue-500/20 rounded-lg px-4 py-2.5">
-          <span className="text-blue-400 text-sm font-semibold">Entry Price</span>
-          <span className="font-mono text-blue-300 font-bold">{pips(pair, signal.entryPrice)}</span>
+        <div className="flex items-center justify-between bg-gold-500/10 border border-gold-500/20 rounded-lg px-4 py-2.5">
+          <span className="text-gold-400 text-sm font-semibold">Entry Price</span>
+          <span className="font-mono text-gold-300 font-bold">{pips(pair, signal.entryPrice)}</span>
         </div>
 
         {/* SL */}

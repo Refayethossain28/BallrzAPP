@@ -73,7 +73,7 @@ export default function NewsSection({ articles, loading }: Props) {
                   href={article.url !== '#' ? article.url : undefined}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-sm font-medium text-white hover:text-blue-400 transition-colors leading-snug flex-1"
+                  className="text-sm font-medium text-white hover:text-gold-400 transition-colors leading-snug flex-1"
                 >
                   {article.title}
                 </a>

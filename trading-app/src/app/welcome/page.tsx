@@ -65,7 +65,7 @@ function fmtR(r: number | null) { return r === null ? '—' : `${r >= 0 ? '+' : 
 
 function PlanCard() {
   // A static, clearly-labelled example of what a plan looks like.
-  const row = 'rounded-xl bg-[#0f1117] px-4 py-3'
+  const row = 'rounded-xl bg-surface px-4 py-3'
   return (
     <div className="card p-5 shadow-2xl shadow-black/50 w-full max-w-sm">
       <div className="flex items-center gap-3">
@@ -140,7 +140,7 @@ export default async function WelcomePage() {
             {!native && <a href="#pricing" className="hover:text-white">Pricing</a>}
             <a href="#faq" className="hover:text-white">FAQ</a>
           </nav>
-          <Link href="/" className="ml-auto rounded-lg bg-blue-600 hover:bg-blue-500 px-4 py-2 text-sm font-bold text-white transition-colors">
+          <Link href="/" className="ml-auto rounded-lg bg-gold-600 hover:bg-gold-500 px-4 py-2 text-sm font-bold text-ink transition-colors">
             Open the app
           </Link>
         </div>
@@ -161,7 +161,7 @@ export default async function WelcomePage() {
                 When there is no good trade, it says so. And it learns from how every past plan turned out.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <Link href={primaryCta.href} className="rounded-xl bg-blue-600 hover:bg-blue-500 px-6 py-3.5 font-bold text-white transition-colors">
+                <Link href={primaryCta.href} className="rounded-xl bg-gold-600 hover:bg-gold-500 px-6 py-3.5 font-bold text-ink transition-colors">
                   {primaryCta.label}
                 </Link>
                 <Link href="/results" className="rounded-xl border border-surface-border hover:border-gray-500 px-6 py-3.5 font-bold text-white transition-colors">
@@ -194,7 +194,7 @@ export default async function WelcomePage() {
                 ['Read the plan, then decide', 'Entry, stop, target, risk to reward and the reasons. Or “no trade”, and what to wait for.'],
               ].map(([t, b], i) => (
                 <li key={t} className="flex gap-5">
-                  <span className="shrink-0 w-11 h-11 rounded-full bg-blue-600 flex items-center justify-center font-extrabold text-white">{i + 1}</span>
+                  <span className="shrink-0 w-11 h-11 rounded-full bg-gold-600 flex items-center justify-center font-extrabold text-ink">{i + 1}</span>
                   <div><h3 className="text-xl font-bold text-white">{t}</h3><p className="mt-1 text-gray-400">{b}</p></div>
                 </li>
               ))}
@@ -231,7 +231,7 @@ export default async function WelcomePage() {
           </p>
           <div className="mt-10"><ResultsBlock data={data} /></div>
           <p className="mt-6 text-center">
-            <Link href="/results" className="text-blue-400 hover:text-blue-300 font-semibold">See every result →</Link>
+            <Link href="/results" className="text-gold-400 hover:text-gold-300 font-semibold">See every result →</Link>
           </p>
 
           {/* The learning loop */}
@@ -291,7 +291,7 @@ export default async function WelcomePage() {
                       <li key={f} className="flex gap-2.5"><Check className={`w-4 h-4 shrink-0 mt-0.5 ${GOLD}`} />{f}</li>
                     ))}
                   </ul>
-                  <Link href="/account" className="mt-8 block text-center rounded-xl bg-blue-600 hover:bg-blue-500 py-3 font-bold text-white transition-colors">
+                  <Link href="/account" className="mt-8 block text-center rounded-xl bg-gold-600 hover:bg-gold-500 py-3 font-bold text-ink transition-colors">
                     Start free trial
                   </Link>
                   <p className="mt-3 text-center text-xs text-gray-500">Free trial for new subscribers. Fair-use limits apply.</p>
@@ -318,10 +318,10 @@ export default async function WelcomePage() {
 
         {/* Closing CTA */}
         <section className="max-w-6xl mx-auto px-5 pb-20">
-          <div className="card p-10 text-center bg-[radial-gradient(ellipse_at_50%_0%,#1b2135_0%,#1a1d2e_70%)]">
+          <div className="card p-10 text-center bg-[radial-gradient(ellipse_at_50%_0%,#231d12_0%,#15181f_70%)]">
             <h2 className="text-3xl sm:text-4xl font-extrabold text-white">Your next chart, <span className={GOLD}>read for you.</span></h2>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
-              <Link href={primaryCta.href} className="rounded-xl bg-blue-600 hover:bg-blue-500 px-6 py-3.5 font-bold text-white transition-colors">{primaryCta.label}</Link>
+              <Link href={primaryCta.href} className="rounded-xl bg-gold-600 hover:bg-gold-500 px-6 py-3.5 font-bold text-ink transition-colors">{primaryCta.label}</Link>
               <Link href="/" className="rounded-xl border border-surface-border hover:border-gray-500 px-6 py-3.5 font-bold text-white transition-colors">Open the app</Link>
             </div>
           </div>

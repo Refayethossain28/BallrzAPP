@@ -52,7 +52,7 @@ export default function TradeVideosPage() {
         {!ready || (!items && !denied) ? (
           <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 text-gray-500 animate-spin" /></div>
         ) : denied ? (
-          <p className="text-center text-gray-400 py-20">This page isn’t available. <Link href="/" className="text-blue-400">Back to the app</Link></p>
+          <p className="text-center text-gray-400 py-20">This page isn’t available. <Link href="/" className="text-gold-400">Back to the app</Link></p>
         ) : diary ? (
           <DiaryMaker entry={diary} onBack={() => setDiary(null)} />
         ) : active ? (
@@ -72,7 +72,7 @@ export default function TradeVideosPage() {
             )}
             {items?.map(v => (
               <button key={`${v.source}-${v.id}`} onClick={() => setActive(v)}
-                className="card w-full p-4 flex items-center gap-3 text-left hover:border-blue-500/50 transition">
+                className="card w-full p-4 flex items-center gap-3 text-left hover:border-gold-500/50 transition">
                 <span className={`text-xs font-bold px-2 py-1 rounded ${v.verdict === 'BUY' ? 'bg-buy/15 text-buy' : 'bg-sell/15 text-sell'}`}>{v.verdict}</span>
                 <div className="flex-1 min-w-0">
                   <p className="text-white font-semibold">{v.instrument} <span className="text-gray-500 font-normal">{v.timeframe}</span></p>
@@ -176,7 +176,7 @@ function Maker({ item, onBack }: { item: VideoItem; onBack: () => void }) {
           {!supported && <p className="card p-3 text-sm text-sell">This browser can’t record video. Open this page in Safari or Chrome.</p>}
           {!made || progress !== null ? (
             <button onClick={() => void make()} disabled={!supported || chart === undefined || progress !== null}
-              className="w-full rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold py-3 flex items-center justify-center gap-2">
+              className="w-full rounded-xl bg-gold-600 hover:bg-gold-500 disabled:opacity-50 text-ink font-bold py-3 flex items-center justify-center gap-2">
               {progress !== null
                 ? <><Loader2 className="w-4 h-4 animate-spin" /> Recording… {Math.round(progress * 100)}%</>
                 : chart === undefined ? <><Loader2 className="w-4 h-4 animate-spin" /> Loading prices…</>
@@ -191,7 +191,7 @@ function Maker({ item, onBack }: { item: VideoItem; onBack: () => void }) {
           <div className="card p-4 space-y-2">
             <div className="flex items-center justify-between">
               <h3 className="text-white font-semibold text-sm">Caption</h3>
-              <button onClick={() => void copy()} className="text-xs text-blue-400 flex items-center gap-1">
+              <button onClick={() => void copy()} className="text-xs text-gold-400 flex items-center gap-1">
                 {copied ? <><Check className="w-3 h-3" /> Copied</> : <><Copy className="w-3 h-3" /> Copy</>}
               </button>
             </div>
