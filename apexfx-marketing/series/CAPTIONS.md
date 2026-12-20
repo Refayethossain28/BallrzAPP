@@ -70,6 +70,16 @@ I gave my trading AI its own demo account. It scans 11 markets on 15m, 1h and 4h
 
 #forex #tradingai #ai #algotrading #forextrader #demoaccount #daytrading
 
+## 12. "Day 1" (`out/apexfx-12-day-1.mp4`)
+
+Day 1 of letting an AI trade a £100,000 account. It's a demo account, so it's practice money, but the rules are real: the AI picks every trade, I'm not allowed to touch them, 1% risk per trade, and every loss gets posted. Will it be up or down after 30 days? Follow for Day 2.
+
+#forex #tradingai #ai #day1 #challenge #demoaccount #forextrader
+
+Voiceover (about 18 seconds; record it over the video in TikTok's editor):
+
+> Day one of letting an AI trade a hundred thousand pound account. It's a demo, so it's practice money. Here's the account: a hundred grand, zero trades, autopilot on. The rules: the AI picks every trade, I'm not allowed to touch them, one percent risk each time, and every loss gets posted. It's already scanning eleven markets. Up or down after thirty days? Follow for day two.
+
 ## Pinned comment (every video)
 
 AI-generated analysis for education, not financial advice. CFDs are complex and high-risk; you can lose money rapidly due to leverage.

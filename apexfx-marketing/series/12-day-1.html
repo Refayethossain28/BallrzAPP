@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  .outl { text-shadow: 0 3px 10px rgba(0,0,0,.9), 3px 3px 0 #000, -3px -3px 0 #000, 3px -3px 0 #000, -3px 3px 0 #000; }
+  .day { top: 330px; font-size: 150px; font-weight: 800; color: #ffd23f; letter-spacing: 2px; }
+  .hook { top: 600px; }
+  .hsub { top: 1000px; font-size: 44px; font-weight: 700; padding: 0 110px; line-height: 1.3; }
+  .acct { left: 100px; right: 100px; top: 380px; padding: 34px 40px; }
+  .acct .lbl { display: flex; align-items: center; gap: 14px; font-size: 30px; color: #9aa3b5; font-weight: 700; }
+  .acct .lbl .ex { margin-left: auto; }
+  .acct .bal { font-size: 108px; font-weight: 800; margin: 14px 0 28px; letter-spacing: -1px; }
+  .kv { display: flex; align-items: center; height: 92px; border-top: 1px solid #23262d; font-size: 36px; }
+  .kv span { color: #9aa3b5; } .kv b { margin-left: auto; }
+  .tog { margin-left: auto; width: 96px; height: 56px; border-radius: 999px; background: #3a3d45; position: relative; }
+  .tog i { position: absolute; top: 5px; left: 5px; width: 46px; height: 46px; border-radius: 50%; background: #fff; }
+  .tog.on { background: #34c759; } .tog.on i { left: 45px; }
+  .asub { top: 1130px; font-size: 44px; font-weight: 700; padding: 0 110px; line-height: 1.3; }
+  /* iOS Notes, dark mode */
+  .notes { left: 90px; right: 90px; top: 360px; height: 840px; background: #1c1c1e; border-radius: 26px; padding: 40px 48px; box-sizing: border-box; }
+  .notes .back { color: #e5b800; font-size: 34px; font-weight: 700; }
+  .notes h2 { margin: 30px 0 6px; font-size: 54px; font-weight: 800; }
+  .notes .date { color: #8e8e93; font-size: 28px; margin-bottom: 30px; }
+  .notes .li { font-size: 42px; line-height: 1.3; margin-bottom: 26px; font-weight: 500; min-height: 55px; }
+  .notes .caret { display: inline-block; width: 4px; height: 46px; background: #e5b800; vertical-align: -8px; margin-left: 2px; }
+  .grid { left: 100px; right: 100px; top: 380px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+  .chip { height: 150px; border-radius: 18px; background: #16181d; border: 1px solid #23262d; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px; }
+  .chip b { font-size: 36px; } .chip span { font-size: 24px; font-weight: 800; color: #6b7080; letter-spacing: 1px; }
+  .chip.busy { border-color: #8ab4ff; } .chip.busy span { color: #8ab4ff; }
+  .gsub { top: 1180px; font-size: 44px; font-weight: 700; padding: 0 100px; line-height: 1.3; }
+  .big { top: 640px; font-size: 88px; font-weight: 800; line-height: 1.1; padding: 0 90px; letter-spacing: -1px; }
+</style></head>
+<body><div id="stage">
+  <div class="scene" id="s1">
+    <div class="abs center day outl">DAY 1</div>
+    <div class="abs center hook">Letting an AI trade a <span class="gold">£100,000</span> account</div>
+    <div class="abs center hsub outl" id="hsub">(demo account. practice money.)</div>
+  </div>
+
+  <div class="scene" id="s2">
+    <div class="abs center step"><span class="n">1</span>The account</div>
+    <div class="abs acct card">
+      <div class="lbl">OANDA demo · balance</div>
+      <div class="bal" id="bal">£0</div>
+      <div class="kv"><span>Open trades</span><b>0</b></div>
+      <div class="kv"><span>Profit / loss</span><b>£0.00</b></div>
+      <div class="kv"><span>AI autopilot</span><div class="tog" id="tog"><i></i></div></div>
+    </div>
+    <div class="abs center asub outl" id="asub">I'll post the balance every day. Up or down.</div>
+  </div>
+
+  <div class="scene" id="s3">
+    <div class="abs center step"><span class="n">2</span>The rules</div>
+    <div class="abs notes">
+      <div class="back">‹ Notes</div>
+      <h2>AI trading experiment</h2>
+      <div class="date">Day 1</div>
+      <div id="lines"></div>
+    </div>
+  </div>
+
+  <div class="scene" id="s4">
+    <div class="abs center step"><span class="n">3</span>It's already looking</div>
+    <div class="abs grid" id="grid"></div>
+    <div class="abs center gsub outl" id="gsub">11 markets. 15m, 1h and 4h charts. No trades yet.</div>
+  </div>
+
+  <div class="scene" id="s5">
+    <div class="abs center big">Up or down after 30 days? <span class="gold">Follow for Day 2.</span></div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+riskInit(); ctaInit('Follow the AI’s live record')
+
+const rules = ['1. The AI picks every trade', '2. I’m not allowed to touch them', '3. 1% risk per trade', '4. Every loss gets posted too']
+const typeAt = [7.9, 9.0, 10.1, 10.9], cps = 26
+$('lines').innerHTML = rules.map((_, i) => `<div class="li" id="l${i}"></div>`).join('')
+
+const pairs = ['EUR/USD', 'GBP/USD', 'USD/JPY', 'AUD/USD', 'USD/CAD', 'USD/CHF', 'NZD/USD', 'EUR/JPY', 'GBP/JPY', 'EUR/GBP', 'XAU/USD']
+$('grid').innerHTML = pairs.map((p, i) => `<div class="chip" id="c${i}"><b>${p}</b><span id="cv${i}">WAITING</span></div>`).join('')
+
+window.render = function (t) {
+  show('s1', t < 3.3); show('s2', t >= 3.3 && t < 7.5); show('s3', t >= 7.5 && t < 12.4)
+  show('s4', t >= 12.4 && t < 15.6); show('s5', t >= 15.6 && t < 17.9)
+  $('hsub').style.opacity = t >= 1.1 ? 1 : 0
+
+  // Balance counts up to the real starting balance.
+  const b = Math.round(100000 * prog(t, 3.6, 4.8))
+  $('bal').textContent = '£' + b.toLocaleString('en-GB') + (b === 100000 ? '.00' : '')
+  $('tog').className = 'tog' + (t >= 5.6 ? ' on' : '')
+  $('asub').style.opacity = t >= 6.0 ? 1 : 0
+
+  // Rules typed into Notes, one line at a time.
+  rules.forEach((r, i) => {
+    const n = clamp(Math.floor((t - typeAt[i]) * cps), 0, r.length)
+    const typing = t >= typeAt[i] && (i === rules.length - 1 || t < typeAt[i + 1])
+    $('l' + i).innerHTML = r.slice(0, n) + (typing && Math.floor(t * 2.5) % 2 === 0 ? '<span class="caret"></span>' : '')
+  })
+
+  // Every chip takes turns scanning; no calls yet on day 1.
+  pairs.forEach((p, i) => {
+    const ph = (t - 12.5 - i * 0.17) % 1.9
+    const busy = t >= 12.5 + i * 0.17 && ph < 0.6
+    $('c' + i).className = 'chip' + (busy ? ' busy' : '')
+    $('cv' + i).textContent = busy ? 'SCANNING' : 'WAITING'
+  })
+  $('gsub').style.opacity = t >= 13.6 ? 1 : 0
+
+  $("s5").style.opacity = 1 - prog(t, 17.6, 17.9)
+  ctaRender(t, 17.6)
+}
+window.render(0)
+</script>
+</body></html>
