@@ -338,38 +338,17 @@ let JOBS=[]; // real broadcast jobs only (live from open_jobs)
 const HISTORY=[]; // legacy demo list (kept empty; history renders from live data)
 const WEEK_LABELS=['Mon','Tue','Wed','Thu','Fri','Sat','Today'];
 
-function getClientPreferences(clientId, structuredPrefs) {
-  // Prefer structured prefs from the booking document (set by client in Preferences screen)
-  if (structuredPrefs && typeof structuredPrefs === 'object') {
-    const lines = [];
-    const tempMap = { cool: 'Prefers cool cabin — set A/C to 18°C', neutral: 'Neutral cabin temperature preferred', warm: 'Prefers warm cabin — set A/C to 22°C' };
-    const musicMap = { jazz: 'Jazz music preferred — keep low volume', classical: 'Classical music preferred — keep low volume', pop: 'Pop/contemporary music preferred', 'hip-hop': 'Hip-hop preferred', silence: 'Silence preferred — no music please' };
-    const convoMap = { friendly: 'Client enjoys friendly conversation', professional: 'Professional manner only — no small talk', silent: 'Silent journey — do not initiate conversation' };
-    const paperMap = { ft: 'FT (Financial Times) preferred', times: 'The Times preferred', telegraph: 'The Telegraph preferred', none: 'No newspaper required' };
-    if (tempMap[structuredPrefs.temperature]) lines.push(tempMap[structuredPrefs.temperature]);
-    if (musicMap[structuredPrefs.music]) lines.push(musicMap[structuredPrefs.music]);
-    if (convoMap[structuredPrefs.convo]) lines.push(convoMap[structuredPrefs.convo]);
-    if (paperMap[structuredPrefs.newspaper]) lines.push(paperMap[structuredPrefs.newspaper]);
-    if (structuredPrefs.discrete) lines.push(lineIcon('lock',13,'var(--gold)')+' Discrete mode — confirm pickup location only at collection point');
-    if (lines.length > 0) return lines;
-  }
-  // Fallback: check legacy stored prefs
-  const stored = safeParse(localStorage.getItem('apexvip_client_prefs_' + (clientId||'demo')), null);
-  if (stored) return stored;
-  // Default luxury preferences
-  return [
-    'Prefers still water — have ready before pickup',
-    'Silence preferred — no music unless requested',
-    'Non-stop route — no radio, no calls in car',
-    'Assist with luggage on arrival',
-    'Regular client — 12 previous journeys',
-  ];
+// The client's own cabin choices, carried on the booking (cabinPrefs). Only
+// what they picked is shown; nothing is filled in for them.
+function cabinBriefLines(prefs){
+  if(typeof ApexEngine!=='undefined'&&ApexEngine.cabinBrief) return ApexEngine.cabinBrief(prefs);
+  return []; // engine not loaded: show nothing rather than guess
 }
 
 let S={
   screen:'login',
   theme: localStorage.getItem('apexvip_driver_theme')||'dark',
-  profile:{name:'Driver',initials:'DR',vehicle:'',model:'',reg:'',rating:4.9,trips:0},
+  profile:{name:'Driver',initials:'DR',vehicle:'',model:'',reg:'',rating:null,trips:0},
   // AXC wallet survives reloads (server-authoritative when live; the
   // localStorage copy is the offline/demo cache).
   apexcoin: (()=>{try{const v=parseFloat(localStorage.getItem('apexvip_axc'));return Number.isFinite(v)&&v>0?v:0;}catch(e){return 0;}})(),
@@ -543,6 +522,7 @@ function mapJob(doc){
     date:esc(j.date||''),pickupTime:esc(j.time||''),
     acceptedAt:!!j.acceptedAt,startedAt:!!j.startedAt,
     pay:Number(j.pay||j.price)||95,flight:esc(j.flight||''),notes:esc(j.notes||''),
+    cabinPrefs:j.cabinPrefs||null,
     vehicle:esc(j.vehicle||'S-Class'),status:j.status||'pending'};
 }
 
@@ -607,6 +587,7 @@ function mapOpenJob(d){
     dropoff:esc(x.dropoff||''),time:esc(x.time||'Now'),date:esc(x.date||''),pickupTime:esc(tm),
     market:x.market||'london',clientId:x.clientId||'',
     pay:Number(x.pay)||95,flight:esc(x.flight||''),notes:esc(x.notes||''),
+    cabinPrefs:x.cabinPrefs||null,
     vehicle:esc(x.vehicle||'S-Class'),status:'pending',
     _raw:{bookingRef:x.bookingRef||'',clientName:x.clientName||'Client',serviceLabel:x.serviceLabel||'Airport Transfer',
       pickup:x.pickup||'',dropoff:x.dropoff||'',time:x.time||'Now',date:x.date||'',
@@ -695,7 +676,7 @@ function setupDriverListeners(uid){
       vehicle:p.vehicle||'',
       model:p.vehicleModel||p.vehicle||'',
       reg:p.reg||'',
-      rating:p.rating||4.9,
+      rating:Number(p.rating)||null,
       trips:p.trips||0,
       market:p.market||'london'
     };
@@ -818,6 +799,7 @@ async function claimBroadcastJob(job,startNow){
       pickup:raw.pickup??job.pickup,dropoff:raw.dropoff??job.dropoff,
       date:raw.date??job.date??'',time:raw.time??job.time??'',vehicle:raw.vehicle??job.vehicle,pay:job.pay,
       flight:raw.flight??job.flight??'',notes:raw.notes??job.notes??'',market:job.market||'london',
+      cabinPrefs:job.cabinPrefs||null,
       status:'accepted',
       acceptedAt:firebase.firestore.FieldValue.serverTimestamp(),
       ...(startNow?{startedAt:firebase.firestore.FieldValue.serverTimestamp()}:{}),
@@ -2011,10 +1993,10 @@ active:()=>{
         <span onclick="S._showPrefs=!S._showPrefs;render()" style="margin-left:auto;background:var(--gold-2);border-radius:20px;padding:3px 10px;font-size:9px;font-weight:700;letter-spacing:1px;color:var(--gold);cursor:pointer">${S._showPrefs?'HIDE':'BRIEF'}</span>
       </div>
       ${S._showPrefs?`<div style="display:flex;flex-direction:column;gap:6px">
-        ${getClientPreferences(j?.clientId, j?.preferences).map(p=>`
+        ${(()=>{const L=cabinBriefLines(j?.cabinPrefs);return L.length?L.map(p=>`
         <div style="display:flex;align-items:center;gap:9px;font-size:13px;color:var(--fg-muted)">
-          <span style="color:var(--gold);font-size:11px">✦</span>${p}
-        </div>`).join('')}
+          <span style="color:var(--gold);font-size:11px">✦</span>${esc(p)}
+        </div>`).join(''):`<div style="font-size:13px;color:var(--fg-muted)">No cabin preferences set. Ask at pickup if unsure.</div>`;})()}
       </div>`:''}
     </div>
 
@@ -2319,7 +2301,7 @@ profile:()=>`<div class="screen">
     <div style="font-size:22px;font-weight:700">${S.profile.name}</div>
     <div style="display:flex;justify-content:center;align-items:center;gap:6px;margin-top:6px;color:#C8A97E">
       <svg width="14" height="14" fill="#C8A97E" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-      <span style="font-size:16px;font-weight:700">${S.profile.trips?S.profile.rating.toFixed(1):'New'}</span>
+      <span style="font-size:16px;font-weight:700">${S.profile.trips&&S.profile.rating?S.profile.rating.toFixed(1):'New'}</span>
       <span style="color:var(--fg-subtle);font-size:14px">· ${S.profile.trips||0} trips</span>
     </div>
   </div>

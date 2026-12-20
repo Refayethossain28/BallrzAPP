@@ -737,7 +737,7 @@ const REPEAT_COPY_FIELDS = [
   'clientId', 'clientName', 'clientEmail', 'clientPhone',
   'serviceType', 'serviceLabel', 'pickup', 'dropoff', 'airport', 'flight', 'time',
   'vehicle', 'vehicleId', 'passengers', 'duration', 'hours', 'congestionCharge',
-  'location', 'concierge', 'paMode', 'paPassenger',
+  'location', 'concierge', 'paMode', 'paPassenger', 'cabinPrefs',
 ] as const;
 
 /**
@@ -774,6 +774,29 @@ export function repeatBookingPayload(
     repeatOf: scheduleId,
     repeatSourceRef: typeof src.ref === 'string' ? src.ref : '',
   };
+}
+
+// ── Cabin preferences ──────────────────────────────────────────────────────
+// The client's own choices from Journey preferences, carried on the booking
+// for the chauffeur's brief. Mirrors apexvip-web/src/trips/cabinPrefs.ts.
+export const CABIN_PREF_OPTIONS: Record<string, readonly string[]> = {
+  temperature: ['cool', 'neutral', 'warm'],
+  music: ['jazz', 'classical', 'pop', 'hip-hop', 'silence'],
+  convo: ['friendly', 'professional', 'silent'],
+  newspaper: ['ft', 'times', 'telegraph', 'none'],
+};
+
+/** Keep only known keys with allowed values; null when nothing was chosen. */
+export function cleanCabinPrefs(raw: unknown): Record<string, string | true> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const src = raw as Record<string, unknown>;
+  const out: Record<string, string | true> = {};
+  for (const [key, allowed] of Object.entries(CABIN_PREF_OPTIONS)) {
+    const v = src[key];
+    if (typeof v === 'string' && allowed.includes(v)) out[key] = v;
+  }
+  if (src.discrete === true) out.discrete = true;
+  return Object.keys(out).length ? out : null;
 }
 
 /** A secret stored as the placeholder `unset` (or left blank) reads as not
@@ -996,4 +1019,63 @@ export function cleanDriverInvite(input: unknown): { ok: true; invite: DriverInv
   const reg = text(o.reg).toUpperCase();
   if (reg && !/^[A-Z0-9 ]{2,10}$/.test(reg)) return { ok: false, problem: "That number plate doesn't look right." };
   return { ok: true, invite: { name, email, phone, vehicle, reg } };
+}
+
+// ── Gift cards ──────────────────────────────────────────────────────────────
+// A client pays for a gift by card (an ordinary, captured payment). Once Stripe
+// says it succeeded, the server issues a single-use amount voucher
+// (vouchers/GIFT-XXXX-XXXX) worth what was paid, which the recipient enters at
+// checkout like any other voucher.
+export const GIFT_METADATA_KIND = 'apexvip_gift';
+export const GIFT_MIN_GBP = 25;
+export const GIFT_MAX_GBP = 1000;
+export const GIFT_VALID_YEARS = 2;
+const GIFT_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 letters: no 0/O or 1/I
+
+/** A gift amount: whole pounds from £25 to £1,000, else 0. */
+export function giftAmount(raw: unknown): number {
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= GIFT_MIN_GBP && n <= GIFT_MAX_GBP ? n : 0;
+}
+
+/** GIFT-XXXX-XXXX from 8 random bytes (40 bits). */
+export function giftCode(bytes: ArrayLike<number>): string {
+  if (!bytes || bytes.length < 8) throw new Error('giftCode needs 8 random bytes');
+  let s = '';
+  for (let i = 0; i < 8; i++) s += GIFT_ALPHABET[bytes[i] & 31];
+  return `GIFT-${s.slice(0, 4)}-${s.slice(4)}`;
+}
+
+/** The last day a gift works: the same date `years` on (29 Feb → 28 Feb). */
+export function giftExpiry(todayIso: string, years: number = GIFT_VALID_YEARS): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(todayIso);
+  if (!m) throw new Error('giftExpiry needs YYYY-MM-DD');
+  const y = Number(m[1]) + years, mo = m[2];
+  let d = m[3];
+  if (mo === '02' && d === '29' && !(y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0))) d = '28';
+  return `${y}-${mo}-${d}`;
+}
+
+export interface GiftIntent {
+  status?: string;
+  amount?: number;
+  amount_received?: number;
+  currency?: string;
+  metadata?: Record<string, string> | null;
+}
+
+/**
+ * Whether a gift's payment lets the voucher be issued: '' when paid in full
+ * by this buyer for this amount, 'pending' while the payment is unfinished,
+ * 'failed' when it was cancelled, or 'mismatch' when the payment is for
+ * something else.
+ */
+export function giftIntentProblem(pi: GiftIntent, gift: { buyerId?: unknown; amount?: unknown }): '' | 'pending' | 'failed' | 'mismatch' {
+  const m = pi.metadata || {};
+  const amountMinor = Math.round((Number(gift.amount) || 0) * 100);
+  if (m.kind !== GIFT_METADATA_KIND || !gift.buyerId || m.uid !== gift.buyerId || m.amountMinor !== String(amountMinor)) return 'mismatch';
+  if (String(pi.currency || '').toLowerCase() !== 'gbp' || Number(pi.amount) !== amountMinor) return 'mismatch';
+  if (pi.status === 'canceled') return 'failed';
+  if (pi.status !== 'succeeded') return 'pending';
+  return Number(pi.amount_received) >= amountMinor ? '' : 'mismatch';
 }

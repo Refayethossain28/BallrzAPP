@@ -483,7 +483,7 @@ async function adminLogin(){
 async function createBookingInFirestore(){
   if(!FIREBASE_ENABLED){closeModal();return;}
   const inputs=document.querySelectorAll('#modal-box input,#modal-box select');
-  const ref='APX-'+(Math.floor(1000+Math.random()*9000));
+  const ref=newBookingRef('APX');
   const isV=(inputs[6]?.value||'').includes('V-Class');
   try{
     await db.collection('bookings').add({
@@ -556,7 +556,8 @@ function startAdminListeners(){
         _raw:{clientName:x.clientName||'',pickup:x.pickup||'',dropoff:x.dropoff||x.airport||'',
           date:x.date||'',time:x.time||'',vehicle:x.vehicle||'S-Class',ref:x.ref||d.id,
           flight:x.flight||'',notes:(x.concierge&&x.concierge.instructions)||x.notes||'',
-          serviceType:x.serviceType||'airport',serviceLabel:x.serviceLabel||'Airport Transfer'},
+          serviceType:x.serviceType||'airport',serviceLabel:x.serviceLabel||'Airport Transfer',
+          cabinPrefs:x.cabinPrefs||null},
         _created:x.createdAt&&x.createdAt.toDate?x.createdAt.toDate():null};
     });
     if(!['login'].includes(S.screen))render();
@@ -735,6 +736,14 @@ function reportError(e, screen) {
 function safeParse(str,fallback){try{const v=JSON.parse(str);return v==null?fallback:v;}catch(_){return fallback;}}
 // Escape user/driver-controlled strings before they enter innerHTML templates.
 // Single tested implementation lives in the shared engine (security/escape.ts).
+// Booking references: prefix + 6 random characters from an unambiguous
+// 32-letter alphabet (no 0/O, 1/I) — about a billion possibilities, so two
+// bookings don't share a ref. Refs key coin redemptions, vouchers and chat.
+function newBookingRef(prefix){
+  const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b=new Uint8Array(6);
+  try{crypto.getRandomValues(b);}catch(_){for(let i=0;i<6;i++)b[i]=Math.floor(Math.random()*256);}
+  return (prefix||'APX')+'-'+[...b].map(x=>A[x&31]).join('');
+}
 const esc=(typeof ApexEngine!=='undefined'&&ApexEngine.escapeHtml)||(x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
 // Status/role/enum values that clients and drivers can write to Firestore end
 // up in class="" attributes and badge labels — reduce them to a plain token so
@@ -2654,7 +2663,7 @@ async function quickIntakeCreate(){
   if(!FIREBASE_ENABLED){closeModal();return;}
   const v=id=>(document.getElementById(id)?.value||'').trim();
   if(!v('qi_pickup')&&!v('qi_airport')){alert('A pickup or airport is required');return;}
-  const ref='APX-'+(Math.floor(1000+Math.random()*9000));
+  const ref=newBookingRef('APX');
   const vehicle=v('qi_vehicle')||'S-Class';
   const airport=v('qi_airport'), flight=v('qi_flight');
   try{
@@ -2732,6 +2741,7 @@ function broadcastDispatch(){
       dropoff:raw.dropoff||'',date:raw.date||'',time:raw.time||'',
       vehicle:raw.vehicle||'S-Class',
       flight:raw.flight||'',notes:raw.notes||'',
+      cabinPrefs:raw.cabinPrefs||null,
       pay,currency:booking.currency||'GBP',
       status:'open',driverId:'',
       createdAt:firebase.firestore.FieldValue.serverTimestamp()
@@ -2790,6 +2800,7 @@ function confirmDispatch(driverIdOrName){
         pickup:raw.pickup||'',dropoff:raw.dropoff||'',
         date:raw.date||'',time:raw.time||'',
         flight:raw.flight||'',notes:raw.notes||'',
+        cabinPrefs:raw.cabinPrefs||null,
         vehicle:driver.model||driver.vehicle||'',
         market:booking.location||booking.market||'london',
         pay:driverPayFor(booking.priceNum),currency:booking.currency||'GBP',

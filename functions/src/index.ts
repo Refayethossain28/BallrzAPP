@@ -21,7 +21,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { defineSecret } from 'firebase-functions/params';
 import * as logger from 'firebase-functions/logger';
 import * as https from 'node:https';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
 import * as admin from 'firebase-admin';
 
@@ -63,6 +63,8 @@ import {
   inQuietHours, localMinutes, marketTimeZone,
   REPEAT_MAX_FAILURES, isRepeatFreq, nextRepeatDate, upcomingRepeatDate, repeatDue, repeatRef,
   repeatSourceProblem, repeatBookingPayload, repeatWhen,
+  cleanCabinPrefs,
+  GIFT_METADATA_KIND, GIFT_MIN_GBP, GIFT_MAX_GBP, giftAmount, giftCode, giftExpiry, giftIntentProblem, londonToday,
 } from './logic.js';
 
 /**
@@ -591,6 +593,167 @@ export const createStripeCheckout = onCall(
       logger.error('createStripeCheckout', errMessage(err));
       throw new HttpsError('unavailable', 'Card payments are unavailable right now');
     }
+  }
+);
+
+/* ===========================================================================
+ * Gift cards
+ *
+ * createGiftCheckout({ amount, idempotencyKey }) starts an ordinary card
+ * payment for a gift (£25–£1,000, captured at once) and records
+ * gifts/{intentId} as pending. issueGiftVoucher({ intentId }) checks the
+ * payment at Stripe and, once it has succeeded, issues a single-use amount
+ * voucher vouchers/GIFT-XXXX-XXXX worth what was paid. issuePendingGifts does
+ * the same every hour for gifts whose buyer closed the app straight after
+ * paying. A gift is issued once, whichever gets there first.
+ * =========================================================================== */
+type GiftDoc = {
+  buyerId?: string; buyerName?: string; buyerEmail?: string; amount?: number;
+  status?: 'pending' | 'issued' | 'failed'; code?: string; expires?: string;
+};
+
+export const createGiftCheckout = onCall(
+  { secrets: [STRIPE_SECRET_KEY], region: 'us-central1' },
+  async (request: CallableRequest<{ amount?: unknown; idempotencyKey?: unknown }>) => {
+    if (!request.auth || request.auth.token.firebase?.sign_in_provider === 'anonymous') {
+      throw new HttpsError('unauthenticated', 'Sign in to buy a gift');
+    }
+    const d = request.data || {};
+    const amount = giftAmount(d.amount);
+    const idem = String(d.idempotencyKey || '').trim();
+    if (!amount) throw new HttpsError('invalid-argument', `Gifts are whole pounds from £${GIFT_MIN_GBP} to £${GIFT_MAX_GBP}`);
+    if (!idem || idem.length > 100) throw new HttpsError('invalid-argument', 'idempotencyKey is required');
+    const stripe = stripeClient();
+    // No card payments, no gift: a code is only ever issued against money received.
+    if (!stripe) throw new HttpsError('failed-precondition', 'Card payments are not switched on yet');
+    const uid = request.auth.uid;
+    const email = request.auth.token.email as string | undefined;
+    const amountMinor = amount * 100;
+    const create = async (customer: string) => stripe.paymentIntents.create(
+      {
+        amount: amountMinor, currency: 'gbp', customer,
+        payment_method_types: ['card'],
+        metadata: { kind: GIFT_METADATA_KIND, uid, amountMinor: String(amountMinor) },
+        description: `ApexVIP gift card £${amount}`,
+      },
+      { idempotencyKey: `apexvip_gift_${uid}_${idem}` },
+    );
+    let pi: Stripe.PaymentIntent;
+    try {
+      try {
+        pi = await create(await stripeCustomerFor(stripe, uid, email));
+      } catch (err) {
+        if (!isMissingCustomer(err)) throw err;
+        pi = await create(await stripeCustomerFor(stripe, uid, email, true));
+      }
+    } catch (err) {
+      logger.error('createGiftCheckout', errMessage(err));
+      throw new HttpsError('unavailable', 'Card payments are unavailable right now');
+    }
+    const profile = ((await admin.firestore().doc(`users/${uid}`).get()).data() || {}) as { name?: string };
+    const ref = admin.firestore().doc(`gifts/${pi.id}`);
+    await admin.firestore().runTransaction(async (tx) => {
+      if ((await tx.get(ref)).exists) return; // a retried call: keep what is there
+      tx.set(ref, {
+        buyerId: uid, buyerName: String(profile.name || '').slice(0, 80), buyerEmail: email || '',
+        amount, status: 'pending', intentId: pi.id, livemode: pi.livemode,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+    });
+    return { clientSecret: pi.client_secret, intentId: pi.id, livemode: pi.livemode, amount };
+  }
+);
+
+/** Issue the voucher for a paid gift, once. Returns the gift as it now stands. */
+async function issueGift(stripe: Stripe, intentId: string): Promise<{ status: string; code?: string; expires?: string; amount?: number }> {
+  const db = admin.firestore();
+  const ref = db.doc(`gifts/${intentId}`);
+  const first = await ref.get();
+  if (!first.exists) return { status: 'missing' };
+  const g0 = first.data() as GiftDoc;
+  if (g0.status === 'issued') return { status: 'issued', code: g0.code, expires: g0.expires, amount: g0.amount };
+  if (g0.status === 'failed') return { status: 'failed', amount: g0.amount };
+  const pi = await stripe.paymentIntents.retrieve(intentId);
+  const problem = giftIntentProblem(pi as unknown as Parameters<typeof giftIntentProblem>[0], g0);
+  if (problem === 'pending') return { status: 'pending', amount: g0.amount };
+  if (problem) {
+    if (problem === 'mismatch') logger.error('gift payment does not match', { gift: intentId });
+    await ref.update({ status: 'failed', failReason: problem, failedAt: admin.firestore.FieldValue.serverTimestamp() });
+    return { status: 'failed', amount: g0.amount };
+  }
+  const expires = giftExpiry(londonToday());
+  const out = await db.runTransaction(async (tx) => {
+    const g = (await tx.get(ref)).data() as GiftDoc;
+    if (g.status === 'issued') return { status: 'issued', code: g.code, expires: g.expires, amount: g.amount, fresh: false };
+    let code = '';
+    for (let i = 0; i < 6 && !code; i++) {
+      const c = giftCode(randomBytes(8));
+      if (!(await tx.get(db.doc(`vouchers/${c}`))).exists) code = c;
+    }
+    if (!code) throw new Error('could not allocate a gift code');
+    const amount = Number(g.amount) || 0;
+    tx.set(db.doc(`vouchers/${code}`), {
+      kind: 'amount', value: amount, maxUses: 1, used: 0, expires, active: true, oncePerClient: true,
+      note: `Gift card £${amount}${g.buyerName ? ` from ${g.buyerName}` : ''}`,
+      gift: true, giftIntentId: intentId, buyerId: g.buyerId || '',
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    tx.update(ref, { status: 'issued', code, expires, issuedAt: admin.firestore.FieldValue.serverTimestamp() });
+    return { status: 'issued', code, expires, amount, fresh: true, email: g.buyerEmail || '' };
+  });
+  if (out.fresh && out.email) {
+    const link = `https://apexvip.uk/apexvip-client.html?voucher=${out.code}`;
+    await sendEmail(out.email, `Your ApexVIP gift card: ${out.code}`,
+      `Thank you for your gift.\n\nGift code: ${out.code}\nValue: £${out.amount}\nUse by: ${out.expires}\n\n` +
+      `Send the recipient this link, which applies the code when they book:\n${link}\n\n` +
+      `The code can be used once, on one booking. If the journey costs less than £${out.amount}, the difference isn't kept.\n`,
+    ).catch((e) => logger.warn('gift email', errMessage(e)));
+  }
+  return { status: out.status, code: out.code, expires: out.expires, amount: out.amount };
+}
+
+export const issueGiftVoucher = onCall(
+  { secrets: [STRIPE_SECRET_KEY, SENDGRID_API_KEY], region: 'us-central1' },
+  async (request: CallableRequest<{ intentId?: unknown }>) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in required');
+    const intentId = String((request.data || {}).intentId || '');
+    if (!/^pi_[A-Za-z0-9_]{6,120}$/.test(intentId)) throw new HttpsError('invalid-argument', 'intentId is required');
+    const snap = await admin.firestore().doc(`gifts/${intentId}`).get();
+    if (!snap.exists || (snap.data() as GiftDoc).buyerId !== request.auth.uid) throw new HttpsError('not-found', 'No such gift');
+    const stripe = stripeClient();
+    if (!stripe) throw new HttpsError('failed-precondition', 'Card payments are not switched on yet');
+    try {
+      return await issueGift(stripe, intentId);
+    } catch (err) {
+      logger.error('issueGiftVoucher', errMessage(err));
+      throw new HttpsError('unavailable', 'Your gift code is being prepared. It will appear under Your gifts shortly.');
+    }
+  }
+);
+
+export const issuePendingGifts = onSchedule(
+  { schedule: 'every 60 minutes', timeZone: 'Europe/London', secrets: [STRIPE_SECRET_KEY, SENDGRID_API_KEY], region: 'us-central1' },
+  async () => {
+    const stripe = stripeClient();
+    if (!stripe) return;
+    const db = admin.firestore();
+    const pending = await db.collection('gifts').where('status', '==', 'pending').limit(200).get();
+    const cutoff = Date.now() - 30 * 24 * 3600 * 1000;
+    let issued = 0, dropped = 0;
+    for (const doc of pending.docs) {
+      const created = (doc.data().createdAt as admin.firestore.Timestamp | undefined)?.toMillis?.() || 0;
+      try {
+        const r = await issueGift(stripe, doc.id);
+        if (r.status === 'issued') issued++;
+        // A checkout opened and never paid: stop looking after 30 days.
+        else if (r.status === 'pending' && created && created < cutoff) {
+          await doc.ref.update({ status: 'failed', failReason: 'not_paid' }); dropped++;
+        }
+      } catch (err) {
+        logger.warn('issuePendingGifts', doc.id, errMessage(err));
+      }
+    }
+    if (issued || dropped) logger.info('issuePendingGifts', { issued, dropped });
   }
 );
 
@@ -2142,6 +2305,8 @@ export const onBookingCreated = onDocumentCreated(
     vehicle: b.vehicle || 'S-Class',
     flight: b.flight || '',
     notes: (b.concierge && b.concierge.instructions) || '',
+    // The client's own cabin choices for the brief (null when none).
+    cabinPrefs: cleanCabinPrefs((b as Record<string, unknown>).cabinPrefs),
     pay,
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
   });

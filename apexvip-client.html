@@ -1142,12 +1142,6 @@ function lineIcon(name,size=18,color='currentColor'){
   };
   return `<svg width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="${P[name]||P.star}"/></svg>`;
 }
-// Category → mark, for venue/experience data that used to carry an emoji.
-function catIcon(cat,size=18,color='currentColor'){
-  const m={Hotel:'bed',Dining:'dining',Shopping:'bag',Culture:'landmark',Events:'ticket'};
-  return lineIcon(m[cat]||'star',size,color);
-}
-
 // ── Brand crest ────────────────────────────────────────────────────────────
 // The ApexVIP monogram: an engraved "A" inside a coin-edge tick ring. Drawn
 // parametrically so the ticks sit perfectly — the kind of detail print
@@ -1197,7 +1191,7 @@ function apexCmdIndex(){
     {l:'My trips',s:'Upcoming & past journeys',i:'clock',a:"go('trips')",k:'history receipts bookings export'},
     {l:'Profile & membership card',s:'Rewards and settings',i:'shield',a:"go('profile')",k:'account apex coins charter'},
     {l:'Referral code',s:'Invite & earn APEX',i:'gift',a:"go('referral')",k:'invite friend share code'},
-    {l:'Gift a journey',s:'Send credit for a journey',i:'gift',a:"go('gift-ride')",k:'present'},
+    {l:'Gift a journey',s:'Buy a gift card for someone',i:'gift',a:"go('gift-ride')",k:'present'},
     {l:'Corporate account',s:'Teams, PAs and monthly invoicing',i:'building',a:"go('corporate')",k:'business company work'},
     {l:'Payment methods',s:'Cards on file',i:'cardpay',a:"go('payment-methods')",k:'billing card'},
     {l:'Journey preferences',s:'Cabin temperature, music and privacy',i:'sliders',a:"go('preferences')",k:'settings discrete'},
@@ -1462,8 +1456,6 @@ let state = {
   paMode: false,
   paPassenger: { name: '', phone: '' },
   savedAddresses: safeParse(localStorage.getItem('apexvip_saved_addrs'), []),
-  _tipAmount: 0,
-  _tipSent: false,
   _sosConfirm: false,
   _recurring: false,
   _recurringFreq: 'Every week',
@@ -1491,9 +1483,16 @@ let state = {
   _inviteValid: false,
   _inviteChecked: false,
   _waitlistJoined: false,
-  prefs: safeParse(localStorage.getItem('apex_prefs'), {temperature:'cool',music:'jazz',convo:'friendly',newspaper:'ft',discrete:false}),
-  _giftCode: '',
+  // Nothing is chosen until the client picks it: the chauffeur's brief shows
+  // only real choices.
+  prefs: safeParse(localStorage.getItem('apex_prefs'), {}) || {},
   _giftAmount: 0,
+  _giftCustom: '',
+  _giftCheckout: null,  // { amount, intentId, clientSecret } while paying
+  _giftPaid: null,      // paid; waiting for the server's code
+  _giftResult: null,    // { code, amount, expires }
+  _giftErr: '',
+  _gifts: [],
   _corporateCode: '',
   _corporateRef: '',
   _discoverCity: 'london',
@@ -1509,12 +1508,6 @@ let state = {
   _flightAddInput: '',
   _flightAddChecking: false,
   _customFlights: safeParse(localStorage.getItem('apex_custom_flights'), []),
-  _expCat: 'all',
-  _expSelected: null,
-  _expSlot: null,
-  _expGuests: 2,
-  _expConfirmedRef: '',
-  _expConfirmedCar: '',
   _hotelSort: 'rating',
   // Hotel stay context for live/estimated pricing — default: two weeks out, 2 nights, 2 guests
   _hotelCheckIn: (() => { const d = new Date(); d.setDate(d.getDate() + 14); return d.toISOString().slice(0,10); })(),
@@ -1559,6 +1552,14 @@ let state = {
 document.body.classList.toggle('light', state.theme === 'light');
 // Escape user/driver-controlled strings before they enter innerHTML templates.
 // Single tested implementation lives in the shared engine (security/escape.ts).
+// Booking references: prefix + 6 random characters from an unambiguous
+// 32-letter alphabet (no 0/O, 1/I) — about a billion possibilities, so two
+// bookings don't share a ref. Refs key coin redemptions, vouchers and chat.
+function newBookingRef(prefix){
+  const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b=new Uint8Array(6);
+  try{crypto.getRandomValues(b);}catch(_){for(let i=0;i<6;i++)b[i]=Math.floor(Math.random()*256);}
+  return (prefix||'APX')+'-'+[...b].map(x=>A[x&31]).join('');
+}
 const esc=(typeof ApexEngine!=='undefined'&&ApexEngine.escapeHtml)||(x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
 
 // Real bookings only — populated live from Firestore for the signed-in client.
@@ -1599,16 +1600,6 @@ const POIS = [
   {name:'Nammos Dubai',       cat:'Dining',     emoji:'🍽', lat:25.1142, lng:55.1391, city:'dubai'},
 ];
 
-const EXPERIENCES = [
-  {id:'jun1',name:'Royal Ascot 2026',type:'Events',emoji:'🎩',tagline:'Royal Enclosure, June 16–20',desc:'The pinnacle of the British racing calendar. ApexVIP arranges Royal Enclosure badges, car to the course, and a reserved table at the Parade Ring restaurant. Dress code briefing and return journey included.',price:680,car:160,slots:["09:30","10:00","10:30"],guests:'up to 4',tags:["Racing","Season","Exclusive"],months:[6],priority:10},
-  {id:'jun2',name:'Trooping the Colour',type:'Culture',emoji:'👑',tagline:'Horse Guards Parade, Royal Procession',desc:'A grandstand seat for the King\'s Birthday Parade on Horse Guards Parade. Watch the Household Division\'s full-dress ceremony and the RAF flypast, car via St James\'s.',price:290,car:120,slots:["09:00","09:30"],guests:'up to 4',tags:["Royal","Culture","Season"],months:[6],priority:9},
-  {id:'jun3',name:'Glyndebourne Opera',type:'Culture',emoji:'🎭',tagline:'Evening performance, long interval picnic',desc:'A full evening at Glyndebourne Festival Opera in the Sussex Downs. During the long interval, a private Fortnum & Mason hamper awaits on the lawn. Evening dress, car throughout.',price:420,car:200,slots:["16:00","16:30"],guests:'up to 4',tags:["Opera","Evening","Classic"],months:[6,7,8],priority:8},
-  {id:'apr2',name:'Chelsea Physic Garden Evening',type:'Culture',emoji:'🌿',tagline:'Private evening, oldest botanic garden',desc:'A private evening in London\'s oldest botanic garden, opened exclusively after hours. Guided walk with the head botanist, a garden supper, and candlelit cocktails on the lawn.',price:290,car:110,slots:["18:30","19:00"],guests:'up to 8',tags:["Culture","Private","Garden"],months:[4,5,6],priority:7},
-  {id:'yr1',name:'Ikoyi London',type:'Dining',emoji:'🍽',tagline:'Two Michelin stars, West African tasting',desc:'Jeremy Chan\'s extraordinary two Michelin-starred tasting menu — West African spices and the finest seasonal British produce in precise, beautiful courses. One of London\'s most coveted reservations.',price:340,car:120,slots:["18:30","19:00","20:30"],guests:'up to 4',tags:["Michelin","Tasting","Exclusive"],months:[1,2,3,4,5,6,7,8,9,10,11,12],priority:6},
-  {id:'yr2',name:'The Ledbury',type:'Dining',emoji:'🥂',tagline:'Two Michelin stars, Notting Hill',desc:'Brett Graham\'s legendary restaurant in Notting Hill. The seasonal tasting menu with wine pairings by the sommelier. Among the most acclaimed dining rooms in Europe.',price:310,car:110,slots:["18:00","19:00","20:30"],guests:'up to 4',tags:["Michelin","Classic","Tasting"],months:[1,2,3,4,5,6,7,8,9,10,11,12],priority:6},
-  {id:'mar2',name:'Tate Modern: Special Exhibition',type:'Culture',emoji:'🖼',tagline:'Private after-hours viewing',desc:'Exclusive access to the current Tate Modern major exhibition after public hours close, with a dedicated curator. Fully private, champagne, car waits on Bankside.',price:320,car:130,slots:["19:30","20:00"],guests:'up to 6',tags:["Art","Private","Culture"],months:[3,4,5,6,7,8,9,10,11],priority:5},
-  {id:'yr5',name:'Kensington Palace Tour',type:'Culture',emoji:'🏰',tagline:'Private morning, State Rooms & gardens',desc:'A private guided walk through the State Rooms and Kensington Gardens before the public arrives. Reserved breakfast in the Orangery, car collects from your door.',price:250,car:100,slots:["08:30","09:00"],guests:'up to 6',tags:["Culture","Morning","Private"],months:[4,5,6,7,8,9,10],priority:5},
-];
 
 // London's finest hotels. `base` is a reference nightly rate (GBP); live/estimated
 // rates are derived from it per stay. `lat`/`lng` let the getHotelRates Cloud
@@ -2085,7 +2076,7 @@ function deskUpsellSheet(){
 async function submitFlightRequest(){
   const d=state._fltDraft;if(!d)return;
   const notes=document.getElementById('flt_notes')?.value?.trim()||'';
-  const ref='FLT-'+(Math.floor(1000+Math.random()*9000));
+  const ref=newBookingRef('FLT');
   const req={ref,clientId:auth.currentUser?.uid||'demo',
     clientName:state.user?.name||'',clientEmail:state.user?.email||auth.currentUser?.email||'',clientPhone:state.user?.phone||'',
     from:d.from,fromName:_fltAirportName(d.from),to:d.to,toName:_fltAirportName(d.to),
@@ -2157,7 +2148,7 @@ async function openHotelSheet(){
 async function submitHotelRequest(){
   const d=state._htlDraft;if(!d)return;
   const notes=document.getElementById('htl_notes')?.value?.trim()||'';
-  const ref='HTL-'+(Math.floor(1000+Math.random()*9000));
+  const ref=newBookingRef('HTL');
   const req={ref,type:'hotel',clientId:auth.currentUser?.uid||'demo',
     clientName:state.user?.name||'',clientEmail:state.user?.email||auth.currentUser?.email||'',clientPhone:state.user?.phone||'',
     city:d.city,checkIn:d.ci,checkOut:d.co,guests:d.guests,rooms:d.rooms,notes,status:'requested'};
@@ -2571,34 +2562,6 @@ function _postChatToFirestore(msg) {
 }
 
 // ── Post-Trip Ratings ──────────────────────────────────────────────────────
-function submitRating(stars) {
-  state._tripRating = stars;
-  const ref = state._confirmedRef || state.selectedTrip?.id;
-  const docId = state.selectedTrip?.docId || state._chatDocId;
-  const comment = document.getElementById('rating-comment')?.value || '';
-  // Persist the rating straight onto the booking so it's never lost if the
-  // Cloud Function is unreachable (the rules let the owning client write the
-  // rating fields; the function still runs the driver-average rollup when up).
-  const _persistLocally = () => {
-    if (FIREBASE_ENABLED && auth.currentUser && docId) {
-      db.collection('bookings').doc(docId).update({
-        rating: stars, ratingComment: comment,
-        ratedAt: firebase.firestore.FieldValue.serverTimestamp(),
-      }).catch(err => reportError(err, 'submit-rating'));
-    }
-  };
-  if (FIREBASE_ENABLED && fns && ref) {
-    fns.httpsCallable('submitTripRating')({ bookingRef: ref, rating: stars, comment, driverId: state.selectedTrip?.driverId || null })
-      .catch(() => _persistLocally());   // function down — don't drop the rating
-  } else {
-    _persistLocally();
-  }
-  track('trip_rated', { stars, src: 'client' });
-  haptic('success');
-  showToast('Rating submitted — thank you', 'success');
-  render();
-}
-
 // ── Apple Pay / Google Pay ─────────────────────────────────────────────────
 async function runApplePay() {
   const _quote = apexPayQuote();
@@ -2638,7 +2601,7 @@ async function runApplePay() {
     // STATUS_SUCCESS ONLY when the server confirms the charge — queueing a
     // token nothing consumes and pretending it paid would confirm bookings
     // that were never charged.
-    const ref = 'APX-' + (Math.floor(1000 + Math.random() * 9000));
+    const ref = newBookingRef('APX');
     const token = event.payment && event.payment.token;
     const idempotencyKey = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (ref + '-' + total);
     let ok = false, paymentId = null;
@@ -2757,7 +2720,7 @@ function shareReceipt() {
 
 // ── Trip Sharing ──────────────────────────────────────────────────────────
 function buildTrackUrl(ref, dn, dp, did) {
-  return `https://apexvip.web.app/apexvip-client.html?track=1&ref=${ref}&d=${dn}&p=${dp}${did?'&driverId='+did:''}`;
+  return `https://apexvip.uk/apexvip-client.html?track=1&ref=${ref}&d=${dn}&p=${dp}${did?'&driverId='+did:''}`;
 }
 function shareTrackLink() {
   const url = buildTrackUrl(
@@ -3019,7 +2982,9 @@ function savePrefs() {
   track('prefs_saved', { src: 'client' });
 }
 function togglePref(key, val) {
-  state.prefs[key] = val;
+  // Tapping the chosen option again clears it (null, so the merge into the
+  // profile clears it there too).
+  state.prefs[key] = (key !== 'discrete' && state.prefs[key] === val) ? null : val;
   savePrefs();
   render();
 }
@@ -3598,7 +3563,7 @@ login: () => {
     </div>
     <div style="text-align:center;padding-top:4px">
       <div id="login-logo" style="font-family:'Cormorant Garamond',Georgia,serif;font-size:42px;font-weight:300;letter-spacing:2px;line-height:1;margin-bottom:10px;animation:logoReveal 1.2s .1s both ease-out" class="diamond-text">ApexVIP</div>
-      <div style="font-size:15px;color:var(--fg-3);animation:fadeIn .6s .4s both">${state._pendingScreen?'Sign in to finish your booking':'Welcome back'}</div>
+      <div style="font-size:15px;color:var(--fg-3);animation:fadeIn .6s .4s both">${state._pendingScreen==='gift-ride'?'Sign in to buy your gift':state._pendingScreen?'Sign in to finish your booking':'Welcome back'}</div>
     </div>
   </div>
   <div style="flex:1">
@@ -4270,9 +4235,6 @@ book: () => {
   const {discount:disc,total,vat}=fareWithVoucher(base);
   const svc = bk.serviceType;
   const svcLabel = SVC_NAMES[svc]||'Chauffeur';
-  const eta = (svc==='airport' && typeof ApexCore!=='undefined')
-    ? ApexCore.apexETA({baseMinutes:45, tripType:'flight', hour:parseInt(bk.time)||10})
-    : null;
   const dest = bookingDest(bk);
   const pax = bk.passengers||2;
   const amen = bk.amenities||[];
@@ -4302,7 +4264,6 @@ book: () => {
       <div class="rline rc-line"></div>
       <div class="rc-stop"><div class="rdot rdot-outline"></div><div>${dest?esc(dest):svc==='hourly'?`${bk.duration||3} hours, wherever you need`:svc==='day'?'Eight hours, wherever you need':'—'}${bk.flight?`<span style="color:var(--fg-3)">, flight ${esc(bk.flight)}</span>`:''}</div></div>
       <div class="rc-meta">${esc(bk.vehicle||'Mercedes S-Class')}, ${pax} passenger${pax===1?'':'s'}</div>
-      ${eta?`<div class="rc-meta" style="display:flex;align-items:center;gap:6px"><span style="display:flex;color:var(--gold-ink)">${lineIcon('clock',14)}</span><span class="tnum">${eta.promise}</span></div>`:''}
       <div class="perf" aria-hidden="true"></div>
       <div class="rc-row"><span>Fare</span><span>£${base}</span></div>
       ${bk.surge>1?`<div class="rc-row sub"><span>incl. busy-time pricing</span><span>${bk.surge}×</span></div>`:''}
@@ -4468,7 +4429,7 @@ payment: () => {
 'booking-confirmed': () => {
   // Mint once and keep — a per-render random ref changed on every re-render
   // and matched no stored booking.
-  if (!state._confirmedRef) state._confirmedRef = 'APX-'+(Math.floor(1000+Math.random()*9000));
+  if (!state._confirmedRef) state._confirmedRef = newBookingRef('APX');
   const ref = state._confirmedRef;
   return `
 <div style="min-height:100vh;background:var(--bg);display:flex;flex-direction:column;align-items:center;padding:0 26px;animation:scaleIn .4s ease">
@@ -4518,9 +4479,6 @@ payment: () => {
             <div style="width:56px;height:56px;border-radius:18px;background:linear-gradient(135deg,#2a2a2a,#111);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;color:#fff;flex-shrink:0;border:2px solid rgba(255,255,255,.1)">${initials}</div>
             <div style="flex:1">
               <div style="font-size:16px;font-weight:700">${dn}</div>
-              <div style="display:flex;align-items:center;gap:4px;margin-top:3px">
-                ${'★★★★★'.split('').map((_,i)=>`<svg width="11" height="11" fill="${i<5?'#D4A843':'rgba(255,255,255,.15)'}" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>`).join('')}
-              </div>
             </div>
             <div style="background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.2);border-radius:10px;padding:6px 10px;text-align:center;flex-shrink:0">
               <div style="font-size:9px;color:#22c55e;letter-spacing:.5px;font-weight:700">PCO</div>
@@ -4553,47 +4511,6 @@ payment: () => {
     <button class="btn btn-glass" style="margin-top:0" onclick="go('trips')">View all trips</button>
     <button class="btn btn-ghost" onclick="state.booking={};go('home')">Return home</button>
   </div>
-  <div class="card" style="width:100%;padding:18px 20px;margin-top:10px;text-align:left">
-    <div class="section-label" style="margin-bottom:10px">Cost code</div>
-    <div class="field" style="margin-bottom:0"><input placeholder="Corporate cost code (optional)" value="${state._corporateCode||''}" oninput="state._corporateCode=this.value"/></div>
-  </div>
-  <div class="card" style="width:100%;padding:20px;margin-top:10px;text-align:left">
-    <div class="section-label" style="margin-bottom:14px">Add a tip</div>
-    ${state._tipSent?`
-    <div style="text-align:center;padding:8px 0">
-      <div style="display:flex;justify-content:center;margin-bottom:6px">${lineIcon('check',22)}</div>
-      <div style="font-size:14px;font-weight:600;color:#22c55e">£${state._tipAmount} gratuity added</div>
-      <div style="font-size:12px;color:var(--fg-4);margin-top:3px">Your driver will be notified. Thank you.</div>
-    </div>`:`
-    <div style="display:flex;gap:8px;margin-bottom:14px">
-      ${[0,5,10,15].map(t=>`<button onclick="state._tipAmount=${t};render()" style="flex:1;padding:11px 6px;border-radius:12px;background:${state._tipAmount===t?'var(--gold)':'var(--surface)'};border:1px solid ${state._tipAmount===t?'var(--gold)':'var(--border)'};color:${state._tipAmount===t?'#0c0b09':'var(--fg)'};font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;transition:all .15s">${t===0?'None':'£'+t}</button>`).join('')}
-    </div>
-    ${state._tipAmount>0?`<button class="btn btn-gold" onclick="state._tipSent=true;render()" style="font-size:14px">Add £${state._tipAmount} gratuity</button>`:''}
-    `}
-  </div>
-  <div class="card" style="width:100%;padding:20px;margin-top:10px;text-align:left">
-    <div class="section-label" style="margin-bottom:14px">Driver verification</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-      ${[['PCO Licence','LO/234 567 891'],['DBS Check','Enhanced CRB'],['Insurance','Hire & Reward'],['Experience','7 yrs ApexVIP']].map(([l,v])=>`
-      <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px">
-        <div style="font-size:12px;color:var(--fg-4);margin-bottom:4px">${l}</div>
-        <div style="font-size:12px;font-weight:600;color:var(--fg-2);margin-bottom:3px">${v}</div>
-        <div style="font-size:10px;color:#22c55e;display:flex;align-items:center;gap:4px"><svg width="9" height="9" fill="none" viewBox="0 0 24 24" stroke="#22c55e" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg> Verified</div>
-      </div>`).join('')}
-    </div>
-  </div>
-  ${!state._tripRating ? `
-  <div style="padding:20px 22px 0;width:100%">
-    <div class="section-label" style="margin-bottom:12px">Rate your journey</div>
-    <div style="display:flex;gap:6px;justify-content:center;margin-bottom:12px">
-      ${[1,2,3,4,5].map(s=>`<span onclick="submitRating(${s})" style="font-size:34px;cursor:pointer;transition:transform .15s;color:${(state._tripRating||0)>=s?'#D4A843':'var(--fg-4)'}" onmouseover="this.style.transform='scale(1.2)'" onmouseout="this.style.transform='scale(1)'">★</span>`).join('')}
-    </div>
-    <div class="field"><textarea id="rating-comment" placeholder="Tell us about your experience (optional)" rows="2" style="font-size:13px;resize:none;line-height:1.5"></textarea></div>
-  </div>` : `
-  <div style="padding:16px 22px 0;text-align:center;width:100%">
-    <div style="font-size:24px;margin-bottom:6px">${'★'.repeat(state._tripRating)}${'☆'.repeat(5-state._tripRating)}</div>
-    <div style="font-size:13px;color:var(--fg-3)">Thank you for your feedback</div>
-  </div>`}
 </div>`;
 },
 
@@ -4760,12 +4677,12 @@ trips: () => {
 
     <div class="card" style="padding:20px;margin-bottom:10px">
       <div style="display:flex;align-items:center;gap:14px">
-        <div style="width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,#ffffff,#8B6914);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:800;color:#000;flex-shrink:0">JH</div>
+        <div style="width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,#ffffff,#8B6914);display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:800;color:#000;flex-shrink:0">${esc(String(t.driverName||'').split(' ').map(n=>n[0]||'').join('').slice(0,2).toUpperCase())||lineIcon('user',20,'#000')}</div>
         <div style="flex:1">
           <div style="font-size:15px;font-weight:700">${t.driver}</div>
           <div style="font-size:13px;color:var(--fg-3);margin-top:3px;display:flex;align-items:center;gap:5px">
-            <svg width="11" height="11" fill="#ffffff" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-            ${t.rating}, ${t.vehicle}
+            ${t.rating?`<svg width="11" height="11" fill="#ffffff" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+            ${Number(t.rating).toFixed(1)}, `:''}${t.vehicle}
           </div>
         </div>
         <div style="font-size:12px;color:var(--fg-4)">${t.plate}</div>
@@ -5741,7 +5658,7 @@ profile: () => {
       <div style="font-size:22px;font-weight:800;letter-spacing:${state._referralCode?'3px':'0'};color:var(--gold)">${state._referralCode||'No code yet'}</div>
       <button onclick="copyReferralCode()" style="background:var(--gold-3);border:1px solid var(--gold-2);border-radius:10px;padding:9px 16px;font-size:12px;font-weight:700;color:var(--gold);cursor:pointer;font-family:inherit">${state._referralCode?'Copy':'Get code'}</button>
     </div>
-    <button class="btn btn-gold" onclick="navigator.share?navigator.share({title:'Join ApexVIP',text:'Use my code for 50 APEX on your first ride!',url:'https://apexvip.web.app/apexvip-client.html'}):copyReferralCode()" style="margin-bottom:22px">Share your code</button>
+    <button class="btn btn-gold" onclick="navigator.share?navigator.share({title:'Join ApexVIP',text:'Use my code for 50 APEX on your first ride!',url:'https://apexvip.uk/apexvip-client.html'}):copyReferralCode()" style="margin-bottom:22px">Share your code</button>
     <div class="section-label" style="margin-bottom:10px">Have a code? Enter it here</div>
     <div style="display:flex;gap:8px;margin-bottom:8px">
       <input id="referral-inp" placeholder="Enter a friend's code" style="flex:1;padding:14px 16px;font-size:15px;background:var(--surface);border:1px solid var(--border);border-radius:14px;color:var(--fg);outline:none"/>
@@ -5919,10 +5836,6 @@ profile: () => {
           PCO licensed and verified
         </div>
       </div>
-      <div style="text-align:right;flex-shrink:0">
-        <div style="font-size:12px;color:var(--fg-4);margin-bottom:4px;">Rating</div>
-        <div style="font-size:15px;font-weight:700;color:var(--gold)">4.96 ★</div>
-      </div>
     </div>
     <div style="display:flex;align-items:center;gap:10px;padding:14px 16px;background:var(--surface);border:1px solid var(--border);border-radius:18px;margin-bottom:14px">
       <div id="track-dot" style="width:10px;height:10px;border-radius:50%;background:#22c55e;flex-shrink:0;box-shadow:0 0 8px rgba(34,197,94,.5);animation:pulse 2s ease-in-out infinite;${dotStyle}"></div>
@@ -6056,7 +5969,7 @@ profile: () => {
     <div><div class="screen-title">Journey preferences</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">Your driver is briefed before every journey</div></div>
   </div>
   <div style="padding:0 22px 100px">
-    <div style="font-size:13px;color:var(--fg-3);margin-bottom:24px;line-height:1.7">Your chauffeur sees these before every pickup, so you won't need to repeat them.</div>
+    <div style="font-size:13px;color:var(--fg-3);margin-bottom:24px;line-height:1.7">Your chauffeur sees these before every pickup, so you won't need to repeat them. Leave any you don't mind about unset; tap a choice again to clear it.</div>
     ${Object.entries(OPTS).map(([key, cfg]) => `
     <div style="margin-bottom:20px">
       <div class="section-label" style="margin-bottom:10px">${cfg.label}</div>
@@ -6139,37 +6052,94 @@ profile: () => {
 },
 
 'gift-ride': () => {
-  const code = state._giftCode || '';
+  // A gift is paid for by card first; the server then issues a single-use
+  // voucher worth what was paid (createGiftCheckout / issueGiftVoucher).
+  const res = state._giftResult;
+  const co = state._giftCheckout;
+  const signedIn = FIREBASE_ENABLED && auth && auth.currentUser && !auth.currentUser.isAnonymous;
+  const amt = giftChosenAmount();
+  const fmtDay = iso => { const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||''); return m?new Date(+m[1],+m[2]-1,+m[3]).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}):''; };
+  const err = state._giftErr ? `<div role="alert" style="font-size:13px;color:#ef4444;margin:4px 0 14px;line-height:1.5">${esc(state._giftErr)}</div>` : '';
+  const terms = `<div style="font-size:12px;color:var(--fg-4);line-height:1.7;margin-top:14px">One code for one booking, valid for two years. If the journey costs less than the gift, the difference isn't kept; if it costs more, they pay the rest by card.</div>`;
+  let body = '';
+  if (res) {
+    body = `
+    <div style="background:linear-gradient(135deg,rgba(200,169,126,.12),rgba(200,169,126,.04));border:1.5px solid var(--gold);border-radius:22px;padding:28px;text-align:center;margin-bottom:16px">
+      <div style="font-size:13px;color:var(--fg-3);margin-bottom:10px">£${Number(res.amount)||''} gift code</div>
+      <div class="tnum" style="font-size:26px;font-weight:800;letter-spacing:3px;color:var(--gold);margin-bottom:8px">${esc(res.code)}</div>
+      <div style="font-size:12px;color:var(--fg-4);margin-bottom:16px">Use by ${esc(fmtDay(res.expires))}</div>
+      <button onclick="copyGift('${esc(res.code)}',this)" style="background:rgba(200,169,126,.15);border:1px solid rgba(200,169,126,.3);border-radius:10px;padding:9px 20px;font-size:13px;font-weight:700;color:var(--gold);cursor:pointer;font-family:inherit">Copy code</button>
+    </div>
+    <button class="btn btn-gold" onclick="shareGift('${esc(res.code)}',${Number(res.amount)||0})">Send the gift</button>
+    <div style="font-size:13px;color:var(--fg-3);line-height:1.7;margin-top:12px">The link applies the code when they book. The code also stays under Your gifts below.</div>
+    ${terms}
+    <button class="btn btn-ghost" style="margin-top:14px" onclick="state._giftResult=null;state._giftAmount=0;state._giftCustom='';render()">Buy another gift</button>`;
+  } else if (state._giftPaid) {
+    body = `
+    <div class="card" style="padding:22px;text-align:center;margin-bottom:16px">
+      <div style="display:flex;justify-content:center;color:var(--gold);margin-bottom:10px">${lineIcon('check',26)}</div>
+      <div style="font-size:16px;font-weight:700;margin-bottom:6px">Payment received</div>
+      <div style="font-size:13px;color:var(--fg-3);line-height:1.6">Your £${Number(state._giftPaid.amount)||''} gift code is being prepared. It will appear under Your gifts below.</div>
+    </div>`;
+  } else if (co) {
+    body = `
+    <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:14px">
+      <div style="font-size:15px;font-weight:700">£${co.amount} gift card</div>
+      <button onclick="cancelGiftCheckout()" style="background:none;border:none;color:var(--fg-3);font-size:13px;cursor:pointer;font-family:inherit;padding:4px 0">Change amount</button>
+    </div>
+    <div id="gift-card-element" style="min-height:120px;margin-bottom:14px"><div style="padding:18px;color:var(--fg-3);font-size:13px;text-align:center">Loading secure payment…</div></div>
+    ${err}
+    <button id="gift-pay-btn" class="btn btn-gold" onclick="payGift()" disabled>Pay £${co.amount}</button>
+    <div style="font-size:12px;color:var(--fg-4);line-height:1.7;margin-top:10px">Charged now. Your code appears here as soon as the payment goes through.</div>
+    ${terms}`;
+  } else if (!FIREBASE_ENABLED) {
+    body = `<div class="card" style="padding:20px;font-size:13px;color:var(--fg-3);line-height:1.7;text-align:center">Gift cards can be bought in the live app. Nothing is sold in this demo.</div>`;
+  } else {
+    const opts = [
+      {amount:100, desc:'Credit towards any journey'},
+      {amount:Number(PRICES.heathrow_s)||185, desc:'The same as our S-Class fare to Heathrow today'},
+      {amount:Number(PRICES.day_s)||450, desc:'The same as a full day in an S-Class today'},
+    ].filter((o,i,a)=>o.amount>=25&&o.amount<=1000&&a.findIndex(x=>x.amount===o.amount)===i);
+    const pick = state._giftAmount;
+    body = `
+    <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px">
+      ${opts.map(o=>`
+      <button onclick="state._giftAmount=${o.amount};state._giftCustom='';state._giftErr='';render()" aria-pressed="${pick===o.amount}" style="text-align:left;font-family:inherit;color:var(--fg);background:${pick===o.amount?'linear-gradient(135deg,rgba(200,169,126,.12),rgba(200,169,126,.04))':'var(--surface)'};border:1.5px solid ${pick===o.amount?'var(--gold)':'var(--border)'};border-radius:18px;padding:16px 18px;cursor:pointer">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+          <div style="font-size:13px;color:var(--fg-3);line-height:1.5">${o.desc}</div>
+          <div class="tnum" style="font-size:20px;font-weight:800;color:${pick===o.amount?'var(--gold)':'var(--fg)'};flex-shrink:0">£${o.amount}</div>
+        </div>
+      </button>`).join('')}
+    </div>
+    <div class="field" style="margin-bottom:6px"><input id="gift-custom" inputmode="numeric" placeholder="Another amount, £25 to £1,000" value="${esc(state._giftCustom||'')}" oninput="giftCustomInput(this)" aria-label="Another amount in pounds"/></div>
+    ${err}
+    <button id="gift-go" class="btn btn-gold" style="margin-top:8px" onclick="startGiftCheckout()" ${amt&&!state._giftBusy?'':'disabled'}>${state._giftBusy?'Preparing payment…':!amt?'Choose an amount':signedIn?`Continue to payment (£${amt})`:'Sign in to buy a gift'}</button>
+    ${terms}`;
+  }
+  const gifts = (state._gifts||[]).filter(g=>g.status!=='failed');
+  const list = signedIn && gifts.length ? `
+    <div class="section-label" style="margin:30px 0 10px">Your gifts</div>
+    ${gifts.map(g=>`
+    <div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--divider)">
+      <div style="flex:1;min-width:0">
+        <div class="tnum" style="font-size:14px;font-weight:700">${g.code?esc(g.code):'Preparing your code'}</div>
+        <div style="font-size:12px;color:var(--fg-4);margin-top:2px">£${Number(g.amount)||0}${g.expires?`, use by ${esc(fmtDay(g.expires))}`:g.status==='pending'?', waiting for payment':''}</div>
+      </div>
+      ${g.code?`<button onclick="shareGift('${esc(g.code)}',${Number(g.amount)||0})" style="background:none;border:1px solid var(--border);border-radius:10px;padding:7px 12px;font-size:12px;font-weight:600;color:var(--fg-2);cursor:pointer;font-family:inherit">Send</button>`:''}
+    </div>`).join('')}` : '';
   return `
 <div style="min-height:100vh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
   <div class="back-row">
-    <div class="back-btn" onclick="go('profile')"><svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></div>
-    <div><div class="screen-title">Gift a journey</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">Credit they can spend on any journey</div></div>
+    <div class="back-btn" onclick="go('profile')" aria-label="Back"><svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></div>
+    <div><div class="screen-title">Gift a journey</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">A gift card they spend on a booking</div></div>
   </div>
   <div style="padding:0 22px 100px">
-    <div style="text-align:center;padding:28px 0">
-      <div style="font-family:var(--font-serif);font-size:40px;font-weight:300;color:var(--gold);margin-bottom:8px">Give a journey</div>
-      <div style="font-size:14px;color:var(--fg-3);line-height:1.7">The recipient books their own journey,<br/>charged to your gifted credit.</div>
+    <div style="padding:20px 0 22px">
+      <div style="font-family:var(--font-serif);font-size:34px;font-weight:300;color:var(--gold);margin-bottom:8px">Give a journey</div>
+      <div style="font-size:14px;color:var(--fg-3);line-height:1.7">You pay now. They get a code to use when they book, on any service and car.</div>
     </div>
-    ${code ? `
-    <div style="background:linear-gradient(135deg,rgba(200,169,126,.12),rgba(200,169,126,.04));border:1.5px solid var(--gold);border-radius:22px;padding:28px;text-align:center;margin-bottom:20px">
-      <div style="font-size:12.5px;color:var(--fg-4);margin-bottom:10px">Gift code</div>
-      <div style="font-size:28px;font-weight:800;letter-spacing:5px;color:var(--gold);margin-bottom:16px">${code}</div>
-      <button onclick="navigator.clipboard?.writeText('${code}').catch(reportError);this.textContent='Copied!';setTimeout(()=>this.textContent='Copy code',2000)" style="background:rgba(200,169,126,.15);border:1px solid rgba(200,169,126,.3);border-radius:10px;padding:9px 20px;font-size:13px;font-weight:700;color:var(--gold);cursor:pointer">Copy code</button>
-    </div>
-    <button class="btn btn-glass" onclick="if(navigator.share){navigator.share({title:'An ApexVIP gift for you',text:'Use code ${code} for a complimentary ApexVIP journey.',url:'https://apexvip.web.app/apexvip-client.html'})}else{navigator.clipboard?.writeText('Use code ${code} for a complimentary ApexVIP journey.');}">Share this gift</button>
-    ` : `
-    <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:24px">
-      ${[{amount:75,label:'£75 gift',desc:'Credit towards any journey'},{amount:150,label:'£150 gift',desc:'Covers most airport transfers from central London'},{amount:300,label:'£300 gift',desc:'Covers a few hours with a chauffeur'}].map(o=>`
-      <div onclick="state._giftAmount=${o.amount};render()" style="background:${state._giftAmount===o.amount?'linear-gradient(135deg,rgba(200,169,126,.12),rgba(200,169,126,.04))':'var(--surface)'};border:1.5px solid ${state._giftAmount===o.amount?'var(--gold)':'var(--border)'};border-radius:18px;padding:18px;cursor:pointer;transition:all .15s">
-        <div style="display:flex;align-items:center;justify-content:space-between">
-          <div><div style="font-size:15px;font-weight:700;margin-bottom:3px">${o.label}</div><div style="font-size:12px;color:var(--fg-3)">${o.desc}</div></div>
-          <div style="font-size:20px;font-weight:800;color:${state._giftAmount===o.amount?'var(--gold)':'var(--fg)'};flex-shrink:0;margin-left:12px">£${o.amount}</div>
-        </div>
-      </div>`).join('')}
-    </div>
-    ${state._giftAmount ? `<button class="btn btn-gold" onclick="state._giftCode='GIFT'+Math.random().toString(36).slice(2,8).toUpperCase();render();track('gift_generated',{amount:state._giftAmount,src:'client'})">Create a £${state._giftAmount} gift code</button>` : '<button class="btn btn-glass" disabled style="opacity:.4">Select a gift amount</button>'}
-    `}
+    ${body}
+    ${list}
   </div>
 </div>`;
 },
@@ -6214,52 +6184,6 @@ profile: () => {
     </div>
   </div>
 </div>`,
-
-// ── Feature 3: Experiences ─────────────────────────────────────────────────
-'experiences': () => {
-  const cats = ['all','Dining','Events','Culture','Lifestyle'];
-  const filtered = state._expCat === 'all' ? EXPERIENCES : EXPERIENCES.filter(x => x.type === state._expCat);
-  return `
-<div style="min-height:100vh;background:var(--bg);display:flex;flex-direction:column;animation:fadeIn .3s ease">
-  <div style="padding:56px 22px 0;flex-shrink:0">
-    <div style="display:flex;align-items:center;gap:14px;margin-bottom:6px">
-      <div class="back-btn" onclick="go('home')"><svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></div>
-      <div>
-        <div style="font-family:var(--font-serif);font-size:28px;font-weight:300;letter-spacing:.5px">Curated Experiences</div>
-        <div style="font-size:13px;color:var(--fg-3);margin-top:2px">Car + experience, arranged as one</div>
-      </div>
-    </div>
-    <div style="display:flex;gap:7px;overflow-x:auto;padding:16px 0 14px;scrollbar-width:none;margin:0 -22px;padding-left:22px">
-      ${cats.map(c=>`<button onclick="state._expCat='${c}';render()" style="flex-shrink:0;padding:7px 14px;border-radius:20px;background:${state._expCat===c?'var(--fg)':'var(--surface)'};border:1px solid ${state._expCat===c?'var(--fg)':'var(--border)'};color:${state._expCat===c?'var(--bg)':'var(--fg-2)'};font-size:12px;font-weight:${state._expCat===c?'700':'400'};cursor:pointer;font-family:inherit;transition:all .15s;text-transform:capitalize">${c==='all'?'All':c}</button>`).join('')}
-    </div>
-  </div>
-  <div style="flex:1;overflow-y:auto;padding:0 22px 100px;scrollbar-width:none">
-    <div style="display:flex;flex-direction:column;gap:12px">
-      ${filtered.map(x=>`
-      <div onclick="state._expSelected=EXPERIENCES.find(e=>e.id==='${x.id}');state._expSlot=null;go('experience-detail')" style="background:var(--surface);border:1px solid var(--border);border-radius:22px;overflow:hidden;cursor:pointer;transition:transform .12s var(--ease-spring)">
-        <div style="padding:20px 20px 0;display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
-          <div style="flex:1;min-width:0">
-            <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
-              <span style="display:flex;color:var(--gold)">${catIcon(x.type,20)}</span>
-              <span style="font-size:12px;color:var(--fg-3);">${x.type}</span>
-            </div>
-            <div style="font-size:17px;font-weight:700;margin-bottom:4px">${x.name}</div>
-            <div style="font-size:13px;color:var(--fg-3);line-height:1.5;margin-bottom:12px">${x.tagline}</div>
-          </div>
-          <div style="flex-shrink:0;text-align:right">
-            <div style="font-size:17px;font-weight:800">${x.price>0?'£'+(x.price+x.car):'Car from £'+x.car}</div>
-            <div style="font-size:10px;color:var(--fg-4);margin-top:2px">incl. chauffeur</div>
-          </div>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 20px;border-top:1px solid var(--divider);margin-top:4px">
-          <div style="display:flex;gap:6px">${x.tags.map(t=>`<span style="padding:3px 8px;background:var(--surface-2);border:1px solid var(--border);border-radius:20px;font-size:10px;font-weight:700;color:var(--fg-4)">${t}</span>`).join('')}</div>
-          <div style="display:flex;align-items:center;gap:6px"><span style="font-size:12px;color:var(--fg-3)">${x.guests}</span><svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="var(--fg-3)" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></div>
-        </div>
-      </div>`).join('')}
-    </div>
-  </div>
-</div>`;
-},
 
 'hotels': () => {
   const todayISO = new Date().toISOString().slice(0,10);
@@ -6347,98 +6271,6 @@ profile: () => {
     <div style="font-size:11px;color:var(--fg-5);text-align:center;line-height:1.6;margin-top:18px;padding:0 12px">Rates respond to your dates, demand and length of stay. Live availability is confirmed on the hotel's official site — tap "Book hotel" to lock in the current rate and reserve.</div>
   </div>
   ${bottomNav('hotels')}
-</div>`;
-},
-
-'experience-detail': () => {
-  const x = state._expSelected;
-  if (!x) return `<div style="padding:80px 40px;text-align:center;color:var(--fg-3)">No experience selected<br/><button onclick="go('home')" style="margin-top:16px;background:var(--surface);border:1px solid var(--border);border-radius:12px;color:var(--fg-2);padding:10px 18px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit">← Back</button></div>`;
-  const total = x.price + x.car;
-  return `
-<div style="min-height:100vh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
-  <div class="back-row">
-    <div class="back-btn" onclick="go('experiences')"><svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></div>
-    <div><div class="screen-title">${x.name}</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">${x.type}</div></div>
-  </div>
-  <div style="flex:1;overflow-y:auto;padding:0 22px 120px;scrollbar-width:none">
-
-    <div style="text-align:center;padding:24px 0 28px">
-      <div style="display:flex;justify-content:center;margin-bottom:14px;color:var(--gold)">${catIcon(x.type,38)}</div>
-      <div style="font-family:var(--font-serif);font-size:22px;font-weight:300;color:var(--fg-2);line-height:1.4;max-width:320px;margin:0 auto">${x.tagline}</div>
-    </div>
-
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:20px;margin-bottom:14px">
-      <div class="section-label" style="margin-bottom:10px">About this experience</div>
-      <div style="font-size:14px;color:var(--fg-2);line-height:1.7">${x.desc}</div>
-    </div>
-
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:20px;margin-bottom:14px">
-      <div class="section-label" style="margin-bottom:12px">Choose a time</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        ${x.slots.map(s=>`<button onclick="state._expSlot='${s}';render()" style="padding:10px 18px;border-radius:12px;background:${state._expSlot===s?'var(--fg)':'var(--surface-2)'};border:1px solid ${state._expSlot===s?'var(--fg)':'var(--border)'};color:${state._expSlot===s?'var(--bg)':'var(--fg)'};font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;transition:all .15s">${s}</button>`).join('')}
-      </div>
-    </div>
-
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:20px;margin-bottom:14px">
-      <div class="section-label" style="margin-bottom:12px">Guests</div>
-      <div style="display:flex;align-items:center;justify-content:space-between">
-        <div style="font-size:14px;font-weight:600">${x.guests}</div>
-        <div style="display:flex;align-items:center;gap:14px">
-          <button onclick="state._expGuests=Math.max(1,state._expGuests-1);render()" style="width:34px;height:34px;border-radius:50%;background:var(--surface-2);border:1px solid var(--border);color:var(--fg);font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:inherit">−</button>
-          <span style="font-size:18px;font-weight:800;min-width:24px;text-align:center">${state._expGuests}</span>
-          <button onclick="state._expGuests=Math.min(8,state._expGuests+1);render()" style="width:34px;height:34px;border-radius:50%;background:var(--surface-2);border:1px solid var(--border);color:var(--fg);font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:inherit">+</button>
-        </div>
-      </div>
-    </div>
-
-    <div style="background:linear-gradient(135deg,rgba(200,169,126,.1),rgba(200,169,126,.04));border:1.5px solid rgba(200,169,126,.25);border-radius:20px;padding:20px;margin-bottom:20px">
-      <div class="section-label" style="margin-bottom:14px">What's included</div>
-      ${[{icon:'car',label:'Mercedes S-Class chauffeur, return'},{icon:'star',label:'Priority concierge booking'},{icon:'snow',label:'Chilled cabin, your preferences applied'},{icon:'phone',label:'Dedicated ApexVIP host contact'}].map(i=>`
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><span style="display:flex;color:var(--gold-ink)">${lineIcon(i.icon,16)}</span><span style="font-size:13px;color:var(--fg-2)">${i.label}</span></div>`).join('')}
-    </div>
-  </div>
-
-  <div style="position:fixed;bottom:0;left:0;right:0;padding:16px 22px calc(16px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--divider)">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-      <div><div style="font-size:12.5px;color:var(--fg-4);margin-bottom:2px">Total including car</div><div style="font-size:22px;font-weight:800">${x.price>0?'£'+total:'Car from £'+x.car}</div></div>
-      ${x.price>0?`<div style="font-size:11px;color:var(--fg-4);text-align:right"><div>Experience: £${x.price}</div><div>Chauffeur: £${x.car}</div></div>`:''}
-    </div>
-    <button class="btn btn-gold" onclick="${state._expSlot?`state._expConfirmedRef='XP-'+Math.floor(1000+Math.random()*9000);state._expConfirmedCar='';go('experience-confirmed')`:''}" style="opacity:${state._expSlot?1:.45};pointer-events:${state._expSlot?'all':'none'}">${state._expSlot?`Reserve ${state._expSlot} for £${x.price>0?total:x.car}`:'Select a time to reserve'}</button>
-  </div>
-</div>`;
-},
-
-'experience-confirmed': () => {
-  const x = state._expSelected || {};
-  const ref = state._expConfirmedRef || 'XP-0000';
-  return `
-<div style="min-height:100vh;background:var(--bg);display:flex;flex-direction:column;align-items:center;padding:0 26px;animation:scaleIn .4s ease">
-  <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">
-    <div style="display:flex;justify-content:center;margin-bottom:22px;color:var(--gold);animation:scaleIn .4s var(--ease-spring)">${x.type?catIcon(x.type,36):lineIcon('star',36)}</div>
-    <div style="font-family:var(--font-serif);font-size:32px;font-weight:300;letter-spacing:1px;margin-bottom:6px;animation:fadeUp .5s .2s var(--ease-spring) both">Experience Reserved</div>
-    <div style="font-size:14px;color:var(--fg-3);margin-bottom:6px;animation:fadeIn .5s .4s both">${x.name}</div>
-    ${state.user?.name?`<div style="font-size:14px;color:var(--fg-3);font-family:var(--font-serif);font-style:italic;margin-bottom:28px;animation:fadeIn .5s .6s both;line-height:1.5">"We look forward to welcoming you, ${esc(state.user.name.split(' ')[0])}."</div>`:'<div style="margin-bottom:28px"></div>'}
-
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:20px;width:100%;text-align:left;margin-bottom:12px;animation:fadeIn .5s .5s both">
-      <div class="section-label" style="margin-bottom:14px">Booking details</div>
-      ${[['Experience',x.name||''],['Time',state._expSlot||''],['Guests',String(state._expGuests)],['Reference',ref],['Member','#'+state.memberNumber]].map(r=>`
-      <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--divider)">
-        <span style="font-size:12px;color:var(--fg-4)">${r[0]}</span>
-        <span style="font-size:13px;font-weight:600">${r[1]}</span>
-      </div>`).join('')}
-    </div>
-
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:20px;width:100%;text-align:left;margin-bottom:24px;animation:fadeIn .5s .6s both">
-      <div class="section-label" style="margin-bottom:14px">Your chauffeur</div>
-      <div style="display:flex;align-items:center;gap:14px">
-        <div style="width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#2a2a2a,#111);display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:800;color:#fff;flex-shrink:0;border:2px solid rgba(255,255,255,.1)">JH</div>
-        <div><div style="font-size:15px;font-weight:700">Your chauffeur</div><div style="font-size:12px;color:var(--fg-3);margin-top:2px">Confirmed and introduced before pickup</div></div>
-      </div>
-    </div>
-
-    <button class="btn btn-gold" onclick="go('home')">Back to home</button>
-    <button class="btn btn-glass" style="margin-top:0" onclick="go('experiences')">Browse more experiences</button>
-  </div>
 </div>`;
 },
 
@@ -7120,7 +6952,7 @@ function stripeNotice(html, payEnabled){
 }
 
 async function createStripeCheckoutFor(key, quote){
-  const ref = 'APX-' + (Math.floor(1000 + Math.random() * 9000));
+  const ref = newBookingRef('APX');
   const idempotencyKey = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (ref + '-' + Date.now());
   try {
     const r = (await fns.httpsCallable('createStripeCheckout')({
@@ -7139,6 +6971,160 @@ async function createStripeCheckoutFor(key, quote){
     reportError(e, 'stripe-checkout');
     return { error: 'Card payments are unavailable right now.<br/>Please try again shortly.' };
   }
+}
+
+// ── Gift cards ─────────────────────────────────────────────────────────────
+// Paid by card on the Gift a journey screen with its own Payment Element; the
+// server issues the code only once Stripe says the payment went through.
+var _giftPaying = false; // var: renderNow reads it before this line runs
+let _giftEls = null, _giftPayEl = null, _giftReady = false, _giftSecret = '', _giftRetries = 0, _giftsUnsub = null, _giftsUid = '';
+
+function giftChosenAmount(){
+  const n = state._giftAmount || Number(state._giftCustom || 0);
+  return Number.isInteger(n) && n >= 25 && n <= 1000 ? n : 0;
+}
+function giftCustomInput(el){
+  state._giftCustom = el.value.replace(/[^0-9]/g,'').slice(0,4);
+  if (el.value !== state._giftCustom) el.value = state._giftCustom;
+  state._giftAmount = 0; state._giftErr = '';
+  // Update the button in place: a re-render would close the keyboard.
+  const b = document.getElementById('gift-go'), a = giftChosenAmount();
+  const signedIn = FIREBASE_ENABLED && auth && auth.currentUser && !auth.currentUser.isAnonymous;
+  if (b) { b.disabled = !a; b.textContent = !a ? 'Choose an amount' : signedIn ? `Continue to payment (£${a})` : 'Sign in to buy a gift'; }
+  document.querySelectorAll('[aria-pressed="true"]').forEach(x => { x.setAttribute('aria-pressed','false'); x.style.borderColor = 'var(--border)'; x.style.background = 'var(--surface)'; });
+}
+function giftLink(code){ return 'https://apexvip.uk/apexvip-client.html?voucher=' + encodeURIComponent(code); }
+function copyGift(code, btn){
+  navigator.clipboard?.writeText(code).then(()=>{ if(btn){ btn.textContent='Copied'; setTimeout(()=>{ btn.textContent='Copy code'; },2000); } }).catch(reportError);
+}
+function shareGift(code, amount){
+  const text = `An ApexVIP gift card worth £${amount}. Use code ${code} when you book, or open this link:`;
+  const url = giftLink(code);
+  track('gift_shared', { amount, src: 'client' });
+  if (navigator.share) navigator.share({ title: 'An ApexVIP gift for you', text, url }).catch(()=>{});
+  else navigator.clipboard?.writeText(text + ' ' + url).then(()=>showToast('Gift message copied','success')).catch(reportError);
+}
+function dropGiftCard(){
+  if (_giftPayEl) { try { _giftPayEl.destroy(); } catch (_) {} }
+  _giftPayEl = null; _giftEls = null; _giftReady = false; _giftSecret = '';
+}
+function cancelGiftCheckout(){
+  if (_giftPaying) return;
+  state._giftCheckout = null; state._giftErr = ''; dropGiftCard(); render();
+}
+async function startGiftCheckout(){
+  const amount = giftChosenAmount();
+  if (!amount) { state._giftErr = 'Choose an amount from £25 to £1,000.'; render(); return; }
+  if (!FIREBASE_ENABLED) return;
+  if (!auth.currentUser || auth.currentUser.isAnonymous) { state._pendingScreen = 'gift-ride'; go('login'); return; }
+  if (!PAYMENTS.stripePublishableKey) { state._giftErr = 'Card payments are being set up. Please try again later.'; render(); return; }
+  if (state._giftBusy) return;
+  state._giftBusy = true; state._giftErr = ''; render();
+  try {
+    const idempotencyKey = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (newBookingRef('GIFT') + '-' + Date.now());
+    const r = (await fns.httpsCallable('createGiftCheckout')({ amount, idempotencyKey })).data || {};
+    if (!r.clientSecret || !r.intentId) throw new Error('gift checkout returned no payment');
+    if (typeof r.livemode === 'boolean' && r.livemode !== PAYMENTS.stripePublishableKey.startsWith('pk_live_')) {
+      reportError(new Error('Stripe key mode mismatch: server ' + (r.livemode ? 'live' : 'test')), 'gift-checkout');
+      state._giftErr = 'Card payments are being set up. Please try again later.';
+      return;
+    }
+    dropGiftCard();
+    state._giftCheckout = { amount: Number(r.amount) || amount, intentId: r.intentId, clientSecret: r.clientSecret };
+    track('gift_checkout', { amount, src: 'client' });
+  } catch (e) {
+    reportError(e, 'gift-checkout');
+    state._giftErr = /failed-precondition/.test(String(e && e.code)) ? 'Card payments are not switched on yet.' : 'Card payments are unavailable right now. Please try again shortly.';
+  } finally {
+    state._giftBusy = false; render();
+  }
+}
+// Mount (or re-attach after a re-render) the gift's card form.
+function mountGiftCard(){
+  const host = document.getElementById('gift-card-element');
+  const co = state._giftCheckout;
+  if (!host || !co || _giftPaying) return;
+  if (!window.Stripe) {
+    if (++_giftRetries <= 20) setTimeout(mountGiftCard, 500);
+    else host.innerHTML = '<div style="padding:18px;color:var(--fg-3);font-size:13px;text-align:center">Card payments are unavailable right now. Please try again shortly.</div>';
+    return;
+  }
+  _giftRetries = 0;
+  if (!_stripe) _stripe = Stripe(PAYMENTS.stripePublishableKey);
+  const btn = document.getElementById('gift-pay-btn');
+  if (_giftPayEl && _giftSecret === co.clientSecret) {
+    try { _giftPayEl.unmount(); _giftPayEl.mount('#gift-card-element'); if (btn) btn.disabled = !_giftReady; return; }
+    catch (_) { dropGiftCard(); }
+  }
+  dropGiftCard();
+  _giftSecret = co.clientSecret;
+  _giftEls = _stripe.elements({ clientSecret: co.clientSecret, appearance: stripeAppearance() });
+  const el = _giftPayEl = _giftEls.create('payment', { layout: 'tabs' });
+  el.on('ready', () => { if (_giftPayEl !== el) return; _giftReady = true; const b = document.getElementById('gift-pay-btn'); if (b && !_giftPaying) b.disabled = false; });
+  el.on('loaderror', (ev) => {
+    if (_giftPayEl !== el) return;
+    reportError(new Error('Stripe Payment Element (gift): ' + ((ev && ev.error && ev.error.message) || 'load error')), 'gift-element');
+    dropGiftCard();
+    const h = document.getElementById('gift-card-element');
+    if (h) h.innerHTML = '<div style="padding:18px;color:var(--fg-3);font-size:13px;text-align:center">Card payments are unavailable right now. Please try again shortly.</div>';
+  });
+  host.innerHTML = '';
+  el.mount('#gift-card-element');
+}
+async function payGift(){
+  const co = state._giftCheckout;
+  if (!co || _giftPaying) return;
+  if (!_stripe || !_giftEls || !_giftReady) { state._giftErr = 'The card form is still loading. Please try again in a moment.'; render(); return; }
+  _giftPaying = true; state._giftErr = '';
+  const btn = document.getElementById('gift-pay-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Processing…'; }
+  try {
+    const { error, paymentIntent } = await _stripe.confirmPayment({ elements: _giftEls, confirmParams: { return_url: location.origin + location.pathname }, redirect: 'if_required' });
+    if (error) { state._giftErr = error.message || 'Your card was not charged. Please try again or use another card.'; return; }
+    if (!paymentIntent || (paymentIntent.status !== 'succeeded' && paymentIntent.status !== 'processing')) {
+      state._giftErr = 'Your card was not charged. Please try again or use another card.'; return;
+    }
+    // Paid: from here the code is on its way, whatever happens next.
+    track('gift_paid', { amount: co.amount, src: 'client' });
+    state._giftCheckout = null; dropGiftCard();
+    state._giftPaid = { intentId: co.intentId, amount: co.amount };
+    _giftPaying = false; render();
+    await fetchGiftCode(co.intentId);
+  } catch (e) {
+    reportError(e, 'gift-pay');
+    state._giftErr = 'Payment failed. Please try again.';
+  } finally {
+    _giftPaying = false;
+    if (_renderDeferred) _renderDeferred = false;
+    render();
+  }
+}
+async function fetchGiftCode(intentId){
+  for (let i = 0; i < 5; i++) {
+    try {
+      const r = (await fns.httpsCallable('issueGiftVoucher')({ intentId })).data || {};
+      if (r.status === 'issued' && r.code) { state._giftResult = { code: r.code, amount: r.amount, expires: r.expires }; state._giftPaid = null; return; }
+      if (r.status === 'failed') { state._giftPaid = null; state._giftErr = 'The payment did not go through, so no code was issued.'; return; }
+    } catch (e) { reportError(e, 'gift-issue'); }
+    await new Promise(res => setTimeout(res, 1500 * (i + 1)));
+  }
+  // Still preparing: the hourly check issues it, and Your gifts shows it.
+}
+// The buyer's gifts, newest first (gifts/ is readable only by its buyer).
+function watchGifts(){
+  if (!FIREBASE_ENABLED || !auth.currentUser || auth.currentUser.isAnonymous) return;
+  const uid = auth.currentUser.uid;
+  if (_giftsUnsub && _giftsUid === uid) return;
+  if (_giftsUnsub) _giftsUnsub();
+  if (_giftsUid && _giftsUid !== uid) { state._gifts = []; state._giftResult = null; state._giftPaid = null; }
+  _giftsUid = uid;
+  _giftsUnsub = db.collection('gifts').where('buyerId', '==', uid).onSnapshot(snap => {
+    state._gifts = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+    const paid = state._giftPaid && state._gifts.find(g => g.id === state._giftPaid.intentId);
+    if (paid && paid.status === 'issued' && paid.code) { state._giftResult = { code: paid.code, amount: paid.amount, expires: paid.expires }; state._giftPaid = null; }
+    if (state.screen === 'gift-ride' && !_giftPaying && document.activeElement?.id !== 'gift-custom') render();
+  }, err => reportError(err, 'gifts-listener'));
 }
 
 async function initStripe(){
@@ -7248,7 +7234,7 @@ async function runStripePayment(){
       // ApexCoin and/or a voucher cover the whole fare — nothing to charge.
       // The ref is fixed now so a retry redeems against the same booking,
       // never twice.
-      pend = { key, ref: 'APX-' + (Math.floor(1000 + Math.random() * 9000)), intent: null };
+      pend = { key, ref: newBookingRef('APX'), intent: null };
     } else {
       const co = state._stCheckout;
       if (!co || !_stripe || !_stElements || !_stReady) { fail('The payment form is still loading. Please try again in a moment.'); return; }
@@ -7396,7 +7382,7 @@ async function _runSquarePayment(){
     }
     const sourceId = result.token;
     const total = _quote.cashDue;
-    const ref = 'APX-'+(Math.floor(1000+Math.random()*9000));
+    const ref = newBookingRef('APX');
     state._confirmedRef = ref;
 
     // Strong Customer Authentication (UK/EU SCA / 3-D Secure) — required for most
@@ -7460,7 +7446,7 @@ async function confirmBooking(overrideRef, opts){
     if (btn) { btn.disabled = false; btn.textContent = 'Pay £' + apexPayQuote().cashDue; }
     state._subOpen = true; render(); return;
   }
-  const ref = overrideRef || state._confirmedRef || ('APX-'+(Math.floor(1000+Math.random()*9000)));
+  const ref = overrideRef || state._confirmedRef || newBookingRef('APX');
   const base=state.booking.price||185;
   // Fare maths (voucher discount + VAT-inclusive total), as on the summary.
   const _vch=state._voucher;
@@ -7548,6 +7534,9 @@ async function confirmBooking(overrideRef, opts){
             stripePaymentIntentId: _v===1 ? (state._stripeIntent?.payment || null) : null,
             stripeSetupIntentId: _v===1 ? (state._stripeIntent?.setup || null) : null,
             paMode: state.paMode, paPassenger: state.paPassenger,
+            // The chauffeur's brief shows these. A PA's own choices aren't the
+            // passenger's, so PA bookings carry none.
+            cabinPrefs: state.paMode ? null : state.prefs,
           }),
           ...(_vch ? { voucherCode: _vch.code } : {}),
           // Per vehicle; the server pays it to the driver in full (driverEarning).
@@ -7832,6 +7821,8 @@ if(FIREBASE_ENABLED){
         // repeat logins — never call .split on it or the whole session crashes.
         const _emailName=(user.email||'').split('@')[0];
         state.user={uid:user.uid,name:p.name||user.displayName||_emailName||'Guest',email:user.email||'',phone:p.phone||''};
+        // Preferences follow the account to a new device.
+        if(p.prefs&&typeof p.prefs==='object'&&!Array.isArray(p.prefs)){state.prefs={...p.prefs};try{localStorage.setItem('apex_prefs',JSON.stringify(state.prefs));}catch(_){}}
       }catch(e){const _emailName=(user.email||'').split('@')[0];state.user={uid:user.uid,name:user.displayName||_emailName||'Guest',email:user.email||'',phone:''};}
       musicSync();
       ensureSubscription();
@@ -7853,7 +7844,7 @@ if(FIREBASE_ENABLED){
               date:esc(d.date||''),time:esc(d.time||''),vehicle:esc(d.vehicle||'Mercedes S-Class'),
               status:dispStatus,rawStatus:raw,price:'£'+(Number(d.price)||0),
               pickupRaw:String(d.pickup||''),dropoffRaw:String(d.airport||d.dropoff||''),
-              driver:esc(d.driverName||'TBA'),driverName:esc(d.driverName||''),driverId:d.driverId||null,rating:Number(d.driverRating)||4.9,
+              driver:esc(d.driverName||'TBA'),driverName:esc(d.driverName||''),driverId:d.driverId||null,rating:Number(d.driverRating)||null,
               myRating:d.rating||null,
               plate:esc(d.driverPlate||''),flight:esc(d.flight||''),
               convoyVan:d.convoyVan||null,convoySize:d.convoySize||null,convoyTotal:Number(d.convoyTotal)||null,
@@ -7970,6 +7961,8 @@ if(FIREBASE_ENABLED){
       if(_unsub){_unsub();_unsub=null;}
       if(_repeatUnsub){_repeatUnsub();_repeatUnsub=null;}
       REPEATS=[];
+      if(_giftsUnsub){_giftsUnsub();_giftsUnsub=null;_giftsUid='';}
+      state._gifts=[];state._giftCheckout=null;state._giftPaid=null;state._giftResult=null;dropGiftCard();
       if(state._coinUnsub){state._coinUnsub();state._coinUnsub=null;}
       if(state._coinTxUnsub){state._coinTxUnsub();state._coinTxUnsub=null;}
       state._coinLive=false;
@@ -8125,6 +8118,7 @@ function renderNow(){
   // A re-render mid-payment would tear out the mounted card form (and a 3-D
   // Secure challenge with it). Hold it until the payment settles.
   if(_payInFlight&&state.screen==='payment'&&document.body.getAttribute('data-screen')==='payment'){_renderDeferred=true;return;}
+  if(_giftPaying&&state.screen==='gift-ride'&&document.body.getAttribute('data-screen')==='gift-ride'){_renderDeferred=true;return;}
   try{
     document.body.setAttribute('data-screen',state.screen);
     const fn=screens[state.screen];
@@ -8142,6 +8136,7 @@ function renderNow(){
     if(state.screen==='client-chat') setTimeout(()=>{ const el=document.getElementById('chat-msgs'); if(el)el.scrollTop=el.scrollHeight; },50);
     if(state.screen==='profile') setTimeout(loadReferralCode,100);
     if(state.screen==='hotels') setTimeout(refreshHotelRates,0);
+    if(state.screen==='gift-ride'){ setTimeout(watchGifts,0); setTimeout(mountGiftCard,60); }
     if(state.screen==='concierge') setTimeout(sizeConciergeFrame,0);
     enhanceA11y();
   }catch(err){

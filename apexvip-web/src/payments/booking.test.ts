@@ -69,3 +69,8 @@ test('Stripe: a hold reads authorized, a saved card reads card_saved, both tag t
   assert.equal(buildBookingPayload(BASE).paymentProvider, null);
   assert.equal(buildBookingPayload({ ...BASE, squarePaymentId: 'sq_1' }).paymentProvider, 'square');
 });
+
+test('cabin preferences ride along cleaned, or null when none were chosen', () => {
+  assert.equal(buildBookingPayload(BASE).cabinPrefs, null);
+  assert.deepEqual(buildBookingPayload({ ...BASE, cabinPrefs: { music: 'jazz', convo: 'bogus', temperature: null } }).cabinPrefs, { music: 'jazz' });
+});
