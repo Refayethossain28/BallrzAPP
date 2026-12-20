@@ -107,6 +107,14 @@ SPEC = {
     (15.7, 1.9, "Up or down in thirty days?"),
     (17.9, 1.8, "Follow for day two."),
   ],
+  '13-spread': [
+    (0.15, 3.0, "My AI was down fourteen hundred pounds in fifteen minutes."),
+    (3.45, 4.0, "Sunday night. The market reopens, it opens five trades. All red."),
+    (7.75, 4.5, "But the calls weren't the problem. At the reopen, the gap between the buy and sell price is huge."),
+    (12.5, 3.0, "So now it waits for spreads to settle, and won't stack one bet."),
+    (15.7, 1.9, "Every mistake gets posted."),
+    (17.9, 1.8, "Follow for day two."),
+  ],
 }
 
 model, out = sys.argv[1], sys.argv[2]

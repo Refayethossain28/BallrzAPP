@@ -1,6 +1,6 @@
 # TikTok captions: ApexFX series
 
-Thirteen videos in all: `../tiktok-promo/apexfx-tiktok.mp4` plus the twelve here.
+Fourteen videos in all: `../tiktok-promo/apexfx-tiktok.mp4` plus the thirteen here.
 Each one also comes with an AI voiceover in `out/voiceover/` (same file names).
 Post one every two to three days. Pin a comment with the risk line under each.
 Every level in these videos is an example, not a live signal.
@@ -80,6 +80,14 @@ Day 1 of letting an AI trade a £100,000 account. It's a demo account, so it's p
 Voiceover: `out/voiceover/apexfx-12-day-1.mp4` already has an AI voice on it. To use your own voice instead, post `apexfx-12-day-1.mp4` and record this in TikTok's editor (about 18 seconds):
 
 > Day one of letting an AI trade a hundred thousand pound account. It's a demo, so it's practice money. Here's the account: a hundred grand, zero trades, autopilot on. The rules: the AI picks every trade, I'm not allowed to touch them, one percent risk each time, and every loss gets posted. It's already scanning eleven markets. Up or down after thirty days? Follow for day two.
+
+## 13. "The spread" (`out/apexfx-13-spread.mp4`)
+
+My AI was down £1,409 in 15 minutes (demo account, practice money). It opened five trades right after the market reopened on Sunday night, when the gap between the buy and sell price is huge, so every trade started in the red. Four of them were also the same bet: the dollar going up. Both are fixed now: the autopilot pauses from 9:45 to 11pm UK, and it can't stack more than two trades on one currency. Every mistake gets posted. Follow for Day 2.
+
+#forex #tradingai #spread #forextrader #tradingmistakes #demoaccount #ai
+
+Post this one while it's fresh. Reply to anyone asking "so it lost?" with the closed result once those trades finish: win or lose, post it.
 
 ## Pinned comment (every video)
 

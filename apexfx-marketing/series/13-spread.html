@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  .outl { text-shadow: 0 3px 10px rgba(0,0,0,.9), 3px 3px 0 #000, -3px -3px 0 #000, 3px -3px 0 #000, -3px 3px 0 #000; }
+  .hook { top: 470px; }
+  .hsub { top: 1000px; font-size: 44px; font-weight: 700; padding: 0 110px; line-height: 1.3; }
+  .hsub2 { top: 1130px; font-size: 52px; font-weight: 800; padding: 0 100px; color: #ffd23f; }
+  /* The trades, as the app showed them */
+  .trades { left: 90px; right: 90px; top: 340px; padding: 18px 34px; }
+  .tr { display: flex; align-items: center; height: 118px; border-bottom: 1px solid #23262d; font-size: 38px; }
+  .tr .side { width: 120px; font-weight: 800; color: #f23645; }
+  .tr .p { font-weight: 700; } .tr .p small { display: block; font-size: 24px; color: #8b909c; font-weight: 500; }
+  .tr .pl { margin-left: auto; color: #f23645; font-weight: 700; }
+  .tot { display: flex; align-items: center; height: 120px; font-size: 42px; font-weight: 800; }
+  .tot .pl { margin-left: auto; color: #f23645; }
+  .tsub { top: 1270px; font-size: 44px; font-weight: 700; padding: 0 110px; line-height: 1.3; }
+  /* Spread: the gap between the sell and buy price */
+  .spr { left: 90px; right: 90px; padding: 32px 40px; }
+  .spr h3 { margin: 0 0 26px; font-size: 36px; font-weight: 800; } .spr h3 span { color: #8b909c; font-weight: 600; }
+  .lane { position: relative; height: 120px; }
+  .lane .mid { position: absolute; top: 56px; left: 0; right: 0; height: 4px; background: #2a2d35; }
+  .px { position: absolute; top: 0; width: 200px; font-size: 26px; font-weight: 700; }
+  .px i { display: block; width: 6px; height: 64px; margin-top: 8px; border-radius: 3px; }
+  .px.s { margin-left: -203px; text-align: right; } .px.s i { margin-left: auto; }
+  .px.b { margin-left: -3px; text-align: left; }
+  .px.s { color: #f23645; } .px.s i { background: #f23645; }
+  .px.b { color: #089981; } .px.b i { background: #089981; }
+  .gap { position: absolute; top: 46px; height: 24px; background: rgba(242,54,69,.28); border-radius: 6px; }
+  .ssub { top: 1180px; font-size: 44px; font-weight: 700; padding: 0 100px; line-height: 1.3; }
+  /* The fix */
+  .fix { left: 90px; right: 90px; top: 360px; padding: 36px 44px; }
+  .fix .li { display: flex; gap: 22px; align-items: flex-start; font-size: 44px; font-weight: 700; line-height: 1.25; margin-bottom: 40px; }
+  .fix .li:last-child { margin-bottom: 0; }
+  .fix .ck { flex: none; width: 58px; height: 58px; border-radius: 50%; background: #34c759; color: #0e0f12; font-size: 38px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; margin-top: 2px; }
+  .fix small { display: block; font-size: 30px; color: #8b909c; font-weight: 500; margin-top: 8px; }
+  .big { top: 640px; font-size: 88px; font-weight: 800; line-height: 1.1; padding: 0 90px; letter-spacing: -1px; }
+</style></head>
+<body><div id="stage">
+  <div class="scene" id="s1">
+    <div class="abs center hook">My AI was down <span class="sell">£1,409</span> in 15 minutes</div>
+    <div class="abs center hsub outl" id="hsub">(demo account. practice money.)</div>
+    <div class="abs center hsub2 outl" id="hsub2">It wasn’t the AI’s fault.</div>
+  </div>
+
+  <div class="scene" id="s2">
+    <div class="abs center step"><span class="n">1</span>Sunday, 22:02</div>
+    <div class="abs trades card" id="trades"></div>
+    <div class="abs center tsub outl" id="tsub">The market had been open for two minutes.</div>
+  </div>
+
+  <div class="scene" id="s3">
+    <div class="abs center step"><span class="n">2</span>The real reason: the spread</div>
+    <div class="abs spr card" style="top:350px">
+      <h3>A normal hour <span>· tiny gap</span></h3>
+      <div class="lane" id="lane1"></div>
+    </div>
+    <div class="abs spr card" style="top:700px">
+      <h3>Sunday reopen <span>· banks not back yet</span></h3>
+      <div class="lane" id="lane2"></div>
+    </div>
+    <div class="abs center ssub outl" id="ssub">You sell at the low price and close at the high one. Every trade starts in the red.</div>
+  </div>
+
+  <div class="scene" id="s4">
+    <div class="abs center step"><span class="n">3</span>The fix</div>
+    <div class="abs fix card">
+      <div class="li" id="f0"><div class="ck">✓</div><div>Autopilot pauses 9:45–11pm UK<small>when spreads blow out every night</small></div></div>
+      <div class="li" id="f1"><div class="ck">✓</div><div>Max 2 trades betting on one currency<small>4 of those 5 were the same bet: the dollar going up</small></div></div>
+    </div>
+  </div>
+
+  <div class="scene" id="s5">
+    <div class="abs center big">Every mistake gets posted. <span class="gold">Follow for Day&nbsp;2.</span></div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+riskInit(); ctaInit('Follow the AI’s live record')
+
+// The five autopilot trades, as the app showed them at 22:18 on 20 Dec.
+const trades = [
+  ['EUR/USD', 'SL 1.069 · TP 1.065', 311.59], ['EUR/JPY', 'SL 173.15 · TP 171.85', 276.03],
+  ['NZD/USD', 'SL 0.537 · TP 0.532', 323.83], ['AUD/USD', 'SL 0.6482 · TP 0.64', 174.36],
+  ['GBP/USD', 'SL 1.2805 · TP 1.272', 323.34],
+]
+const total = trades.reduce((s, t) => s + t[2], 0)
+const money = v => '−£' + v.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+$('trades').innerHTML = trades.map((t, i) =>
+  `<div class="tr" id="t${i}"><div class="side">SELL</div><div class="p">${t[0]}<small>${t[1]}</small></div><div class="pl" id="pl${i}"></div></div>`).join('')
+  + `<div class="tot" id="tot"><span>Total</span><span class="pl" id="tpl"></span></div>`
+
+// Spread lanes: sell (bid) and buy (ask) either side of the real price.
+function lane(id, gapPx) {
+  const c = 450, a = c - gapPx / 2, b = c + gapPx / 2
+  $(id).innerHTML = `<div class="mid"></div><div class="gap" style="left:${a}px;width:${gapPx}px"></div>`
+    + `<div class="px s" style="left:${a}px">SELL<i></i></div><div class="px b" style="left:${b}px">BUY<i></i></div>`
+}
+
+window.render = function (t) {
+  show('s1', t < 3.3); show('s2', t >= 3.3 && t < 7.6); show('s3', t >= 7.6 && t < 12.4)
+  show('s4', t >= 12.4 && t < 15.6); show('s5', t >= 15.6 && t < 17.9)
+  $('hsub').style.opacity = t >= 0.9 ? 1 : 0
+  $('hsub2').style.opacity = t >= 1.9 ? 1 : 0
+
+  // Trades drop in, their losses count up, then the total.
+  trades.forEach((tr, i) => {
+    const at = 3.5 + i * 0.28
+    $('t' + i).style.opacity = t >= at ? 1 : 0
+    $('pl' + i).textContent = money(tr[2] * prog(t, at, at + 0.9))
+  })
+  $('tot').style.opacity = t >= 5.2 ? 1 : 0
+  $('tpl').textContent = money(total * prog(t, 5.2, 6.0))
+  $('tsub').style.opacity = t >= 6.2 ? 1 : 0
+
+  // The gap: tiny normally, then the Sunday one pulls wide open.
+  lane('lane1', 46)
+  lane('lane2', 46 + 470 * prog(t, 8.6, 9.8))
+  $('ssub').style.opacity = t >= 10.0 ? 1 : 0
+
+  $('f0').style.opacity = t >= 12.7 ? 1 : 0
+  $('f1').style.opacity = t >= 13.9 ? 1 : 0
+
+  $('s5').style.opacity = 1 - prog(t, 17.6, 17.9)
+  ctaRender(t, 17.6)
+}
+window.render(0)
+</script>
+</body></html>
