@@ -362,12 +362,42 @@ function drawChartArea(g: CanvasRenderingContext2D, t: number, item: VideoItem, 
 
 // Soft, slow electric-piano chords, kept quiet under the visuals.
 // Also used under the diary's voiceover (diaryRenderer.ts), quieter and longer.
-export function scheduleMusic(ac: AudioContext, out: AudioNode, start: number, win: boolean, duration = DURATION, level = 0.16) {
+// Lounge piano jazz under every video: a swung trio (piano, walking bass,
+// brushes) synthesised from scratch (no samples) by lounge_jazz.py in
+// apexfx-marketing/tiktok-promo on the promo branch, so it is ours to use;
+// one take for a win and a darker key for a loss. 20 s each.
+export async function loadMusic(ac: BaseAudioContext, win: boolean): Promise<AudioBuffer | null> {
+  try {
+    const res = await fetch(win ? '/music/lounge-win.mp3' : '/music/lounge-loss.mp3')
+    if (!res.ok) return null
+    return await ac.decodeAudioData(await res.arrayBuffer())
+  } catch {
+    return null
+  }
+}
+
+// Plays `music` (from loadMusic) from `start`, faded in and out to fit the
+// video. The files are mastered to about -16 LUFS, so `level` 1 is full
+// phone loudness and about 0.15 sits under a voice. Without the file
+// (offline, or it failed to load) a soft synth chord bed plays instead, so
+// a video is never silent.
+export function scheduleMusic(ac: BaseAudioContext, out: AudioNode, start: number, win: boolean, duration = DURATION, level = 1,
+  music: AudioBuffer | null = null) {
+  if (!music) level *= 0.6
   const master = ac.createGain()
   master.gain.setValueAtTime(0, start)
-  master.gain.linearRampToValueAtTime(level, start + 1.5)
-  master.gain.setValueAtTime(level, start + duration - 2)
+  master.gain.linearRampToValueAtTime(level, start + (music ? 0.3 : 1.5))
+  master.gain.setValueAtTime(level, start + duration - (music ? 1.2 : 2))
   master.gain.linearRampToValueAtTime(0, start + duration)
+  if (music) {
+    master.connect(out)
+    const src = ac.createBufferSource()
+    src.buffer = music
+    src.connect(master)
+    src.start(start)
+    src.stop(start + duration + 0.05)
+    return
+  }
   const lp = ac.createBiquadFilter()
   lp.type = 'lowpass'
   lp.frequency.value = 1800
@@ -447,9 +477,10 @@ export async function recordVideo(canvas: HTMLCanvasElement, item: VideoItem, ch
   rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data) }
   const done = new Promise<void>(resolve => { rec.onstop = () => resolve() })
 
+  const music = await loadMusic(ac, item.outcome === 'win')
   rec.start(250)
   const t0 = performance.now()
-  scheduleMusic(ac, dest, ac.currentTime + 0.05, item.outcome === 'win')
+  scheduleMusic(ac, dest, ac.currentTime + 0.05, item.outcome === 'win', DURATION, 1, music)
   await new Promise<void>(resolve => {
     const frame = () => {
       const t = (performance.now() - t0) / 1000
