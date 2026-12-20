@@ -1,7 +1,6 @@
 'use client'
 import { useState, useCallback } from 'react'
 import Link from 'next/link'
-import { UserCircle2 } from 'lucide-react'
 import type { AIInsight, ForexAnalysis, NewsArticle } from '@/lib/types'
 import { POPULAR_PAIRS } from '@/lib/types'
 import PairSearch from '@/components/PairSearch'
@@ -104,23 +103,6 @@ export default function TradingApp() {
           </div>
           <div className="flex items-center gap-3 sm:gap-4">
             <AIStatusBadge />
-            <Link href="/results" className="hidden sm:inline text-xs text-gray-400 hover:text-white transition-colors">
-              Results
-            </Link>
-            <Link href="/journal" className="text-xs text-gray-400 hover:text-white transition-colors">
-              Journal
-            </Link>
-            <Link href="/account" aria-label="Account" className="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors">
-              <UserCircle2 className="w-5 h-5 sm:w-4 sm:h-4" />
-              <span className="hidden sm:inline">Account</span>
-            </Link>
-            <Link
-              href="/screenshot"
-              aria-label="Screenshot Analyzer"
-              className="text-xs font-semibold text-blue-300 bg-blue-600/20 border border-blue-500/40 px-2.5 sm:px-3 py-1.5 rounded-full hover:bg-blue-600/30 transition-colors whitespace-nowrap"
-            >
-              📸<span className="hidden sm:inline"> Screenshot Analyzer</span>
-            </Link>
             <div className="hidden sm:flex items-center gap-2 text-xs text-gray-500">
               <span className="w-2 h-2 rounded-full bg-buy animate-pulse-slow" />
               <span>Live Data</span>

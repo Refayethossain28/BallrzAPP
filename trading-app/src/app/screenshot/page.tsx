@@ -159,12 +159,6 @@ export default function ScreenshotAnalyzer() {
           </Link>
           <div className="flex items-center gap-3">
             <AIStatusBadge />
-            <Link href="/journal" className="text-xs text-gray-400 hover:text-white transition-colors">
-              Journal
-            </Link>
-            <Link href="/" className="text-xs text-gray-400 hover:text-white transition-colors hidden sm:inline">
-              ← Pair Analyzer
-            </Link>
           </div>
         </div>
       </header>

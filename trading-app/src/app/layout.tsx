@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import ServiceWorkerRegistrar from '@/components/ServiceWorkerRegistrar'
 import SplashScreen from '@/components/SplashScreen'
+import BottomNav from '@/components/BottomNav'
 
 export const metadata: Metadata = {
   title: 'ApexFX — Currency Trading Analysis',
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <SplashScreen />
         {children}
+        <BottomNav />
         <ServiceWorkerRegistrar />
       </body>
     </html>

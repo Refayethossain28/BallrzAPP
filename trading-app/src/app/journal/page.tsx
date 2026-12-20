@@ -141,14 +141,6 @@ export default function JournalPage() {
               <p className="text-gray-400 text-xs">Trade Journal</p>
             </div>
           </Link>
-          <div className="flex items-center gap-3">
-            <Link href="/account" className="text-xs text-gray-400 hover:text-white transition-colors">
-              Account
-            </Link>
-            <Link href="/screenshot" className="text-xs text-gray-400 hover:text-white transition-colors">
-              ← Analyzer
-            </Link>
-          </div>
         </div>
       </header>
 

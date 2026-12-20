@@ -88,9 +88,6 @@ export default function AccountPage() {
               <p className="text-gray-400 text-xs">Account</p>
             </div>
           </Link>
-          <Link href="/journal" className="text-xs text-gray-400 hover:text-white transition-colors">
-            Journal
-          </Link>
         </div>
       </header>
 
@@ -197,8 +194,6 @@ export default function AccountPage() {
         <p className="text-center mt-8">
           {pro?.owner && (
             <>
-              <Link href="/trading" className="text-xs text-gray-500 hover:text-gray-300">Trading (owner)</Link>
-              <span className="text-gray-700 mx-2">·</span>
               <Link href="/trading/videos" className="text-xs text-gray-500 hover:text-gray-300">Result videos</Link>
               <span className="text-gray-700 mx-2">·</span>
             </>
