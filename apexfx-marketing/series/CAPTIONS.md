@@ -76,7 +76,7 @@ Day 1 of letting an AI trade a £100,000 account. It's a demo account, so it's p
 
 #forex #tradingai #ai #day1 #challenge #demoaccount #forextrader
 
-Voiceover (about 18 seconds; record it over the video in TikTok's editor):
+Voiceover: `out/apexfx-12-day-1-voiceover.mp4` already has an AI voice on it. To use your own voice instead, post `apexfx-12-day-1.mp4` and record this in TikTok's editor (about 18 seconds):
 
 > Day one of letting an AI trade a hundred thousand pound account. It's a demo, so it's practice money. Here's the account: a hundred grand, zero trades, autopilot on. The rules: the AI picks every trade, I'm not allowed to touch them, one percent risk each time, and every loss gets posted. It's already scanning eleven markets. Up or down after thirty days? Follow for day two.
 
