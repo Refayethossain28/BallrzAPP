@@ -1,8 +1,9 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Check, Copy, Download, Film, Loader2, RefreshCw, Share2 } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Film, Loader2, RefreshCw } from 'lucide-react'
 import { authedFetch } from '@/lib/apiFetch'
+import { PostButtons } from '@/components/PostToTikTok'
 import { useAuth } from '@/lib/useAuth'
 import { captionFor, fmtMoney, fmtR, type VideoItem } from '@/lib/tradeVideo'
 import { DiaryMaker, DiarySection, type DiaryEntry } from '@/components/DiaryVideos'
@@ -182,14 +183,7 @@ function Maker({ item, onBack }: { item: VideoItem; onBack: () => void }) {
                 : <><Film className="w-4 h-4" /> Make video (18 s)</>}
             </button>
           ) : (
-            <div className="grid grid-cols-2 gap-2">
-              <button onClick={() => void share()} className="rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 flex items-center justify-center gap-2">
-                <Share2 className="w-4 h-4" /> Save or share
-              </button>
-              <button onClick={() => void make()} className="rounded-xl border border-surface-border text-gray-300 py-3 flex items-center justify-center gap-2">
-                <Download className="w-4 h-4" /> Make again
-              </button>
-            </div>
+            <PostButtons file={made.file} caption={caption} onShare={() => void share()} onMakeAgain={() => void make()} />
           )}
           {progress !== null && <p className="text-xs text-gray-500">The video plays once while it records. Keep the screen on and this page open.</p>}
           {chart === null && <p className="text-xs text-gray-500">Price history isn’t available for this one, so the chart shows a simple path from entry to the result.</p>}
@@ -204,7 +198,7 @@ function Maker({ item, onBack }: { item: VideoItem; onBack: () => void }) {
             <pre className="whitespace-pre-wrap text-xs text-gray-300 font-sans">{caption}</pre>
           </div>
           <p className="text-[11px] text-gray-500">
-            On iPhone: <b>Save or share</b> → <b>Save Video</b> (or straight to TikTok), then paste the caption.
+            <b>Post to TikTok</b> copies the caption and opens the share sheet: pick TikTok, then paste the caption. <b>Save or share</b> → <b>Save Video</b> keeps a copy in Photos.
           </p>
         </div>
       </div>
