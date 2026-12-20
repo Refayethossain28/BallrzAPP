@@ -22,6 +22,7 @@ export interface VideoRecord {
 export interface VideoItem {
   id: string                  // the plan's id in apexfx_signals
   source: VideoSource
+  auto: boolean               // the AI picked this chart itself (autopilot), not a user's screenshot
   instrument: string
   timeframe: string
   verdict: 'BUY' | 'SELL'
@@ -49,6 +50,7 @@ export interface PlanInput {
   outcome: string
   createdAt: string
   scoredAt?: string
+  source?: string
 }
 
 export interface DemoInput {
@@ -100,7 +102,7 @@ export function buildVideoItems(plans: PlanInput[], demos: DemoInput[], limit = 
     const lv = levelsOf(p)
     if (!lv) continue
     const base = {
-      id: p.id, instrument: p.instrument, timeframe: p.timeframe, verdict: p.verdict as 'BUY' | 'SELL',
+      id: p.id, auto: p.source === 'autopilot', instrument: p.instrument, timeframe: p.timeframe, verdict: p.verdict as 'BUY' | 'SELL',
       confidence: p.confidence, entry: lv.entry, stopLoss: lv.stopLoss, takeProfit: lv.takeProfit, createdAt: p.createdAt,
     }
     const d = demoByPlan.get(p.id)
@@ -156,9 +158,10 @@ export function captionFor(v: VideoItem): string {
   const result = v.outcome === 'win'
     ? (v.source === 'demo' ? `closed in profit ✅ ${fmtR(v.r)}` : `hit take profit ✅ ${fmtR(v.r)}`)
     : (v.source === 'demo' ? `closed at a loss ❌ ${fmtR(v.r)}` : `stopped out ❌ ${fmtR(v.r)}`)
-  const what = v.source === 'demo'
+  const who = v.auto ? 'The AI picked this chart on its own (autopilot). ' : ''
+  const what = who + (v.source === 'demo'
     ? `Placed on my OANDA demo account (practice money)${v.demo ? `: ${fmtMoney(v.demo.pl, v.demo.currency)}` : ''}.`
-    : 'The AI’s plan, scored against real prices (no money traded).'
+    : 'The AI’s plan, scored against real prices (no money traded).')
   const losses = v.outcome === 'loss' ? ' We post the losses too.' : ''
   const wr = winRate(v.record)
   const rec = `This week: ${v.record.weekWins}W ${v.record.weekLosses}L${wr !== null ? ` · all-time ${wr}% wins` : ''}.`

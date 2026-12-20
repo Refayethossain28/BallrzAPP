@@ -99,6 +99,26 @@ export default async function ResultsPage() {
               </div>
             </div>
 
+            {data.bySource.autopilot.plans > 0 && (
+              <div className="card p-5">
+                <h3 className="text-white font-semibold text-sm mb-1">Where the plans came from</h3>
+                <p className="text-gray-500 text-xs mb-3">
+                  Autopilot plans are charts the AI picked up and analysed on its own, every few hours, to build this record faster.
+                  They use the same analysis as screenshots and are scored the same way.
+                </p>
+                <div className="space-y-2">
+                  {([['From screenshots', data.bySource.screenshots], ['Autopilot', data.bySource.autopilot]] as const).map(([label, st]) => (
+                    <div key={label} className="flex items-center justify-between text-sm">
+                      <span className="text-gray-300">{label}</span>
+                      <span className="text-gray-400 text-xs">
+                        {pct(st.winRate)} · {st.wins}W {st.losses}L · avg {fmtR(st.avgR)} · {st.plans} plans
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {data.byPair.length > 0 && (
               <div className="card p-5">
                 <h3 className="text-white font-semibold text-sm mb-3">By instrument</h3>
@@ -123,6 +143,7 @@ export default async function ResultsPage() {
                     <div key={i} className="flex items-center justify-between py-2 text-sm">
                       <span className="text-gray-300">
                         <span className={t.verdict === 'BUY' ? 'text-buy' : 'text-sell'}>{t.verdict}</span> {t.instrument}
+                        {t.auto && <span className="ml-2 text-[10px] uppercase tracking-wide text-gray-500">autopilot</span>}
                       </span>
                       <span className="text-gray-500 text-xs">{fmtDate(t.date)}</span>
                       <span className={`text-xs font-semibold ${t.outcome === 'tp1' ? 'text-buy' : 'text-sell'}`}>
@@ -143,7 +164,8 @@ export default async function ResultsPage() {
             We then check hourly prices from that moment: if the first take-profit level is reached first, it’s a
             win; if the stop loss is reached first, it’s a loss. If both are touched within the same hour, the plan
             stays open, since we can’t tell which came first. A plan still open after {MAX_TRADE_AGE_DAYS} days counts as expired,
-            not as a win or loss. NEUTRAL calls (no trade) aren’t counted.
+            not as a win or loss. NEUTRAL calls (no trade) aren’t counted. Plans marked “autopilot” come from charts the app analyses on
+            its own on a fixed schedule, not from screenshots; they are recorded and scored in exactly the same way.
           </p>
           <p>
             “R” is the plan’s risk: a win earns the distance to the first target divided by the distance to the

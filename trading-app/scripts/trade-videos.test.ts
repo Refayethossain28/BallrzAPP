@@ -59,6 +59,10 @@ const LIB = new URL('../src/lib/', import.meta.url).pathname
     assert.match(c, /#forex #eurusd/)
   }
   assert.match(V.captionFor({ ...b, instrument: 'XAU/USD' }), /#gold #xauusd/)
+  assert.equal(b.auto, false)
+  const autoItem = V.buildVideoItems([plan('z', 'sl', '2026-12-12T10:00:00.000Z', { source: 'autopilot' })], [])[0]
+  assert.equal(autoItem.auto, true)
+  assert.match(V.captionFor(autoItem), /on its own \(autopilot\)/)
 
   // Chart planning: entry candle, hit candle and long trades merged.
   const H = 3600_000, t0 = Date.parse('2026-12-10T00:00:00.000Z')
