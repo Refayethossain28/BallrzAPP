@@ -52,6 +52,7 @@ export interface AccountSummary {
   openTradeCount: number
   unrealizedPL: number
   marginAvailable: number
+  pl: number             // realised profit or loss over the account's life
 }
 
 export async function getAccount(): Promise<AccountSummary> {
@@ -63,6 +64,7 @@ export async function getAccount(): Promise<AccountSummary> {
     openTradeCount: Number(a.openTradeCount),
     unrealizedPL: Number(a.unrealizedPL),
     marginAvailable: Number(a.marginAvailable),
+    pl: Number(a.pl ?? 0),
   }
 }
 

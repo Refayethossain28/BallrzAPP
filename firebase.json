@@ -19,6 +19,12 @@
       "codebase": "side-apps",
       "runtime": "nodejs22",
       "ignore": ["node_modules", ".git", "*.log"]
+    },
+    {
+      "source": "functions-voice",
+      "codebase": "apexfx-voice",
+      "runtime": "nodejs22",
+      "ignore": ["node_modules", ".git", "*.log"]
     }
   ],
   "emulators": {

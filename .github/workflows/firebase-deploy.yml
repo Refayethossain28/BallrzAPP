@@ -23,6 +23,7 @@ on:
       - "firebase.json"
       - "functions/**"
       - "functions-side/**"
+      - "functions-voice/**"
       - ".github/workflows/firebase-deploy.yml"
   workflow_dispatch:
 
@@ -91,6 +92,7 @@ jobs:
           npm install -g firebase-tools
           npm --prefix functions install
           npm --prefix functions-side install
+          npm --prefix functions-voice install
 
       # Side-apps codebase = Lingua (linguaAI) + Ripple. Deployed FIRST and on
       # its own, so a storage/rules permission gap can't block Lingua's hosted
@@ -105,6 +107,18 @@ jobs:
             --project apexvip-1b4a9 --non-interactive --force \
           && echo "::notice title=linguaAI deployed::Lingua hosted AI is live." \
           || echo "::warning title=linguaAI deploy failed::See this step's log for the exact permission/API missing."
+
+      # ApexFX daily diary voiceover (Kokoro text-to-speech). Its own codebase
+      # because onnxruntime makes it large; no secrets. Best effort.
+      - name: Deploy ApexFX voice function (best effort)
+        if: steps.gate.outputs.ok == 'true'
+        continue-on-error: true
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: |
+          firebase deploy --only functions:apexfx-voice \
+            --project apexvip-1b4a9 --non-interactive --force \
+          || echo "::warning title=ApexFX voice function not deployed::See this step's log."
 
       # Firestore rules are the security-critical part — this step must succeed
       # and must never be blocked by anything else.

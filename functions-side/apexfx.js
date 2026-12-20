@@ -271,7 +271,11 @@ async function notifyOwnerOfResults(db) {
     url: '/trading/videos',
     tag: 'apexfx-result-videos',
   });
-  const subsSnap = await db.collection('apexfx').doc(cfg.ownerUid).collection('pushSubs').get();
+  await pushToOwner(db, cfg.ownerUid, payload);
+}
+
+async function pushToOwner(db, uid, payload) {
+  const subsSnap = await db.collection('apexfx').doc(uid).collection('pushSubs').get();
   for (const subDoc of subsSnap.docs) {
     const sub = subDoc.data();
     if (!sub.endpoint || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) continue;
@@ -284,6 +288,27 @@ async function notifyOwnerOfResults(db) {
       const status = err && err.statusCode;
       if (status === 404 || status === 410) await subDoc.ref.delete().catch(() => {});
     }
+  }
+}
+
+// The daily diary's voice is made by functions-voice/, which marks the entry
+// notify: true when it's ready. Tell the owner once, then clear the mark.
+async function notifyOwnerOfDiary(db) {
+  const cfg = (await db.collection('apexfx_trading').doc('videos').get()).data() || {};
+  if (!cfg.ownerUid) return;
+  const snap = await db.collection('apexfx_diary').where('notify', '==', true).limit(5).get();
+  for (const d of snap.docs) {
+    await d.ref.update({ notify: false });
+    const s = d.data().stats || {};
+    const change = Number(s.balance) - Number(s.startBalance);
+    const sign = change > 0 ? '+' : change < 0 ? '−' : '';
+    const amount = Math.abs(change).toLocaleString('en-GB', { maximumFractionDigits: 0 });
+    await pushToOwner(db, cfg.ownerUid, JSON.stringify({
+      title: `🎬 Day ${s.day} video ready`,
+      body: `Demo account ${sign}${s.currency === 'GBP' ? '£' : ''}${amount}${s.currency === 'GBP' ? '' : ' ' + (s.currency || '')} since day 1. Tap to make today’s TikTok.`,
+      url: '/trading/videos',
+      tag: 'apexfx-diary',
+    }));
   }
 }
 
@@ -343,6 +368,7 @@ exports.apexfxScoreTrades = onSchedule(
       const plans = await scorePublicPlans(db);
       if (plans) logger.info('apexfxScoreTrades public plans settled', { plans });
       if (canPush) await notifyOwnerOfResults(db);
+      if (canPush) await notifyOwnerOfDiary(db);
     } catch (err) {
       logger.warn('apexfxScoreTrades public plans failed', err.message);
     }
