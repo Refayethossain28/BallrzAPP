@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  .hsub { top: 1010px; font-size: 46px; color: #9aa3b5; font-weight: 500; padding: 0 110px; line-height: 1.3; }
+  .grid { left: 100px; right: 100px; top: 380px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+  .chip { height: 150px; border-radius: 24px; background: #121624; border: 2px solid #1d2233; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 8px; }
+  .chip b { font-size: 36px; } .chip span { font-size: 26px; font-weight: 800; color: #4b5266; }
+  .chip.busy { border-color: #60a5fa; box-shadow: 0 0 40px rgba(96,165,250,.45); }
+  .chip.busy span { color: #93c5fd; }
+  .chip .BUY { color: #22c55e; } .chip .SELL { color: #ef4444; } .chip .NONE { color: #7d869a; }
+  .gsub { top: 1180px; font-size: 42px; color: #cdd3df; padding: 0 100px; line-height: 1.3; }
+  .chart { left: 80px; right: 80px; top: 350px; height: 560px; overflow: hidden; }
+  .plan3 { left: 80px; right: 80px; top: 950px; padding: 28px 34px; }
+  .plan3 .top { display: flex; align-items: center; gap: 18px; } .plan3 .top b { font-size: 36px; }
+  .placed { margin-top: 22px; padding-top: 20px; border-top: 2px solid #1d2233; font-size: 34px; color: #cdd3df; display: flex; align-items: center; gap: 16px; }
+  .placed .dot { width: 22px; height: 22px; border-radius: 50%; background: #60a5fa; box-shadow: 0 0 20px #60a5fa; }
+  .list { left: 100px; right: 100px; top: 360px; padding: 26px 30px 10px; }
+  .list h3 { margin: 0 0 18px; font-size: 32px; color: #9aa3b5; font-weight: 600; display: flex; }
+  .list h3 .ex { margin-left: auto; }
+  .rowr { height: 100px; display: flex; align-items: center; gap: 18px; padding: 0 22px; margin-bottom: 14px; background: #0f1117; border-radius: 20px; }
+  .rowr b { font-size: 32px; } .rowr .tf { color: #7d869a; font-size: 26px; }
+  .rowr .auto { color: #60a5fa; font-size: 20px; font-weight: 800; letter-spacing: 1px; border: 2px solid rgba(96,165,250,.4); border-radius: 10px; padding: 2px 10px; }
+  .pill { margin-left: auto; border-radius: 999px; padding: 8px 22px; font-size: 28px; font-weight: 800; border: 2px solid; }
+  .pill.open { color: #93c5fd; border-color: rgba(59,130,246,.5); background: rgba(37,99,235,.2); }
+  .pill.win { color: #22c55e; border-color: rgba(34,197,94,.5); background: rgba(34,197,94,.15); }
+  .pill.loss { color: #ef4444; border-color: rgba(239,68,68,.5); background: rgba(239,68,68,.15); }
+  .lsub { top: 1160px; font-size: 42px; color: #cdd3df; padding: 0 100px; }
+  .big { top: 640px; font-size: 88px; font-weight: 800; line-height: 1.1; padding: 0 90px; letter-spacing: -1px; }
+</style></head>
+<body><div id="stage">
+  <div class="scene" id="s1">
+    <div class="abs center hook">I gave my trading AI its own <span class="gold">demo account.</span></div>
+    <div class="abs center hsub" id="hsub">Practice money. Every result posted.</div>
+  </div>
+
+  <div class="scene" id="s2">
+    <div class="abs center step"><span class="n">1</span>It scans 11 markets</div>
+    <div class="abs grid" id="grid"></div>
+    <div class="abs center gsub" id="gsub">15m, 1h and 4h charts. A fresh look every new candle.</div>
+  </div>
+
+  <div class="scene" id="s3">
+    <div class="abs center step"><span class="n">2</span>It makes its own call</div>
+    <div class="abs chart card"><div class="pair">GBP/USD<i>1H</i></div><svg id="chart" width="920" height="560"></svg></div>
+    <div class="abs plan3 card" id="plan3">
+      <div class="top"><span class="badge BUY">BUY</span><b>GBP/USD</b><span class="muted" style="font-size:28px">1H · confidence 68</span><span class="ex">Example</span></div>
+      <div class="placed" id="placed"><span class="dot"></span>Placed on OANDA demo · 1% risk</div>
+    </div>
+  </div>
+
+  <div class="scene" id="s4">
+    <div class="abs center step"><span class="n">3</span>Every result goes public</div>
+    <div class="abs list card">
+      <h3>Autopilot calls<span class="ex">Example</span></h3>
+      <div id="rows"></div>
+    </div>
+    <div class="abs center lsub" id="lsub">Scored on real prices. Nothing deleted.</div>
+  </div>
+
+  <div class="scene" id="s5">
+    <div class="abs center big">No cherry-picking. <span class="gold">Wins and losses.</span></div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+riskInit(); ctaInit('Watch the AI’s live record')
+
+const pairs = ['EUR/USD', 'GBP/USD', 'USD/JPY', 'AUD/USD', 'USD/CAD', 'USD/CHF', 'NZD/USD', 'EUR/JPY', 'GBP/JPY', 'EUR/GBP', 'XAU/USD']
+const calls = ['NONE', 'BUY', 'NONE', 'SELL', 'NONE', 'NONE', 'BUY', 'NONE', 'SELL', 'NONE', 'NONE']
+$('grid').innerHTML = pairs.map((p, i) => `<div class="chip" id="c${i}"><b>${p}</b><span id="cv${i}">·</span></div>`).join('')
+
+const candles = makeCandles([[6, -0.0030], [5, 0.0010], [6, -0.0012], [8, 0.0028]],
+  { seed: 113, endAt: 1.2715, noise: 0.0016, wick: 0.0009 })
+const entry = candles[candles.length - 1].c
+let lo = 0; for (let i = 8; i < candles.length; i++) if (candles[i].l < candles[lo].l) lo = i
+const stop = candles[lo].l - 0.0010
+const target = entry + (entry - stop) * 1.5
+
+const rows = [
+  ['BUY', 'GBP/USD', '1H', 'win', '+2.0R'],
+  ['SELL', 'AUD/USD', '15M', 'loss', '−1R'],
+  ['SELL', 'GBP/JPY', '4H', 'win', '+1.8R'],
+  ['BUY', 'NZD/USD', '15M', 'loss', '−1R'],
+  ['BUY', 'EUR/USD', '1H', 'open', 'Open'],
+]
+$('rows').innerHTML = rows.map((r, i) => `<div class="rowr" id="r${i}">
+  <span class="badge ${r[0]}">${r[0]}</span><b>${r[1]}</b><span class="tf">${r[2]}</span><span class="auto">AUTO</span><span class="pill open" id="q${i}">Open</span></div>`).join('')
+
+window.render = function (t) {
+  show('s1', t < 3.3); show('s2', t >= 2.9 && t < 7.9); show('s3', t >= 7.6 && t < 12.6)
+  show('s4', t >= 12.3 && t < 15.9); show('s5', t >= 15.6 && t < 17.9)
+
+  $('s1').style.opacity = window_(t, 0, 3.3, 0.6)
+  $('s1').style.transform = `translateY(${(1 - prog(t, 0, 0.6)) * 60}px)`
+  $('hsub').style.opacity = prog(t, 1.0, 1.5)
+
+  $('s2').style.opacity = window_(t, 2.9, 7.9)
+  pairs.forEach((p, i) => {
+    const a = 3.3 + i * 0.28, b = a + 0.55
+    const el = $('c' + i)
+    el.style.opacity = 0.35 + 0.65 * prog(t, 3.0 + i * 0.05, 3.4 + i * 0.05)
+    el.className = 'chip' + (t >= a && t < b ? ' busy' : '')
+    const v = $('cv' + i)
+    if (t >= b) { v.className = calls[i]; v.textContent = calls[i] === 'NONE' ? 'NO TRADE' : calls[i] }
+    else { v.className = ''; v.textContent = t >= a ? 'SCANNING' : '·' }
+  })
+  $('gsub').style.opacity = prog(t, 6.2, 6.7)
+
+  $('s3').style.opacity = window_(t, 7.6, 12.6)
+  drawChart($('chart'), candles, Math.round(candles.length * prog(t, 7.8, 8.8)), {
+    W: 920, H: 560, range: [stop - 0.0015, target + 0.0015],
+    levels: [
+      { v: target, col: '#22c55e', label: 'Take profit', left: false, p: prog(t, 9.0, 9.6) },
+      { v: entry, col: '#60a5fa', label: 'Entry', left: true, p: prog(t, 8.8, 9.4) },
+      { v: stop, col: '#ef4444', label: 'Stop loss', left: false, p: prog(t, 9.2, 9.8) },
+    ],
+  })
+  const pc = prog(t, 9.8, 10.4)
+  $('plan3').style.opacity = pc; $('plan3').style.transform = `translateY(${(1 - pc) * 60}px)`
+  $('placed').style.opacity = prog(t, 10.9, 11.4)
+
+  $('s4').style.opacity = window_(t, 12.3, 15.9)
+  rows.forEach((r, i) => {
+    const k = prog(t, 12.5 + i * 0.22, 12.9 + i * 0.22)
+    $('r' + i).style.opacity = k; $('r' + i).style.transform = `translateX(${(1 - k) * 80}px)`
+    const at = 13.6 + i * 0.35, done = t >= at && r[3] !== 'open'
+    $('q' + i).className = 'pill ' + (done ? r[3] : 'open'); $('q' + i).textContent = done ? r[4] : 'Open'
+    $('q' + i).style.transform = `scale(${done ? 1 + 0.25 * (1 - prog(t, at, at + 0.4)) : 1})`
+  })
+  $('lsub').style.opacity = prog(t, 14.6, 15.1)
+
+  $('s5').style.opacity = window_(t, 15.6, 17.9)
+  ctaRender(t, 17.6)
+}
+window.render(0)
+</script>
+</body></html>

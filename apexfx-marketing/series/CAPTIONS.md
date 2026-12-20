@@ -64,6 +64,12 @@ Does your trading AI ever check if it was right? ApexFX scores every call agains
 
 #forex #ai #machinelearning #tradingai #xauusd #forextrader #daytrading
 
+## 11. "Autopilot" (`out/apexfx-11-autopilot.mp4`)
+
+I gave my trading AI its own demo account. It scans 11 markets on 15m, 1h and 4h charts, makes its own calls, and every single result goes on a public scoreboard. Wins and losses. Practice money only: this is the AI building a track record in the open. Follow to watch it.
+
+#forex #tradingai #ai #algotrading #forextrader #demoaccount #daytrading
+
 ## Pinned comment (every video)
 
 AI-generated analysis for education, not financial advice. CFDs are complex and high-risk; you can lose money rapidly due to leverage.

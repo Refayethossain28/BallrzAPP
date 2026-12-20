@@ -1,6 +1,6 @@
 # ApexFX TikTok series
 
-Ten 20-second 1080×1920 videos in the same style as `../tiktok-promo`.
+Eleven 20-second 1080×1920 videos in the same style as `../tiktok-promo`.
 Finished files are in `out/`. Captions and hashtags are in `CAPTIONS.md`.
 
 ## Rebuild
@@ -14,5 +14,5 @@ ffmpeg -framerate 30 -i frames/01-sell-gold/f%04d.png -i music/01.wav -shortest 
 ```
 
 Music (`--transpose`, `--seed`): 01 −2/11, 02 2/23, 03 −4/37, 04 0/41, 05 3/53,
-06 −1/67, 07 −3/83, 08 −5/97, 09 2/109, 10 4/131.
+06 −1/67, 07 −3/83, 08 −5/97, 09 2/109, 10 4/131, 11 −2/149.
 `node render.cjs <page> stills 1.5 8.5` saves single frames to `stills/` for checking.
