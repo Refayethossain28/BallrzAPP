@@ -22,7 +22,22 @@ export interface DiaryStats {
   closed: DiaryTrade[]      // trades closed since the last diary, newest first
   opened: number            // trades opened since the last diary
   charts: number            // charts the autopilot analysed today
+  events?: DiaryEvents      // what the autopilot did today, for the "what happened" line
 }
+
+// Counted by the autopilot through the day (src/server/autopilot.ts).
+export interface DiaryEvents {
+  calls?: number            // BUY/SELL calls (the rest of `charts` were "no trade")
+  sameBet?: number          // trades skipped: too many open on one currency already
+  sameBetWhat?: string      // e.g. 'the US dollar going up'
+  lowConfidence?: number    // trades skipped: the AI wasn't confident enough
+}
+
+// One notable thing about the day, if there was one. Picked in this order:
+// trades skipped to avoid stacking one bet, the biggest result of a day with
+// several closed trades, calls skipped for low confidence, how many charts
+// it passed on. Everything comes straight from the numbers.
+export interface DiaryNote { screen: string; spoken: string }
 
 export interface DiaryLine { start: number; cap: number; text: string }
 
@@ -141,6 +156,54 @@ export function summary(s: DiaryStats) {
   return { change, changePct: s.startBalance ? change / s.startBalance * 100 : 0, todayPL, wins, losses }
 }
 
+const SAY: Record<string, string> = {
+  USD: 'dollar', EUR: 'euro', GBP: 'pound', JPY: 'yen', CHF: 'franc', AUD: 'aussie', NZD: 'kiwi', CAD: 'loonie', XAU: 'gold',
+}
+// 'EUR/USD' → 'euro dollar', 'XAU/USD' → 'gold', for the voice.
+export function sayPair(instrument: string): string {
+  const [a, b] = instrument.split('/')
+  if (a === 'XAU') return 'gold'
+  return a && b && SAY[a] && SAY[b] ? `${SAY[a]} ${SAY[b]}` : instrument
+}
+
+export function todayNote(s: DiaryStats): DiaryNote | null {
+  const e = s.events ?? {}
+  const n = (x: number | undefined) => Math.max(0, Math.round(Number(x) || 0))
+  const sameBet = n(e.sameBet), low = n(e.lowConfidence), calls = n(e.calls)
+  if (sameBet) {
+    return {
+      screen: `${sameBet} trade${sameBet === 1 ? '' : 's'} skipped: too much already riding on ${e.sameBetWhat || 'one currency'}`,
+      spoken: `${cap(plural(sameBet, 'trade'))} skipped, to avoid piling onto one bet.`,
+    }
+  }
+  if (s.closed.length >= 2) {
+    const top = [...s.closed].sort((a, b) => Math.abs(b.pl) - Math.abs(a.pl))[0]
+    if (Math.abs(top.pl) >= 1) {
+      const win = top.pl > 0
+      return {
+        screen: `Biggest ${win ? 'win' : 'loss'}: ${top.instrument} ${top.side}, ${fmtSigned(top.pl, s.currency)}`,
+        spoken: `Biggest ${win ? 'win' : 'loss'}: ${sayPair(top.instrument)}, ${spokenMoney(top.pl, s.currency)}.`,
+      }
+    }
+  }
+  if (low) {
+    return {
+      screen: `${low} call${low === 1 ? '' : 's'} skipped: the AI wasn’t confident enough`,
+      spoken: `${cap(plural(low, 'call'))} skipped. It wasn't sure enough.`,
+    }
+  }
+  if (s.charts >= 5 && e.calls !== undefined && calls < s.charts) {
+    const no = s.charts - calls
+    return {
+      screen: `It said “no trade” on ${no} of ${s.charts} charts`,
+      // Big counts are a mouthful: say them as a percentage.
+      spoken: s.charts > 30 ? `It said no trade on ${numberWords(Math.round(no / s.charts * 100))} percent of the charts.`
+        : `It said no trade on ${numberWords(no)} of ${numberWords(s.charts)} charts.`,
+    }
+  }
+  return null
+}
+
 // ── Script ───────────────────────────────────────────────────────────────
 
 const plural = (n: number, one: string, many = one + 's') => `${numberWords(n)} ${n === 1 ? one : many}`
@@ -175,7 +238,11 @@ export function diaryLines(s: DiaryStats): DiaryLine[] {
   }
   at(S.today, today)
 
-  at(S.open, s.openTrades ? `${cap(plural(s.openTrades, 'trade'))} still open going into tomorrow.` : 'No trades left open overnight.')
+  // The open-trade count is on screen either way; a notable moment of the
+  // day, if there was one, gets the voice instead.
+  const note = todayNote(s)
+  at(S.open, note ? note.spoken
+    : s.openTrades ? `${cap(plural(s.openTrades, 'trade'))} still open going into tomorrow.` : 'No trades left open overnight.')
   at(S.outro, s.day < 30 ? 'Up or down after thirty days?' : 'Every day posted. Wins and losses.')
   at(S.cta, `Follow for day ${numberWords(s.nextDay)}.`, 0.3)
   return lines
@@ -194,6 +261,7 @@ export function diaryCaption(s: DiaryStats): string {
     `Day ${s.day} of letting an AI trade a ${start} account.`,
     `Balance: ${fmtMoney(s.balance, s.currency)} (${fmtSigned(change, s.currency)} since day 1).`,
     today,
+    ...(todayNote(s) ? [`Also today: ${todayNote(s)!.screen}.`] : []),
     'The AI picks every trade, I don’t touch them, and every loss gets posted too.',
     `Follow for Day ${s.nextDay}.`,
     '',

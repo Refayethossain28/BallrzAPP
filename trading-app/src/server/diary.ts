@@ -1,7 +1,7 @@
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
 import { adminDb } from './admin'
 import { getAccount, getTrade, oandaConfigured } from './oanda'
-import { diaryCaption, diaryLines, dayNumber, isDate, nextWeekday, type DiaryLine, type DiaryStats, type DiaryTrade } from '@/lib/diary'
+import { diaryCaption, diaryLines, dayNumber, isDate, nextWeekday, type DiaryEvents, type DiaryLine, type DiaryStats, type DiaryTrade } from '@/lib/diary'
 
 // The AI trading diary (see src/lib/diary.ts). Once each weekday evening the
 // voice function (functions-voice/) asks /api/diary/snapshot for the day's
@@ -102,12 +102,20 @@ export async function takeDiarySnapshot(): Promise<DiaryDoc> {
   const prev = await db.collection(COL).where('date', '<', date).orderBy('date', 'desc').limit(1).get()
   const since = prev.empty ? Date.parse(`${date}T00:00:00Z`) : Number(prev.docs[0].data().takenAt)
   const { closed, opened } = await tradesSince(since)
-  const charts = Number((await db.collection('apexfx_trading').doc(`autopilot-day-${date}`).get()).data()?.scans ?? 0)
+  const ap = (await db.collection('apexfx_trading').doc(`autopilot-day-${date}`).get()).data() ?? {}
+  const charts = Number(ap.scans ?? 0)
+  const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined)
+  const events: DiaryEvents = {
+    ...(num(ap.calls) !== undefined ? { calls: num(ap.calls) } : {}),
+    ...(num(ap.sameBet) ? { sameBet: num(ap.sameBet) } : {}),
+    ...(num(ap.sameBet) && typeof ap.sameBetWhat === 'string' ? { sameBetWhat: ap.sameBetWhat } : {}),
+    ...(num(ap.lowConfidence) ? { lowConfidence: num(ap.lowConfidence) } : {}),
+  }
 
   const day = dayNumber(startDate, date)
   const stats: DiaryStats = {
     date, day, nextDay: dayNumber(startDate, nextWeekday(date)), currency: account.currency,
-    startBalance, balance: account.balance, openTrades: account.openTradeCount, closed, opened, charts,
+    startBalance, balance: account.balance, openTrades: account.openTradeCount, closed, opened, charts, events,
   }
   const lines = diaryLines(stats)
   const ref = db.collection(COL).doc(date)

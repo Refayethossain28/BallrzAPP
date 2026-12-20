@@ -49,7 +49,7 @@ const LIB = new URL('../src/lib/', import.meta.url).pathname
   assert.equal(lines[0].text, 'Day two of letting an AI trade a hundred grand.')
   assert.equal(lines[1].text, 'The account is up twelve hundred pounds since day one.')
   assert.equal(lines[2].text, 'Three trades closed. Two wins, one loss. Up twelve hundred pounds today.')
-  assert.equal(lines[3].text, 'Two trades still open going into tomorrow.')
+  assert.equal(lines[3].text, 'Biggest win: gold, nine hundred and ninety pounds.') // the day's notable moment
   assert.equal(lines[4].text, 'Up or down after thirty days?')
   assert.equal(lines[5].text, 'Follow for day three.')
   // Every line sits inside its scene and the lines don't overlap.
@@ -71,6 +71,28 @@ const LIB = new URL('../src/lib/', import.meta.url).pathname
   assert.match(D.diaryLines({ ...base, closed: [1, 2, 3].map(() => ({ instrument: 'X', side: 'BUY', pl: -5 })) })[2].text, /All three were losses\./)
   assert.match(D.diaryLines({ ...base, closed: [{ instrument: 'X', side: 'BUY', pl: -5 }] })[2].text, /closed\. A loss\./)
   assert.equal(D.diaryLines({ ...base, day: 31, nextDay: 32 })[4].text, 'Every day posted. Wins and losses.')
+
+  // "What happened today": one notable moment, else the open-trade line.
+  assert.equal(D.diaryLines({ ...base, closed: [s.closed[0]] })[3].text, 'Two trades still open going into tomorrow.')
+  assert.equal(D.sayPair('EUR/USD'), 'euro dollar'); assert.equal(D.sayPair('XAU/USD'), 'gold'); assert.equal(D.sayPair('ABC'), 'ABC')
+  let note = D.todayNote({ ...s, events: { sameBet: 2, sameBetWhat: 'the US dollar going up', lowConfidence: 3 } })
+  assert.equal(note.screen, '2 trades skipped: too much already riding on the US dollar going up')
+  assert.equal(note.spoken, 'Two trades skipped, to avoid piling onto one bet.')
+  note = D.todayNote({ ...base, closed: [{ instrument: 'EUR/USD', side: 'SELL', pl: -310.4 }, { instrument: 'GBP/USD', side: 'BUY', pl: 120 }] })
+  assert.equal(note.screen, 'Biggest loss: EUR/USD SELL, −£310.40')
+  assert.equal(note.spoken, 'Biggest loss: euro dollar, three hundred and ten pounds.')
+  assert.equal(D.todayNote({ ...base, events: { lowConfidence: 1 } }).spoken, 'One call skipped. It wasn\'t sure enough.')
+  note = D.todayNote({ ...base, charts: 48, events: { calls: 6 } })
+  assert.equal(note.screen, 'It said “no trade” on 42 of 48 charts')
+  assert.equal(note.spoken, 'It said no trade on eighty-eight percent of the charts.')
+  assert.equal(D.todayNote({ ...base, charts: 20, events: { calls: 2 } }).spoken, 'It said no trade on eighteen of twenty charts.')
+  assert.equal(D.todayNote({ ...base, charts: 48 }), null)           // older days: no call count, no note
+  assert.equal(D.todayNote({ ...base, charts: 3, events: { calls: 0 } }), null)
+  assert.equal(D.todayNote(base), null)
+  assert.match(D.diaryCaption({ ...base, events: { lowConfidence: 2 } }), /Also today: 2 calls skipped: the AI wasn’t confident enough\./)
+  // Every possible note fits its slot when spoken at up to 1.5x: keep them short.
+  for (const n of [D.todayNote({ ...s, events: { sameBet: 12, sameBetWhat: 'the Australian dollar going down' } }),
+    D.todayNote({ ...base, charts: 777, events: { calls: 12 } })]) assert.ok(n.spoken.split(' ').length <= 14, n.spoken)
 
   // Caption: real numbers, demo label, losses shown.
   const cap = D.diaryCaption(s)
