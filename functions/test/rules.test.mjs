@@ -340,3 +340,19 @@ test('vaultRails: the payee directory is not client-readable or enumerable', asy
   await assertFails(getDocs(collection(client('bob'), 'vaultRails')));
   await assertFails(setDoc(doc(client('bob'), 'vaultRails/040101-12345678'), { uid: 'bob' })); // no hijack
 });
+
+test('repeat journeys: a client can ask for and stop their own, but not restart or steer one', async () => {
+  await assertSucceeds(setDoc(doc(client('client-a'), 'recurring_bookings/b1'),
+    { clientId: 'client-a', sourceBookingId: 'b1', freq: 'weekly', active: true }));
+  await assertFails(setDoc(doc(client('client-a'), 'recurring_bookings/b2'),
+    { clientId: 'client-b', sourceBookingId: 'b2', freq: 'weekly', active: true }));
+  await assertFails(getDoc(doc(client('client-b'), 'recurring_bookings/b1')));
+  // Only the server moves the schedule on.
+  await assertFails(updateDoc(doc(client('client-a'), 'recurring_bookings/b1'), { lastDate: '2030-01-01' }));
+  await assertFails(updateDoc(doc(client('client-a'), 'recurring_bookings/b1'), { sourceBookingId: 'other' }));
+  await assertFails(updateDoc(doc(client('client-b'), 'recurring_bookings/b1'), { active: false }));
+  await assertSucceeds(updateDoc(doc(client('client-a'), 'recurring_bookings/b1'), { active: false, stoppedReason: 'Stopped by you' }));
+  // A stopped series stays stopped.
+  await assertFails(updateDoc(doc(client('client-a'), 'recurring_bookings/b1'), { active: true }));
+  await assertSucceeds(updateDoc(doc(admin(), 'recurring_bookings/b1'), { active: true }));
+});

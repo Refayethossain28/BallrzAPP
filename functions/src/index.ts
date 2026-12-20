@@ -61,6 +61,8 @@ import {
   cleanDriverInvite,
   jobAlertRecipients, jobAlertMessage, type AlertDriver, type AlertJob,
   inQuietHours, localMinutes, marketTimeZone,
+  REPEAT_MAX_FAILURES, isRepeatFreq, nextRepeatDate, upcomingRepeatDate, repeatDue, repeatRef,
+  repeatSourceProblem, repeatBookingPayload, repeatWhen,
 } from './logic.js';
 
 /**
@@ -678,6 +680,7 @@ async function settleConvoyCoverage(convoyId: string, clientId: string): Promise
 async function chargeSavedCard(
   stripe: Stripe, b: Booking, card: { customer: string; paymentMethod: string },
   amount: number, manual: boolean, idempotencyKey: string,
+  extraMetadata: Record<string, string> = {},
 ): Promise<Stripe.PaymentIntent> {
   return stripe.paymentIntents.create(
     {
@@ -687,7 +690,7 @@ async function chargeSavedCard(
       payment_method_types: ['card'],
       off_session: true, confirm: true,
       ...(manual ? { capture_method: 'manual' as const } : {}),
-      metadata: { uid: String(b.clientId || ''), bookingRef: String(b.ref || ''), kind: STRIPE_BOOKING_METADATA_KIND },
+      metadata: { ...extraMetadata, uid: String(b.clientId || ''), bookingRef: String(b.ref || ''), kind: STRIPE_BOOKING_METADATA_KIND },
       description: `ApexVIP ${b.ref || ''}`,
     },
     { idempotencyKey },
@@ -864,6 +867,131 @@ export const authorizeSavedCards = onSchedule(
     }
   }
 );
+
+// ── Repeat journeys ─────────────────────────────────────────────────────────
+// Hourly: book each active repeat REPEAT_BOOK_AHEAD_HOURS before its pickup.
+// The card that paid for the first journey is held for the fare first, and the
+// booking is then written carrying that hold, so onBookingCreated checks and
+// dispatches it like any other card booking. A decline skips that date and
+// tells the client and the team; REPEAT_MAX_FAILURES in a row stops the series.
+// Schedules live in recurring_bookings/{first booking id}; the client can only
+// stop one (firestore.rules).
+export const bookRepeatJourneys = onSchedule(
+  { schedule: 'every 60 minutes', timeZone: 'Europe/London', secrets: [STRIPE_SECRET_KEY, SENDGRID_API_KEY], region: 'us-central1' },
+  async () => {
+    const stripe = stripeClient();
+    if (!stripe) return;
+    const db = admin.firestore();
+    const now = new Date();
+    const schedules = await db.collection('recurring_bookings').where('active', '==', true).get();
+    if (schedules.empty) return;
+    const bounds = await fareBounds();
+    for (const doc of schedules.docs) {
+      try {
+        await bookRepeat(stripe, doc, now, bounds);
+      } catch (err) {
+        logger.error('repeat journey', { schedule: doc.id, err: errMessage(err) });
+      }
+    }
+  }
+);
+
+async function bookRepeat(
+  stripe: Stripe, doc: admin.firestore.QueryDocumentSnapshot, now: Date,
+  bounds: { floor: number; ceiling: number },
+): Promise<void> {
+  const db = admin.firestore();
+  const ts = admin.firestore.FieldValue.serverTimestamp();
+  const r = doc.data() as Record<string, unknown>;
+  // Schedules saved by older app versions name no first journey: nothing to book from.
+  if (!isRepeatFreq(r.freq) || typeof r.sourceBookingId !== 'string' || !r.sourceBookingId) return;
+  const freq = r.freq;
+  const srcSnap = await db.doc(`bookings/${r.sourceBookingId}`).get();
+  const b = srcSnap.exists ? (srcSnap.data() as Record<string, unknown>) : null;
+  const stop = (reason: string) => doc.ref.set({ active: false, stoppedReason: reason, stoppedAt: ts }, { merge: true });
+  const problem = repeatSourceProblem(b, r.clientId);
+  if (problem === 'wait') return;
+  if (problem || !b) { await stop(problem); return; }
+
+  const firstDate = String(b.date);
+  const time = String(b.time).trim();
+  const anchorDay = Number(firstDate.slice(8, 10));
+  // Never before the first journey, whatever the schedule says.
+  const last = typeof r.lastDate === 'string' && r.lastDate > firstDate ? r.lastDate : firstDate;
+  const date = upcomingRepeatDate(freq, last, time, now, anchorDay);
+  if (!date) { await stop('The first journey has no date to repeat from.'); return; }
+  if (r.nextDate !== date) await doc.ref.set({ nextDate: date }, { merge: true });
+  if (!repeatDue(date, time, now)) return;
+
+  const clientId = String(b.clientId);
+  const clientEmail = String(b.clientEmail || '');
+  const when = repeatWhen(date, time);
+  const ref = repeatRef(b.ref, date);
+  const advance = (extra: Record<string, unknown>) => doc.ref.set(
+    { lastDate: date, nextDate: nextRepeatDate(freq, date, anchorDay), ...extra }, { merge: true });
+  const bookingId = `repeat_${doc.id}_${date}`;
+  const bookingDoc = db.doc(`bookings/${bookingId}`);
+  if ((await bookingDoc.get()).exists) { await advance({ lastBookingId: bookingId }); return; }
+
+  const payload = repeatBookingPayload(b, date, ref, doc.id);
+  const fare = Number(payload.price) || 0;
+  if (fare < bounds.floor || fare > bounds.ceiling) {
+    await stop(`The fare of £${fare} is outside the current price range.`);
+    const text = `Your repeat journeys have stopped because our prices have changed. Book again in the app to see the new fare.`;
+    await Promise.all([
+      sendPush(clientId, 'Repeat journeys stopped', text, { screen: 'trips' }),
+      sendEmail(clientEmail, 'Repeat journeys stopped', text),
+    ].map((p) => p.catch(() => {})));
+    return;
+  }
+
+  const card = { customer: String(b.stripeCustomerId), paymentMethod: String(b.stripePaymentMethodId) };
+  let pi: Stripe.PaymentIntent | null = null;
+  let reason = '';
+  try {
+    pi = await chargeSavedCard(stripe, payload as Booking, card, Math.round(fare * 100), true,
+      `apexvip_repeat_${bookingId}_${card.paymentMethod}`, { date, time });
+    if (pi.status !== 'requires_capture') reason = `Authorization ${pi.status}`;
+  } catch (err) {
+    reason = errMessage(err).slice(0, 200);
+  }
+  if (reason || !pi) {
+    // A hold that needs the client present (3D Secure) is no use unattended.
+    if (pi && pi.status !== 'canceled') await stripe.paymentIntents.cancel(pi.id).catch(() => {});
+    const failures = (Number(r.failures) || 0) + 1;
+    const ended = failures >= REPEAT_MAX_FAILURES;
+    await advance({
+      failures, lastError: reason || 'No authorization',
+      ...(ended ? { active: false, stoppedReason: 'The card was declined twice in a row.', stoppedAt: ts } : {}),
+    });
+    logger.warn('repeat journey not booked', { schedule: doc.id, date, reason });
+    const text = ended
+      ? `We couldn't take payment for your repeat journey on ${when}, so it isn't booked and your repeats have stopped. Book again in the app to start them with another card.`
+      : `We couldn't take payment for your repeat journey on ${when}, so that one isn't booked. Book it in the app if you still need it. Your later repeats are unchanged.`;
+    await Promise.all([
+      sendPush(clientId, 'Repeat journey not booked', text, { ref, screen: 'trips' }),
+      sendEmail(clientEmail, 'Repeat journey not booked', text),
+      sendEmail(OPS_EMAIL, `Repeat journey not booked — ${ref}`,
+        `${ref} (${when}) for ${String(b.clientName || clientId)}: ${reason}.${ended ? ' The series has stopped.' : ''}`),
+    ].map((p) => p.catch(() => {})));
+    return;
+  }
+
+  try {
+    await bookingDoc.create({ ...payload, stripePaymentIntentId: pi.id, createdAt: ts });
+  } catch (err) {
+    // create() fails if another run wrote it first; that booking stands.
+    if (!(await bookingDoc.get()).exists) {
+      await stripe.paymentIntents.cancel(pi.id).catch(() => {});
+      throw err;
+    }
+  }
+  await advance({ lastBookingId: bookingId, lastBookedAt: ts, failures: 0, lastError: null });
+  const where = String(b.pickup || b.airport || '');
+  await sendPush(clientId, 'Repeat journey booked',
+    `Your journey on ${when}${where ? ` from ${where}` : ''} is booked. £${fare} is held on your card.`,
+    { ref, screen: 'trips' }).catch(() => {});
+}
 
 // ADMIN ONLY: money moves out of (or into) the business here, so ownership is
 // not enough. Each click sends its own idempotencyKey, so a deliberate repeat

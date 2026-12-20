@@ -1563,6 +1563,12 @@ const esc=(typeof ApexEngine!=='undefined'&&ApexEngine.escapeHtml)||(x=>String(x
 
 // Real bookings only — populated live from Firestore for the signed-in client.
 let TRIPS = [];
+// Repeat journeys (recurring_bookings): the client's active schedules. The
+// server books each one 3 days ahead on the card the first journey was paid
+// with (bookRepeatJourneys); the app asks for them and can stop them.
+let REPEATS = [];
+const REPEAT_FREQ={'Every week':'weekly','Weekdays':'weekdays','Monthly':'monthly'};
+const REPEAT_LABEL={weekly:'Every week',weekdays:'Every weekday',monthly:'Every month'};
 
 const NOTIFS = []; // populated in-session from real booking events only
 
@@ -1913,6 +1919,22 @@ function _pastTrips(){ return TRIPS.filter(t=>t.status==='completed'||t.status==
 function _filteredPastTrips(){
   const mk=state._tripsMonth||'all';
   return _pastTrips().filter(t=>mk==='all'||_tripMonthKey(t.date)===mk);
+}
+function _repeatDay(ymd){
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd||'');
+  return m?new Date(+m[1],+m[2]-1,+m[3]).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}):String(ymd||'');
+}
+async function stopRepeat(id){
+  state._stopRepeatId=null;
+  const r=REPEATS.find(x=>x.id===id);
+  if(!r||!FIREBASE_ENABLED||!auth.currentUser){render();return;}
+  try{
+    await db.collection('recurring_bookings').doc(id).update({active:false,stoppedAt:firebase.firestore.FieldValue.serverTimestamp(),stoppedReason:'Stopped by you'});
+    REPEATS=REPEATS.filter(x=>x.id!==id);
+    track('repeat_stopped',{freq:r.freq,src:'client'});
+    showToast('Repeats stopped','success');
+  }catch(e){ reportError(e,'stop-repeat'); showToast('Could not stop the repeats. Check your connection and try again.','error'); }
+  render();
 }
 // Share (or copy) a plain-text expense summary of the filtered month — the
 // exact thing a PA forwards to accounts.
@@ -2381,27 +2403,26 @@ async function applyModifyBooking() {
   render();
 }
 
-async function saveRecurringBooking() {
+// A repeat asked for in the concierge chat opens the booking form with Repeat
+// switched on: the first journey is booked and paid for like any other, and
+// the server books the repeats from it (bookRepeatJourneys).
+function recurringText(p) {
+  if (typeof p === 'string') return p.charAt(0).toUpperCase() + p.slice(1);
+  if (p && typeof p === 'object') return [p.dayOfWeek ? 'Every ' + p.dayOfWeek : '', p.time ? 'at ' + p.time : ''].filter(Boolean).join(' ');
+  return 'A repeating journey';
+}
+function saveRecurringBooking() {
   const r = state._pendingRecurring;
   if (!r) return;
-  if (!FIREBASE_ENABLED) { CONCIERGE_MSGS.push({ role:'system', content:'✓ Noted (demo mode).' }); state._pendingRecurring=null; render(); return; }
-  if (!auth.currentUser) { state._pendingScreen='concierge-chat'; go('login'); return; }
-  try {
-    await db.collection('recurring_bookings').add({
-      clientId: auth.currentUser.uid,
-      serviceType: r.serviceType||'airport',
-      pickup: r.pickup||'', dropoff: r.dropoff||r.airport||'',
-      vehicle: r.vehicle||'S-Class',
-      pattern: r.recurringPattern,
-      active: true,
-      createdAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    CONCIERGE_MSGS.push({ role:'system', content:`Recurring booking set for every ${r.recurringPattern.dayOfWeek} at ${r.recurringPattern.time}.` });
-  } catch(e) {
-    CONCIERGE_MSGS.push({ role:'assistant', content:'Could not save recurring booking — please contact us.' });
-  }
+  const p = r.recurringPattern;
+  const txt = recurringText(p).toLowerCase();
+  state._recurring = true;
+  state._recurringFreq = /weekday|mon(day)?\s*(to|-|–)\s*fri/.test(txt) ? 'Weekdays' : /month/.test(txt) ? 'Monthly' : 'Every week';
+  const t = /\b(\d{1,2}):(\d{2})\b/.exec(typeof p === 'string' ? p : (p && p.time) || '');
+  if (t && !state.booking.time) state.booking.time = t[1].padStart(2, '0') + ':' + t[2];
   state._pendingRecurring = null;
-  render();
+  state._conciergeParsed = null;
+  openBook(BOOK_SERVICES.includes(state.booking.serviceType) ? state.booking.serviceType : 'point', { focus: 'dt' });
 }
 
 async function applyFlightUpdate() {
@@ -4336,14 +4357,14 @@ book: () => {
           <button id="promo_btn" type="button" onclick="applyPromo()" ${_voucherBusy?'disabled':''} style="background:var(--surface-2);border:1px solid var(--border);color:var(--fg);padding:0 18px;border-radius:12px;cursor:pointer;font-weight:600;font-size:14px;white-space:nowrap;font-family:inherit">${_voucherBusy?'Checking…':'Apply'}</button>
         </div>`}
       </div>
-      <div class="opt-row">
+      ${bk.vehicleId==='vClassMulti'?'':`<div class="opt-row">
         <div class="opt-head">
-          <div><div class="opt-t">Repeat this journey</div><div class="opt-s">${state._recurring?freq+'. Cancel any time from Trips.':'Book the same trip on a schedule'}</div></div>
+          <div><div class="opt-t">Repeat this journey</div><div class="opt-s">${state._recurring?'Same fare each time, on the card you pay with today. Each one is booked 3 days before. Stop any time in Trips.':'Book the same trip on a schedule'}</div></div>
           <button type="button" class="tgl${state._recurring?' on':''}" role="switch" aria-checked="${!!state._recurring}" aria-label="Repeat this journey" onclick="state._recurring=!state._recurring;render()"></button>
         </div>
         ${state._recurring?`
         <div class="chips" style="margin-top:12px">${['Every week','Weekdays','Monthly'].map(opt=>`<button type="button" class="chip${freq===opt?' on':''}" aria-pressed="${freq===opt}" onclick="state._recurringFreq='${opt}';render()">${opt}</button>`).join('')}</div>`:''}
-      </div>
+      </div>`}
     </div>
   </div>
   <div style="height:90px"></div>
@@ -4605,6 +4626,19 @@ trips: () => {
     </div>`:''}
   </div>
   <div style="padding:0 22px;flex:1" class="scroll">
+    ${tab==='upcoming'&&REPEATS.length?`
+    <div style="margin-bottom:18px">
+      <div class="section-label" style="margin-bottom:10px">Repeating</div>
+      ${REPEATS.map(r=>`<div class="card" style="padding:14px 16px;margin-bottom:8px;display:flex;align-items:center;gap:12px">
+        <div style="color:var(--gold);flex-shrink:0;display:flex">${lineIcon('repeat',20)}</div>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:14px;font-weight:700">${esc(REPEAT_LABEL[r.freq])}${r.time?' at '+esc(r.time):''}</div>
+          <div style="font-size:12.5px;color:var(--fg-3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.pickup||'')}${r.dropoff?' to '+esc(r.dropoff):''}</div>
+          <div style="font-size:12px;color:var(--fg-4);margin-top:2px">${r.nextDate?'Next on '+esc(_repeatDay(r.nextDate))+', booked 3 days before':'Each one is booked 3 days before'}</div>
+        </div>
+        <button onclick="state._stopRepeatId='${esc(r.id)}';render()" style="flex-shrink:0;background:var(--surface-2);border:1px solid var(--border);color:var(--fg);padding:7px 12px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">Stop</button>
+      </div>`).join('')}
+    </div>`:''}
     ${list.length===0?`<div style="text-align:center;padding:72px 20px;animation:fadeUp .5s var(--ease-spring) both">
       <div style="width:76px;height:76px;border-radius:50%;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;margin:0 auto 22px;color:var(--fg-3)">
         ${tab==='upcoming'?lineIcon('car',30):lineIcon('clock',30)}
@@ -4634,7 +4668,7 @@ trips: () => {
           <div style="font-size:14px;color:var(--fg-3)">${t.dropoff}</div>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px">
-          <span style="color:var(--fg-3)">${t.vehicle}${t.convoyVan?` <span style="color:var(--gold);font-size:11px;font-weight:700">· Van ${t.convoyVan} of ${t.convoySize}</span>`:''}</span>
+          <span style="color:var(--fg-3)">${t.vehicle}${t.repeat?` <span style="color:var(--gold);font-size:11px;font-weight:700">Repeat</span>`:''}${t.convoyVan?` <span style="color:var(--gold);font-size:11px;font-weight:700">· Van ${t.convoyVan} of ${t.convoySize}</span>`:''}</span>
           <div style="display:flex;align-items:center;gap:8px">
             ${t.status==='completed'&&!t.myRating?`<button onclick="event.stopPropagation();state._rateTrip=TRIPS.find(x=>x.id==='${t.id}');state._rateStars=5;state._rateOpen=true;render()" style="background:var(--gold-3,rgba(200,169,126,.12));border:1px solid var(--gold-2,rgba(200,169,126,.3));color:var(--gold,#C8A97E);padding:6px 12px;border-radius:10px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit">★ Rate</button>`:''}
             ${t.status==='completed'&&t.myRating?`<span style="color:var(--gold,#C8A97E);font-size:12px;letter-spacing:1px">${'★'.repeat(Math.round(t.myRating))}</span>`:''}
@@ -4647,6 +4681,15 @@ trips: () => {
     }).join('')}
     <div style="height:120px"></div>
   </div>
+  ${state._stopRepeatId ? `
+<div style="position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:500;display:flex;align-items:flex-end;justify-content:center" onclick="state._stopRepeatId=null;render()">
+  <div style="background:var(--bg);border-radius:24px 24px 0 0;border:1px solid var(--border);width:100%;max-width:480px;padding:28px;animation:slideUp .25s ease" onclick="event.stopPropagation()">
+    <div style="font-size:18px;font-weight:700;margin-bottom:6px">Stop repeating this journey?</div>
+    <div style="font-size:13px;color:var(--fg-3);margin-bottom:20px;line-height:1.6">No more repeats will be booked. Journeys already booked stay booked; you can cancel them below.</div>
+    <button onclick="stopRepeat(state._stopRepeatId)" class="btn" style="width:100%;padding:14px;background:#ef4444;border:none;border-radius:14px;color:#fff;font-size:15px;font-weight:700;cursor:pointer;margin-bottom:10px;font-family:inherit">Stop repeating</button>
+    <button onclick="state._stopRepeatId=null;render()" class="btn btn-glass" style="width:100%;padding:14px">Keep repeating</button>
+  </div>
+</div>` : ''}
   ${state._cancelOpen ? `
 <div style="position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:500;display:flex;align-items:flex-end;justify-content:center" onclick="state._cancelOpen=false;render()">
   <div style="background:var(--bg);border-radius:24px 24px 0 0;border:1px solid var(--border);width:100%;max-width:480px;padding:28px;animation:slideUp .25s ease" onclick="event.stopPropagation()">
@@ -5510,10 +5553,11 @@ profile: () => {
 
     ${state._pendingRecurring ? `
     <div style="align-self:stretch;background:var(--surface);border:1px solid rgba(212,168,67,.3);border-radius:14px;padding:14px 16px;margin-top:4px">
-      <div style="font-size:12px;color:var(--fg-4);margin-bottom:6px">Recurring booking</div>
-      <div style="font-size:15px;font-weight:700;margin-bottom:10px">Every ${state._pendingRecurring.recurringPattern?.dayOfWeek} at ${state._pendingRecurring.recurringPattern?.time}</div>
+      <div style="font-size:12px;color:var(--fg-4);margin-bottom:6px">Repeating journey</div>
+      <div style="font-size:15px;font-weight:700;margin-bottom:4px">${esc(recurringText(state._pendingRecurring.recurringPattern))}</div>
+      <div style="font-size:12.5px;color:var(--fg-3);margin-bottom:12px;line-height:1.5">Book and pay for the first journey by card. The repeats are booked from it, 3 days before each one.</div>
       <div style="display:flex;gap:8px">
-        <button class="btn btn-gold" style="flex:1;font-size:13px" onclick="saveRecurringBooking()">Set up</button>
+        <button class="btn btn-gold" style="flex:1;font-size:13px" onclick="saveRecurringBooking()">Book the first one</button>
         <button class="btn btn-glass" style="flex:1;font-size:13px" onclick="state._pendingRecurring=null;render()">Cancel</button>
       </div>
     </div>` : ''}
@@ -6876,10 +6920,24 @@ function resetConcierge(){
     commsPref:'proactive'
   };
 }
+// The plans typed on the Full day form become the brief's special
+// instructions: that is what the booking carries to the chauffeur (and to the
+// dispatch note). Re-typed plans replace them unless the client has since
+// written their own instructions on the brief.
+function carryDayPlans(){
+  const b=state.booking;
+  if(b.serviceType!=='day') return;
+  const n=String(b.notes||'').trim();
+  if(!n) return;
+  if(!b.concierge) resetConcierge();
+  const cur=String(b.concierge.instructions||'').trim();
+  if(!cur||cur===state._seededPlans){ b.concierge.instructions=n; state._seededPlans=n; }
+}
 function goSummary(){
   if(!state.booking.vehicleId) return;
   if(state.booking.serviceType==='day'){
     if(!state.booking.concierge) resetConcierge();
+    carryDayPlans();
     go('concierge-brief');
   } else {
     go('booking-summary');
@@ -7434,6 +7492,8 @@ async function confirmBooking(overrideRef, opts){
     state._coinRedeemed={ref,amount:_redeemed,want:_want};
   }
   if(strict&&FIREBASE_ENABLED&&!auth.currentUser) throw new Error('Signed out before the booking was saved');
+  carryDayPlans();
+  let _repeatNote = '';
   if(FIREBASE_ENABLED&&auth.currentUser){
     try{
       // Payload assembly is shared + unit-tested (payments/booking.ts);
@@ -7505,8 +7565,31 @@ async function confirmBooking(overrideRef, opts){
       // to avoid duplicates. The function checks dispatch mode before broadcasting.
       state._chatDocId = _bookingDoc.id;
       state.booking.id = _bookingDoc.id;
+      // Repeat this journey: a schedule the server books each repeat from, on
+      // the card this journey is paid with. Written after the booking, so a
+      // problem here never loses the journey itself.
+      if(state._recurring && !_isConvoy){
+        if(state._stripeIntent?.payment || state._stripeIntent?.setup){
+          try{
+            await db.collection('recurring_bookings').doc(_bookingDoc.id).set({
+              clientId: auth.currentUser.uid, sourceBookingId: _bookingDoc.id, sourceRef: ref,
+              freq: REPEAT_FREQ[state._recurringFreq] || 'weekly', active: true,
+              serviceLabel: svcLabel, pickup: state.booking.pickup || '',
+              dropoff: state.booking.dropoff || state.booking.airport || '',
+              time: state.booking.time || '', firstDate: state.booking.date || '',
+              vehicle: state.booking.vehicle || '',
+              createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            _repeatNote = 'set';
+          }catch(e){ reportError(e,'repeat-journey'); _repeatNote = 'failed'; }
+        } else {
+          _repeatNote = 'nocard';
+        }
+      }
     }catch(err){reportError(err,'confirm-booking');if(strict)throw err;}
   }
+  const _repeatFreq = state._recurringFreq || 'Every week';
+  state._recurring = false; state._recurringFreq = 'Every week';
   state._useApexCoin=false;state._coinRedeemed=null;
   // Coins asked for but not applied (the wallet call failed or the balance
   // moved): the fare was priced as if they had been, so say so plainly.
@@ -7536,6 +7619,9 @@ async function confirmBooking(overrideRef, opts){
     src:'client'
   });
   go('booking-confirmed');
+  if(_repeatNote==='set') setTimeout(()=>showToast(`${_repeatFreq==='Weekdays'?'Repeats every weekday':_repeatFreq==='Monthly'?'Repeats every month':'Repeats every week'}. Each one is booked 3 days before, and you can stop them in Trips.`,'success',6000),700);
+  else if(_repeatNote==='nocard') setTimeout(()=>showToast('Your journey is booked. Repeats need a card payment, so this one won\'t repeat.','info',7000),700);
+  else if(_repeatNote==='failed') setTimeout(()=>showToast('Your journey is booked, but the repeats couldn\'t be saved. Contact us and we\'ll set them up.','error',8000),700);
   if(_coinShort>0) setTimeout(()=>showToast(`We couldn't apply ${_coinShort} ApexCoin to this trip, so £${_coinShort} of the fare is still to pay. Your concierge will be in touch to arrange it.`,'error',9000),900);
 }
 // What the client pays before ApexCoin: the fare less any voucher. Worked out
@@ -7731,7 +7817,7 @@ if(FIREBASE_ENABLED){
     state._loginErr=_authErrorMsg(err);
     if(state.screen==='login') render();
   });
-  let _unsub=null;
+  let _unsub=null, _repeatUnsub=null;
   // Module-scoped so a re-auth (or account switch) can unsubscribe the previous
   // session's listener — declaring it inside the callback re-created it per
   // sign-in and orphaned the old listener forever.
@@ -7770,7 +7856,8 @@ if(FIREBASE_ENABLED){
               driver:esc(d.driverName||'TBA'),driverName:esc(d.driverName||''),driverId:d.driverId||null,rating:Number(d.driverRating)||4.9,
               myRating:d.rating||null,
               plate:esc(d.driverPlate||''),flight:esc(d.flight||''),
-              convoyVan:d.convoyVan||null,convoySize:d.convoySize||null,convoyTotal:Number(d.convoyTotal)||null
+              convoyVan:d.convoyVan||null,convoySize:d.convoySize||null,convoyTotal:Number(d.convoyTotal)||null,
+              repeat:!!d.repeatOf
             });
           });
           // "Track driver" on a trip follows THAT booking, whichever is newest.
@@ -7780,6 +7867,13 @@ if(FIREBASE_ENABLED){
           }
           if(['home','trips','active-trip'].includes(state.screen))render();
         },err=>reportError(err,'trips-listener'));
+      if(_repeatUnsub)_repeatUnsub();
+      _repeatUnsub=db.collection('recurring_bookings').where('clientId','==',user.uid).where('active','==',true)
+        .onSnapshot(snap=>{
+          // Schedules from older app versions name no first journey and are never booked.
+          REPEATS=snap.docs.map(d=>({id:d.id,...d.data()})).filter(r=>r.sourceBookingId&&REPEAT_LABEL[r.freq]);
+          if(state.screen==='trips')render();
+        },err=>reportError(err,'repeats-listener'));
       // Watch latest booking for real-time status
       function watchLatestBooking(){
         if(_statusUnsub){_statusUnsub();_statusUnsub=null;}
@@ -7874,6 +7968,8 @@ if(FIREBASE_ENABLED){
       musicSync();
       forgetStripeCheckout();
       if(_unsub){_unsub();_unsub=null;}
+      if(_repeatUnsub){_repeatUnsub();_repeatUnsub=null;}
+      REPEATS=[];
       if(state._coinUnsub){state._coinUnsub();state._coinUnsub=null;}
       if(state._coinTxUnsub){state._coinTxUnsub();state._coinTxUnsub=null;}
       state._coinLive=false;

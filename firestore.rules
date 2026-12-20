@@ -128,11 +128,18 @@ service cloud.firestore {
       }
     }
 
-    // Recurring bookings — owned by the client.
+    // Repeat journeys — the client asks for one and can stop it. The schedule
+    // (lastDate, nextDate, failures) is the server's to keep (bookRepeatJourneys),
+    // and it books each repeat only from the client's own verified card booking,
+    // so a client can't restart a stopped series or steer it by editing it.
     match /recurring_bookings/{id} {
       allow create: if signedIn() && request.resource.data.clientId == request.auth.uid;
-      allow read, update, delete: if isAdmin()
+      allow read, delete: if isAdmin()
         || (signedIn() && resource.data.clientId == request.auth.uid);
+      allow update: if isAdmin()
+        || (signedIn() && resource.data.clientId == request.auth.uid
+            && request.resource.data.active == false
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'stoppedAt', 'stoppedReason']));
     }
 
     // Pending payments — created and read by their owner only.
