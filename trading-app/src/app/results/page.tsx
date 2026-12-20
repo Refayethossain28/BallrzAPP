@@ -46,9 +46,6 @@ export default async function ResultsPage() {
               <p className="text-gray-400 text-xs">Results</p>
             </div>
           </Link>
-          <Link href="/screenshot" className="text-xs text-gray-400 hover:text-white transition-colors">
-            Analyzer →
-          </Link>
         </div>
       </header>
 

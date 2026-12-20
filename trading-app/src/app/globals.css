@@ -23,6 +23,11 @@ body {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* Pages with the bottom tab bar (BottomNav) leave room for it. */
+body.has-tabs {
+  padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+}
+
 /* Installed-PWA mode (black-translucent status bar): the iOS clock/battery
    bar overlays the page, so every sticky header pads itself down below it.
    In a normal browser tab the inset is 0 and nothing changes. */
