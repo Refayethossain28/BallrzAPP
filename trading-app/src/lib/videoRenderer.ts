@@ -360,9 +360,8 @@ function drawChartArea(g: CanvasRenderingContext2D, t: number, item: VideoItem, 
 
 // ── Music ─────────────────────────────────────────────────────────────────
 
-// Soft, slow electric-piano chords, kept quiet under the visuals.
-// Also used under the diary's voiceover (diaryRenderer.ts), quieter and longer.
-// Lounge piano jazz under every video: a swung trio (piano, walking bass,
+// Lounge piano jazz under every video (result videos, and the diary under
+// its voiceover): a swung trio (piano, walking bass,
 // brushes) synthesised from scratch (no samples) by lounge_jazz.py in
 // apexfx-marketing/tiktok-promo on the promo branch, so it is ours to use;
 // one take for a win and a darker key for a loss. 20 s each.
