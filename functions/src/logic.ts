@@ -627,6 +627,155 @@ export function lateCancelFeeMinor(authorizedMinor: number): number {
   return Math.round((Math.max(0, authorizedMinor) * LATE_CANCEL_FEE_PCT) / 100);
 }
 
+// ── Repeat journeys ──────────────────────────────────────────────────────────
+// A client can ask for a card-paid journey to repeat. Each repeat is booked
+// REPEAT_BOOK_AHEAD_HOURS before pickup, at the first journey's fare, with a
+// hold on the card that paid for it (see bookRepeatJourneys).
+
+export const REPEAT_FREQS = ['weekly', 'weekdays', 'monthly'] as const;
+export type RepeatFreq = (typeof REPEAT_FREQS)[number];
+/** Hours before pickup at which a repeat is booked and its card held. */
+export const REPEAT_BOOK_AHEAD_HOURS = 72;
+/** Declined repeats in a row before the series stops. */
+export const REPEAT_MAX_FAILURES = 2;
+
+export function isRepeatFreq(v: unknown): v is RepeatFreq {
+  return typeof v === 'string' && (REPEAT_FREQS as readonly string[]).includes(v);
+}
+
+function ymdUTC(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+function parseYmd(s: unknown): Date | null {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const d = new Date(`${s}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) || ymdUTC(d) !== s ? null : d;
+}
+
+/**
+ * The date after `from` in the series. Weekly adds seven days, weekdays skips
+ * Saturday and Sunday, and monthly keeps the first journey's day of the month
+ * (`anchorDay`), moved back to the last day of a shorter month.
+ */
+export function nextRepeatDate(freq: RepeatFreq, from: string, anchorDay?: number): string | null {
+  const d = parseYmd(from);
+  if (!d) return null;
+  if (freq === 'weekly') {
+    d.setUTCDate(d.getUTCDate() + 7);
+  } else if (freq === 'weekdays') {
+    do { d.setUTCDate(d.getUTCDate() + 1); } while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
+  } else {
+    const day = Number(anchorDay) >= 1 && Number(anchorDay) <= 31 ? Math.floor(Number(anchorDay)) : d.getUTCDate();
+    const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1;
+    const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    return ymdUTC(new Date(Date.UTC(y, m, Math.min(day, last))));
+  }
+  return ymdUTC(d);
+}
+
+/**
+ * The next date in the series after `lastDate` whose pickup is still ahead of
+ * `now`. Dates already gone by (the job did not run) are skipped, never booked.
+ */
+export function upcomingRepeatDate(
+  freq: RepeatFreq, lastDate: string, time: unknown, now: Date, anchorDay?: number,
+): string | null {
+  let d = lastDate;
+  for (let i = 0; i < 400; i++) {
+    const n = nextRepeatDate(freq, d, anchorDay);
+    if (!n) return null;
+    const at = pickupAt(n, time);
+    if (at && at.getTime() > now.getTime()) return n;
+    d = n;
+  }
+  return null;
+}
+
+/** Whether a repeat on `date` at `time` is close enough to book now. */
+export function repeatDue(date: string, time: unknown, now: Date): boolean {
+  const at = pickupAt(date, time);
+  return !!at && at.getTime() - now.getTime() <= REPEAT_BOOK_AHEAD_HOURS * 3600000;
+}
+
+/** The booking reference for a repeat: the first journey's, plus the date. */
+export function repeatRef(sourceRef: unknown, date: string): string {
+  const base = (typeof sourceRef === 'string' && sourceRef.trim() ? sourceRef.trim() : 'APX').slice(0, 24);
+  return `${base}-${date.slice(2).replace(/-/g, '')}`;
+}
+
+/**
+ * Why a first journey cannot repeat, or '' when it can. 'wait' means its
+ * payment has not been checked yet, so try again on the next run.
+ */
+export function repeatSourceProblem(
+  b: Record<string, unknown> | null | undefined, clientId: unknown,
+): string {
+  if (!b) return 'The first journey was not found.';
+  if (!clientId || b.clientId !== clientId) return 'The first journey belongs to another account.';
+  if (b.status === 'cancelled') return 'The first journey was cancelled.';
+  if (b.convoyId) return 'Journeys with more than one vehicle cannot repeat.';
+  if (b.fareFlagged === true || b.paymentStatus === 'review') return 'The first journey is being reviewed by our team.';
+  if (!parseYmd(b.date) || typeof b.time !== 'string' || !/^\d{1,2}:\d{2}$/.test(b.time.trim())) {
+    return 'The first journey has no fixed date and time to repeat.';
+  }
+  if (b.paymentStatus === 'unverified') return 'wait';
+  if (b.paymentProvider !== 'stripe' || b.paymentVerified !== true) return 'Repeats need the first journey to be paid by card.';
+  if (!b.stripeCustomerId || !b.stripePaymentMethodId) return 'No saved card was found for the first journey.';
+  return '';
+}
+
+/** A repeat's date and time for messages, e.g. "Mon 28 Dec at 07:30". */
+export function repeatWhen(date: string, time: unknown): string {
+  const d = parseYmd(date);
+  const day = d ? d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : date;
+  return typeof time === 'string' && time.trim() ? `${day} at ${time.trim()}` : day;
+}
+
+/** Booking fields a repeat copies from the first journey, as written. */
+const REPEAT_COPY_FIELDS = [
+  'clientId', 'clientName', 'clientEmail', 'clientPhone',
+  'serviceType', 'serviceLabel', 'pickup', 'dropoff', 'airport', 'flight', 'time',
+  'vehicle', 'vehicleId', 'passengers', 'duration', 'hours', 'congestionCharge',
+  'location', 'concierge', 'paMode', 'paPassenger',
+] as const;
+
+/**
+ * The bookings/ document for one repeat. The fare is the first journey's
+ * before any voucher (a voucher is for one journey, and ApexCoin are applied
+ * per booking), so the card is held for the full fare. The caller adds the
+ * Stripe hold and createdAt.
+ */
+export function repeatBookingPayload(
+  src: Record<string, unknown>, date: string, ref: string, scheduleId: string,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of REPEAT_COPY_FIELDS) if (src[k] !== undefined) out[k] = src[k];
+  const fare = round2(src.voucherCode ? (Number(src.baseFare) || Number(src.price) || 0) : (Number(src.price) || 0));
+  return {
+    ...out,
+    ref,
+    date,
+    price: fare,
+    baseFare: fare,
+    discount: 0,
+    vat: Math.round(fare / 6),
+    apexRedeemed: 0,
+    promoApplied: false,
+    status: 'confirmed',
+    squarePaymentId: null,
+    paymentProvider: 'stripe',
+    stripePaymentIntentId: null,
+    stripeSetupIntentId: null,
+    paymentStatus: 'authorized',
+    driverName: '',
+    driverRating: null,
+    driverPlate: '',
+    repeatOf: scheduleId,
+    repeatSourceRef: typeof src.ref === 'string' ? src.ref : '',
+  };
+}
+
 /** A secret stored as the placeholder `unset` (or left blank) reads as not
  *  configured. Firebase refuses to deploy while any secret a function names
  *  is missing, so features not in use get a placeholder; this keeps their

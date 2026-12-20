@@ -24,6 +24,8 @@ import {
   normalizeVoucherCode, validVoucherCode, londonToday, voucherProblem, voucherMessage,
   toMinor, autoPayoutsOn, connectAccountState, liveAccountId, planSettlement,
   voucherDiscount, voucherLabel, voucherFareProblem,
+  REPEAT_BOOK_AHEAD_HOURS, isRepeatFreq, nextRepeatDate, upcomingRepeatDate, repeatDue, repeatRef,
+  repeatSourceProblem, repeatBookingPayload, repeatWhen,
 } from './logic.ts';
 
 test('ApexCoin earn rates: tiered % for clients, flat % at 2dp for drivers', () => {
@@ -583,4 +585,109 @@ test('jobAlertMessage: pay, route and time, short enough for a lock screen', () 
   assert.equal(jobWhen('', '14:00'), '14:00');
   assert.equal(jobWhen('2026-13-01', 'Now'), 'Now');
   assert.equal(jobWhen(undefined, undefined), 'Now');
+});
+
+// ── Repeat journeys ──────────────────────────────────────────────────────────
+test('nextRepeatDate: weekly, weekdays (skips the weekend) and monthly (keeps the day)', () => {
+  assert.equal(nextRepeatDate('weekly', '2026-12-21'), '2026-12-28');
+  assert.equal(nextRepeatDate('weekly', '2026-12-28'), '2027-01-04'); // across the year
+  assert.equal(nextRepeatDate('weekdays', '2026-12-21'), '2026-12-22'); // Mon → Tue
+  assert.equal(nextRepeatDate('weekdays', '2026-12-25'), '2026-12-28'); // Fri → Mon
+  assert.equal(nextRepeatDate('weekdays', '2026-12-26'), '2026-12-28'); // Sat → Mon
+  assert.equal(nextRepeatDate('monthly', '2026-12-21'), '2027-01-21');
+  assert.equal(nextRepeatDate('monthly', '2027-01-31'), '2027-02-28'); // short month
+  assert.equal(nextRepeatDate('monthly', '2027-02-28', 31), '2027-03-31'); // back to the 31st
+  assert.equal(nextRepeatDate('monthly', '2028-01-31', 31), '2028-02-29'); // leap year
+  assert.equal(nextRepeatDate('weekly', 'next tuesday'), null);
+  assert.equal(nextRepeatDate('weekly', '2026-02-30'), null);
+});
+
+test('isRepeatFreq accepts only the three schedules', () => {
+  assert.ok(isRepeatFreq('weekly') && isRepeatFreq('weekdays') && isRepeatFreq('monthly'));
+  assert.ok(!isRepeatFreq('Every week') && !isRepeatFreq('daily') && !isRepeatFreq(undefined));
+});
+
+test('upcomingRepeatDate skips dates already gone by, never books the past', () => {
+  const now = new Date('2026-12-20T12:00:00Z');
+  assert.equal(upcomingRepeatDate('weekly', '2026-12-14', '07:30', now), '2026-12-21');
+  // Last booked a month ago: the missed weeks are skipped.
+  assert.equal(upcomingRepeatDate('weekly', '2026-11-16', '07:30', now), '2026-12-21');
+  // Same day, pickup still ahead.
+  assert.equal(upcomingRepeatDate('weekdays', '2026-12-18', '18:00', new Date('2026-12-21T09:00:00Z')), '2026-12-21');
+  assert.equal(upcomingRepeatDate('weekdays', '2026-12-18', '08:00', new Date('2026-12-21T09:00:00Z')), '2026-12-22');
+  assert.equal(upcomingRepeatDate('weekly', 'junk', '08:00', now), null);
+});
+
+test('repeatDue: booked within REPEAT_BOOK_AHEAD_HOURS of pickup', () => {
+  const now = new Date('2026-12-20T12:00:00Z');
+  assert.equal(REPEAT_BOOK_AHEAD_HOURS, 72);
+  assert.equal(repeatDue('2026-12-23', '12:00', now), true); // exactly 72h
+  assert.equal(repeatDue('2026-12-23', '12:01', now), false);
+  assert.equal(repeatDue('2026-12-21', '07:30', now), true);
+  assert.equal(repeatDue('bad', '07:30', now), false);
+});
+
+test('repeatRef: the first journey\'s reference plus the date', () => {
+  assert.equal(repeatRef('APX-4821', '2027-01-04'), 'APX-4821-270104');
+  assert.equal(repeatRef('', '2027-01-04'), 'APX-270104');
+});
+
+test('repeatSourceProblem: only a verified card booking of the same client repeats', () => {
+  const ok = { clientId: 'c1', status: 'confirmed', paymentProvider: 'stripe', paymentVerified: true,
+    paymentStatus: 'authorized', stripeCustomerId: 'cus_1', stripePaymentMethodId: 'pm_1',
+    date: '2026-12-21', time: '07:30' };
+  assert.equal(repeatSourceProblem(ok, 'c1'), '');
+  assert.equal(repeatSourceProblem({ ...ok, status: 'completed', paymentStatus: 'captured' }, 'c1'), '');
+  assert.match(repeatSourceProblem(null, 'c1'), /not found/);
+  assert.match(repeatSourceProblem(ok, 'c2'), /another account/);
+  assert.match(repeatSourceProblem({ ...ok, status: 'cancelled' }, 'c1'), /cancelled/);
+  assert.match(repeatSourceProblem({ ...ok, convoyId: 'APX-1' }, 'c1'), /more than one vehicle/);
+  assert.match(repeatSourceProblem({ ...ok, fareFlagged: true }, 'c1'), /reviewed/);
+  assert.equal(repeatSourceProblem({ ...ok, paymentStatus: 'unverified', paymentVerified: false }, 'c1'), 'wait');
+  assert.match(repeatSourceProblem({ ...ok, paymentProvider: null, paymentVerified: undefined }, 'c1'), /paid by card/);
+  assert.match(repeatSourceProblem({ ...ok, paymentVerified: false }, 'c1'), /paid by card/);
+  assert.match(repeatSourceProblem({ ...ok, stripePaymentMethodId: null }, 'c1'), /saved card/);
+  assert.match(repeatSourceProblem({ ...ok, time: 'Now' }, 'c1'), /fixed date and time/);
+  assert.match(repeatSourceProblem({ ...ok, date: '' }, 'c1'), /fixed date and time/);
+});
+
+test('repeatWhen reads like the app: weekday, day, month and time', () => {
+  assert.equal(repeatWhen('2026-12-28', '07:30'), 'Mon 28 Dec at 07:30');
+  assert.equal(repeatWhen('2026-12-28', ''), 'Mon 28 Dec');
+});
+
+test('repeatBookingPayload: same trip, new date, full fare, nothing carried that is per-booking', () => {
+  const src = {
+    ref: 'APX-4821', clientId: 'c1', clientName: 'James', clientEmail: 'j@example.com', clientPhone: '+447700900000',
+    serviceType: 'airport', serviceLabel: 'Airport Transfer', pickup: 'Kensington', dropoff: '', airport: 'Heathrow T5',
+    flight: 'BA117', date: '2026-12-21', time: '07:30', vehicle: 'Mercedes S-Class', vehicleId: 'sClass',
+    price: 185, baseFare: 185, discount: 0, vat: 31, apexRedeemed: 20, promoApplied: false,
+    status: 'completed', paymentProvider: 'stripe', paymentStatus: 'captured', paymentVerified: true,
+    stripePaymentIntentId: 'pi_1', stripeCustomerId: 'cus_1', stripePaymentMethodId: 'pm_1',
+    driverId: 'd1', driverName: 'Sam', driverPlate: 'AB12 CDE', myRating: 5, location: 'london',
+    concierge: null, paMode: false, paPassenger: null, congestionCharge: 0,
+  };
+  const p = repeatBookingPayload(src, '2026-12-28', 'APX-4821-261228', 'sched1');
+  assert.equal(p.date, '2026-12-28');
+  assert.equal(p.time, '07:30');
+  assert.equal(p.ref, 'APX-4821-261228');
+  assert.equal(p.airport, 'Heathrow T5');
+  assert.equal(p.price, 185);
+  assert.equal(p.vat, 31);
+  assert.equal(p.apexRedeemed, 0);
+  assert.equal(p.status, 'confirmed');
+  assert.equal(p.repeatOf, 'sched1');
+  assert.equal(p.repeatSourceRef, 'APX-4821');
+  for (const k of ['driverId', 'myRating', 'stripeCustomerId', 'stripePaymentMethodId', 'paymentVerified', 'voucherCode']) {
+    assert.ok(!(k in p), `${k} must not be copied`);
+  }
+  assert.equal(p.stripePaymentIntentId, null);
+  assert.equal(p.driverName, '');
+  // A voucher was for the first journey only: repeats pay the fare before it.
+  const v = repeatBookingPayload({ ...src, voucherCode: 'WELCOME20', price: 148, baseFare: 185, discount: 37 }, '2026-12-28', 'r', 's');
+  assert.equal(v.price, 185);
+  assert.equal(v.discount, 0);
+  // Without a voucher the checked price is used, whatever baseFare says.
+  const w = repeatBookingPayload({ ...src, price: 185, baseFare: 1 }, '2026-12-28', 'r', 's');
+  assert.equal(w.price, 185);
 });

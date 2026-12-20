@@ -64,6 +64,46 @@ If the client asked to use ApexCoin but the wallet couldn't apply it, the client
 is told what's still owed. The booking goes to `review` and isn't dispatched
 until the team clears it, for example with **Collect fare** for the balance.
 
+## Repeat journeys
+
+On the review screen a client can switch on **Repeat this journey** (every
+week, every weekday or every month). The schedule is saved as
+`recurring_bookings/{first booking id}` once the first journey is booked and
+paid by card. A journey paid in full with ApexCoin or a voucher can't repeat,
+and the client is told so. Group bookings with more than one vehicle can't
+repeat.
+
+`bookRepeatJourneys` runs every hour. For each active schedule it:
+
+1. Checks the first journey: it must belong to the same client, be paid by
+   card and checked by the server (`paymentVerified`), not be cancelled or
+   under review, and have a fixed date and time. If it can't repeat, the
+   schedule stops with the reason. While the first journey's payment is still
+   being checked, it waits.
+2. Works out the next date after the last one booked (never before the first
+   journey). Dates already gone by are skipped, not booked late.
+3. 72 hours before that pickup, holds the first journey's fare on the same
+   saved card (off-session, manual capture). The fare is the same each time;
+   a voucher used on the first journey isn't repeated.
+4. Writes the booking (`repeat_{schedule}_{date}`, reference
+   `APX-1234-YYMMDD`, `repeatOf` set) carrying that hold. `onBookingCreated`
+   then checks and dispatches it like any card booking, and the client gets a
+   push notification.
+
+If the card is declined, that date is skipped, and the client and the ops
+inbox are emailed. A second decline in a row stops the series. If the rate
+card has changed so the fare is outside the allowed range, the series stops
+and the client is asked to book again.
+
+Each repeat is an ordinary booking: the client can cancel it in Trips (free up
+to 24 hours before), and the team manages its payment in the admin console as
+usual. In Trips, **Repeating** lists the active schedules with the next date
+and a **Stop** button. A client can only stop a schedule. Only the server
+moves it on (`firestore.rules`), so a stopped series stays stopped.
+
+Tested in `functions/test/repeat.emulator.mjs` (`npm run test:emulator:repeat`)
+against a fake Stripe.
+
 ## Switching it on
 
 1. **Stripe account in live mode.** Complete business verification in the
