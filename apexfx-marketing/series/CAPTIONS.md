@@ -1,6 +1,7 @@
 # TikTok captions: ApexFX series
 
-Ten videos in all: `../tiktok-promo/apexfx-tiktok.mp4` plus the ten here.
+Thirteen videos in all: `../tiktok-promo/apexfx-tiktok.mp4` plus the twelve here.
+Each one also comes with an AI voiceover in `out/voiceover/` (same file names).
 Post one every two to three days. Pin a comment with the risk line under each.
 Every level in these videos is an example, not a live signal.
 
@@ -76,7 +77,7 @@ Day 1 of letting an AI trade a £100,000 account. It's a demo account, so it's p
 
 #forex #tradingai #ai #day1 #challenge #demoaccount #forextrader
 
-Voiceover: `out/apexfx-12-day-1-voiceover.mp4` already has an AI voice on it. To use your own voice instead, post `apexfx-12-day-1.mp4` and record this in TikTok's editor (about 18 seconds):
+Voiceover: `out/voiceover/apexfx-12-day-1.mp4` already has an AI voice on it. To use your own voice instead, post `apexfx-12-day-1.mp4` and record this in TikTok's editor (about 18 seconds):
 
 > Day one of letting an AI trade a hundred thousand pound account. It's a demo, so it's practice money. Here's the account: a hundred grand, zero trades, autopilot on. The rules: the AI picks every trade, I'm not allowed to touch them, one percent risk each time, and every loss gets posted. It's already scanning eleven markets. Up or down after thirty days? Follow for day two.
 

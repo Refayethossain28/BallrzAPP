@@ -24,10 +24,15 @@ Music (`--transpose`, `--seed`): 01 −2/11, 02 2/23, 03 −4/37, 04 0/41, 05 3/
 06 −1/67, 07 −3/83, 08 −5/97, 09 2/109, 10 4/131, 11 −2/149, 12 1/163.
 `node render.cjs <page> stills 1.5 8.5` saves single frames to `stills/` for checking.
 
-## Voiceover (12)
+## Voiceover versions
 
-`out/apexfx-12-day-1-voiceover.mp4` adds a spoken voiceover made with the
-open Kokoro text-to-speech model (voice `af_heart`). `voiceover-12.py` writes
-one clip per scene, sped up a little if a line would run past its scene; the
-clips are mixed over the music with ffmpeg (`adelay` per clip, loudnorm to
-−15 LUFS, music raised 9 dB under the voice).
+`out/voiceover/` has every video with a spoken voiceover, made with the open
+Kokoro text-to-speech model (kokoro-onnx, voice `af_heart`). The scripts and
+their timings are in `voiceover.py`; a line that would run past its scene is
+sped up a little. `voiceover-mix.sh` mixes the clips over the music (voice
+loudnorm −15 LUFS, music raised 9 dB under it, about −14 LUFS overall).
+
+```sh
+python voiceover.py <dir with kokoro-v1.0.onnx + voices-v1.0.bin> /tmp/vo
+./voiceover-mix.sh /tmp/vo 01-sell-gold
+```
