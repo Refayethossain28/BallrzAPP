@@ -287,6 +287,25 @@ async function notifyOwnerOfResults(db) {
   }
 }
 
+// ── Autopilot tick ───────────────────────────────────────────────────────
+//
+// When the owner has switched the autopilot on (trading-app/src/server/
+// autopilot.ts), ask the web app to analyse the next batch of charts. The
+// app does the work; this only knocks, with the key the app saved.
+
+const APEXFX_APP_URL = 'https://apexfx--apexvip-1b4a9.us-central1.hosted.app';
+
+async function autopilotTick(db) {
+  const cfg = (await db.collection('apexfx_trading').doc('autopilot').get()).data() || {};
+  if (!cfg.enabled || !cfg.tickKey) return null;
+  const res = await fetch(`${APEXFX_APP_URL}/api/autopilot/tick`, {
+    method: 'POST',
+    headers: { 'x-apexfx-tick': cfg.tickKey },
+    signal: AbortSignal.timeout(80_000),
+  });
+  return res.json().catch(() => ({ status: res.status }));
+}
+
 exports.apexfxScoreTrades = onSchedule(
   {
     schedule: 'every 5 minutes',
@@ -326,6 +345,13 @@ exports.apexfxScoreTrades = onSchedule(
       if (canPush) await notifyOwnerOfResults(db);
     } catch (err) {
       logger.warn('apexfxScoreTrades public plans failed', err.message);
+    }
+
+    try {
+      const tick = await autopilotTick(db);
+      if (tick && tick.ran) logger.info('apexfx autopilot', { scanned: tick.scanned });
+    } catch (err) {
+      logger.warn('apexfx autopilot tick failed', err.message);
     }
 
     // Sweep the shared Claude-verdict cache (trading-app/src/server/aiCache.ts):

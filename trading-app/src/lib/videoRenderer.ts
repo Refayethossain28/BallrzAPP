@@ -177,7 +177,9 @@ export function drawFrame(g: CanvasRenderingContext2D, t: number, item: VideoIte
     g.save(); roundRect(g, 70, 96, 76, 76, 18); g.clip(); g.drawImage(logo, 70, 96, 76, 76); g.restore()
   }
   text(g, 'ApexFX', 166, 150, 44, '#fff', { align: 'left', weight: 800 })
-  const label = item.source === 'demo' ? 'OANDA DEMO TRADE' : 'AI PLAN RESULT'
+  const label = item.source === 'demo'
+    ? (item.auto ? 'AUTOPILOT · DEMO TRADE' : 'OANDA DEMO TRADE')
+    : (item.auto ? 'AI AUTOPILOT RESULT' : 'AI PLAN RESULT')
   g.font = `800 26px ${FONT}`
   const lw = g.measureText(label).width + 40
   pill(g, label, W - 70 - lw / 2, 108, item.source === 'demo' ? BLUE : GOLD, 26)

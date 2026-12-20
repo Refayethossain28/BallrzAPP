@@ -220,3 +220,19 @@ export async function getTrade(tradeId: string): Promise<TradeDetail | null> {
     throw err
   }
 }
+
+export interface OandaCandle { t: number; o: number; h: number; l: number; c: number; complete: boolean }
+export type Granularity = 'M15' | 'H1' | 'H4'
+
+// Recent mid-price candles for an instrument, oldest first.
+export async function getCandles(instrument: string, granularity: Granularity, count = 120): Promise<OandaCandle[]> {
+  const qs = new URLSearchParams({ granularity, count: String(count), price: 'M' })
+  const data = await call<{ candles?: Array<{ time: string; complete: boolean; mid?: { o: string; h: string; l: string; c: string } }> }>(
+    'GET', `/instruments/${encodeURIComponent(instrument)}/candles?${qs}`)
+  return (data.candles ?? [])
+    .filter(k => k.mid)
+    .map(k => ({
+      t: Date.parse(k.time), complete: k.complete,
+      o: Number(k.mid!.o), h: Number(k.mid!.h), l: Number(k.mid!.l), c: Number(k.mid!.c),
+    }))
+}

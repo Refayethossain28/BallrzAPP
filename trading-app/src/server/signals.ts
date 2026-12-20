@@ -34,12 +34,15 @@ export interface SignalDoc {
   // worked and what didn't (see lessons.ts). Older records don't have it.
   summary?: string
   rationale?: string[]
+  // 'autopilot': the app scanned this chart on its own (src/server/autopilot.ts)
+  // to build the record faster. Missing on plans from users' screenshots.
+  source?: 'autopilot'
 }
 
 const clip = (s: unknown, n: number) => String(s ?? '').slice(0, n)
 
 // Returns the record's id (null when nothing was recorded).
-export async function recordSignal(plan: ScreenshotAnalysis): Promise<string | null> {
+export async function recordSignal(plan: ScreenshotAnalysis, opts: { source?: 'autopilot' } = {}): Promise<string | null> {
   if (!plan.isChart) return null
   const doc: SignalDoc = {
     createdAt: new Date().toISOString(),
@@ -53,6 +56,7 @@ export async function recordSignal(plan: ScreenshotAnalysis): Promise<string | n
     outcome: plan.verdict === 'NEUTRAL' ? 'no_trade' : 'open',
     summary: clip(plan.summary, 240),
     rationale: (plan.rationale ?? []).slice(0, 4).map(r => clip(r, 200)),
+    ...(opts.source ? { source: opts.source } : {}),
   }
   const ref = await adminDb().collection(COLLECTION).add(doc)
   return ref.id
@@ -70,9 +74,13 @@ export interface PublicResults {
   avgR: number | null       // average result per settled plan, in R (risk units)
   last30: { wins: number; losses: number }
   byPair: Array<{ instrument: string; wins: number; losses: number }>
-  recent: Array<{ instrument: string; verdict: 'BUY' | 'SELL'; outcome: 'tp1' | 'sl'; date: string; r: number | null }>
+  recent: Array<{ instrument: string; verdict: 'BUY' | 'SELL'; outcome: 'tp1' | 'sl'; date: string; r: number | null; auto: boolean }>
+  // The same figures split by where the plan came from, always shown apart.
+  bySource: { screenshots: SourceStats; autopilot: SourceStats }
   updatedAt: string
 }
+
+export interface SourceStats { plans: number; wins: number; losses: number; winRate: number | null; avgR: number | null }
 
 const num = (s: string) => parseFloat(String(s).replace(/[,\s]/g, ''))
 
@@ -82,6 +90,24 @@ export function rewardR(s: Pick<SignalDoc, 'entry' | 'takeProfit1' | 'stopLoss'>
   const risk = Math.abs(entry - sl), reward = Math.abs(tp - entry)
   if (![entry, tp, sl].every(Number.isFinite) || risk === 0) return null
   return reward / risk
+}
+
+function sourceStats(docs: SignalDoc[]): SourceStats {
+  const plans = docs.filter(d => d.verdict !== 'NEUTRAL')
+  const settled = plans.filter(d => d.outcome === 'tp1' || d.outcome === 'sl')
+  const wins = settled.filter(d => d.outcome === 'tp1').length
+  let rSum = 0, rCount = 0
+  for (const d of settled) {
+    const r = rewardR(d)
+    if (r === null) continue
+    rSum += d.outcome === 'tp1' ? r : -1
+    rCount++
+  }
+  return {
+    plans: plans.length, wins, losses: settled.length - wins,
+    winRate: settled.length ? wins / settled.length : null,
+    avgR: rCount ? rSum / rCount : null,
+  }
 }
 
 export function summarize(docs: SignalDoc[], now = Date.now()): PublicResults {
@@ -137,7 +163,12 @@ export function summarize(docs: SignalDoc[], now = Date.now()): PublicResults {
       outcome: d.outcome as 'tp1' | 'sl',
       date: d.createdAt.slice(0, 10),
       r: rewardR(d),
+      auto: d.source === 'autopilot',
     })),
+    bySource: {
+      screenshots: sourceStats(docs.filter(d => d.source !== 'autopilot')),
+      autopilot: sourceStats(docs.filter(d => d.source === 'autopilot')),
+    },
     updatedAt: new Date(now).toISOString(),
   }
 }

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { Film, Loader2, OctagonX, RefreshCw } from 'lucide-react'
 import { authedFetch } from '@/lib/apiFetch'
 import { useAuth } from '@/lib/useAuth'
+import { AutopilotCard } from '@/components/AutopilotCard'
 
 // Owner only: the OANDA demo account the one-tap trades go to. The API
 // answers 404 for everyone else, and this page then shows nothing useful.
@@ -147,6 +148,8 @@ export default function TradingPage() {
                 </div>
               ))}
             </div>
+
+            <AutopilotCard />
 
             {draft && (
               <div className="card p-5 space-y-4">

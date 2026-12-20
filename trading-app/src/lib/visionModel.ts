@@ -138,6 +138,7 @@ export interface AnalyzableImage {
 export async function analyzeScreenshot(
   images: AnalyzableImage[],
   trackRecord: { brief: string; settled: number } | null = null,
+  opts: { budgetMs?: number } = {},
 ): Promise<ScreenshotAnalysis | { error: string }> {
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
@@ -149,7 +150,7 @@ export async function analyzeScreenshot(
 
   try {
     const client = new Anthropic({ apiKey })
-    const deadline = Date.now() + TOTAL_BUDGET_MS
+    const deadline = Date.now() + (opts.budgetMs ?? TOTAL_BUDGET_MS)
     const multi = images.length > 1
     // One screenshot: the search attempt may use the whole budget. Several:
     // stop it early so a chart-only retry still fits.

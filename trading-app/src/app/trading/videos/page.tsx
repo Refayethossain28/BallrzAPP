@@ -70,7 +70,7 @@ export default function TradeVideosPage() {
                 <div className="flex-1 min-w-0">
                   <p className="text-white font-semibold">{v.instrument} <span className="text-gray-500 font-normal">{v.timeframe}</span></p>
                   <p className="text-[11px] text-gray-500">
-                    {v.source === 'demo' ? 'OANDA demo trade' : 'AI plan result'} · {new Date(v.settledAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                    {v.source === 'demo' ? 'OANDA demo trade' : 'AI plan result'}{v.auto ? ' · autopilot' : ''} · {new Date(v.settledAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
                   </p>
                 </div>
                 <div className="text-right">
