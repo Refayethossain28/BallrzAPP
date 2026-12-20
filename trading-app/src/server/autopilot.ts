@@ -127,6 +127,16 @@ export function candlesFresh(candles: OandaCandle[], tfMs: number, now: number):
   return !!last && now - last.t < 2 * tfMs + 5 * 60_000
 }
 
+// Counts the day's notable skips for the diary's "what happened today" line.
+async function countSkip(blocked: string | undefined) {
+  if (!blocked) return
+  const same = blocked.match(/already bet on (.+?) \(the limit/)
+  const update = same ? { sameBet: FieldValue.increment(1), sameBetWhat: same[1] }
+    : /confidence \(\d+\) is below/.test(blocked) ? { lowConfidence: FieldValue.increment(1) }
+    : null
+  if (update) await dayRef(today()).set(update, { merge: true }).catch(() => {})
+}
+
 // ── Tick ──────────────────────────────────────────────────────────────────
 
 export type TickResult =
@@ -162,6 +172,7 @@ export async function autopilotTick(key: string | null): Promise<TickResult | 'f
     try {
       const p = await placePlan(planId)
       note += p.placed ? ` · placed ${p.placed.units} units` : ` · not placed: ${p.blocked ?? 'unknown'}`
+      await countSkip(p.blocked)
     } catch (err) {
       note += ` · not placed: ${(err as Error).message}`
     }
@@ -240,7 +251,8 @@ export async function autopilotTick(key: string | null): Promise<TickResult | 'f
     }))
 
     const counted = analysed.filter(a => a.counted).length
-    if (counted) await dayRef(today()).set({ scans: FieldValue.increment(counted) }, { merge: true })
+    const calls = analysed.filter(a => 'planId' in a && a.planId).length
+    if (counted) await dayRef(today()).set({ scans: FieldValue.increment(counted), calls: FieldValue.increment(calls) }, { merge: true })
 
     for (const a of analysed) {
       let note = a.note

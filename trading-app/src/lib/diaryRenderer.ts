@@ -1,5 +1,5 @@
 'use client'
-import { DIARY_DURATION, DIARY_SCENES, fmtMoney, fmtSigned, summary, type DiaryStats } from './diary'
+import { DIARY_DURATION, DIARY_SCENES, fmtMoney, fmtSigned, summary, todayNote, type DiaryStats } from './diary'
 import { loadMusic, pickMime, scheduleMusic } from './videoRenderer'
 
 // Draws the daily diary video (1080×1920, 20 s) on a canvas and records it in
@@ -174,6 +174,8 @@ export function drawDiaryFrame(g: CanvasRenderingContext2D, t: number, s: DiaryS
     card(g, 190, 420, 700, 440)
     plain(g, String(s.openTrades), W / 2, 590, 200, s.openTrades ? '#8ab4ff' : MUTED, 'center', 800)
     plain(g, s.openTrades === 1 ? 'trade still open' : 'trades still open', W / 2, 760, 44, MUTED, 'center', 700)
+    const note = todayNote(s)
+    if (note && t > DIARY_SCENES.open[0] + 0.5) outlined(g, note.screen, 1000, 50)
   }
 
   if (scene === 'outro') {
