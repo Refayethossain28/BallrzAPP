@@ -74,3 +74,9 @@ test('cabin preferences ride along cleaned, or null when none were chosen', () =
   assert.equal(buildBookingPayload(BASE).cabinPrefs, null);
   assert.deepEqual(buildBookingPayload({ ...BASE, cabinPrefs: { music: 'jazz', convo: 'bogus', temperature: null } }).cabinPrefs, { music: 'jazz' });
 });
+
+test('cost code rides along cleaned, or null when there is none', () => {
+  assert.equal(buildBookingPayload(BASE).costCode, null);
+  assert.equal(buildBookingPayload({ ...BASE, costCode: '  MKTG-26 ' }).costCode, 'MKTG-26');
+  assert.equal(buildBookingPayload({ ...BASE, costCode: '   ' }).costCode, null);
+});

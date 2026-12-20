@@ -738,3 +738,77 @@ test('giftIntentProblem: only a finished payment by this buyer for this amount i
   assert.equal(giftIntentProblem({ ...pi, currency: 'usd' }, gift), 'mismatch');
   assert.equal(giftIntentProblem(pi, { buyerId: 'u1', amount: 75 }), 'mismatch');
 });
+
+// ── Business statements (statement.ts) ─────────────────────────────────────
+import { buildStatement, statementCsv, statementMonths, statementText, cleanCostCode, monthLabel, dayLabel } from './statement.ts';
+
+const SB = [
+  { ref: 'APX-AAAAAA', date: '2026-12-03', time: '09:00', pickup: 'Mayfair', airport: 'Heathrow T5', serviceLabel: 'Airport Transfer', status: 'completed', price: 185, vat: 31, costCode: 'MKTG-26' },
+  { ref: 'APX-BBBBBB', date: '2026-12-01', time: '18:30', pickup: 'Soho', dropoff: 'Canary Wharf', serviceLabel: 'Point to Point', status: 'completed', price: 64.5, costCode: '' },
+  { ref: 'APX-CCCCCC', date: '2026-12-10', time: '07:00', pickup: 'Chelsea', dropoff: 'Gatwick', status: 'cancelled', paymentStatus: 'cancel_fee_captured', stripeCapturedMinor: 9750, costCode: 'MKTG-26' },
+  { ref: 'APX-DDDDDD', date: '2026-12-12', status: 'cancelled', paymentStatus: 'released', price: 200 },
+  { ref: 'APX-EEEEEE', date: '2026-12-20', status: 'confirmed', price: 300 },
+  { ref: 'APX-FFFFFF', date: '2026-11-28', status: 'completed', price: 120, vat: 20 },
+  { ref: 'APX-GGGGGG', date: 'soon', status: 'completed', price: 99 },
+];
+
+test('buildStatement: completed journeys and captured late-cancel fees, in date order', () => {
+  const s = buildStatement(SB, '2026-12');
+  assert.deepEqual(s.lines.map((l) => l.ref), ['APX-BBBBBB', 'APX-AAAAAA', 'APX-CCCCCC']);
+  assert.equal(s.count, 3);
+  assert.equal(s.total, 347);
+  assert.equal(s.lines[0].vat, 10.75); // no stored VAT: a sixth of a VAT-inclusive fare
+  assert.equal(s.lines[1].vat, 31);    // stored VAT kept
+  assert.equal(s.lines[2].kind, 'cancellation');
+  assert.equal(s.lines[2].amount, 97.5);
+  assert.equal(s.vat, 58);
+  assert.equal(s.net, 289);
+  assert.equal(s.lines[1].journey, 'Mayfair to Heathrow T5');
+  assert.deepEqual(s.byCostCode, [{ code: 'MKTG-26', count: 2, total: 282.5 }, { code: '', count: 1, total: 64.5 }]);
+});
+
+test('statementMonths: only months with something billed, newest first', () => {
+  assert.deepEqual(statementMonths(SB), ['2026-12', '2026-11']);
+  assert.deepEqual(statementMonths([]), []);
+  assert.equal(buildStatement(SB, '2026-10').count, 0);
+});
+
+test('statementCsv: quoted where needed, formulas neutralised, totals row', () => {
+  const csv = statementCsv(buildStatement([
+    { ref: 'APX-1', date: '2026-12-01', time: '09:00', pickup: 'Claridge\'s, Brook St', dropoff: 'The "Shard"', status: 'completed', price: 100, vat: 16.67, costCode: '=HYPERLINK("x")' },
+  ], '2026-12'));
+  const lines = csv.trim().split('\r\n');
+  assert.equal(lines[0], 'Date,Time,Reference,Journey,Service,Cost code,Amount (GBP),of which VAT (GBP)');
+  assert.equal(lines[1], '2026-12-01,09:00,APX-1,"Claridge\'s, Brook St to The ""Shard""",Journey,"\'=HYPERLINK(""x"")",100.00,16.67');
+  assert.equal(lines[2], 'Total,,,,,,100.00,16.67');
+});
+
+test('cleanCostCode and monthLabel', () => {
+  assert.equal(cleanCostCode('  PROJ\n 42 <b> '), 'PROJ 42 b');
+  assert.equal(cleanCostCode('x'.repeat(60)).length, 40);
+  assert.equal(cleanCostCode(null), '');
+  assert.equal(monthLabel('2026-12'), 'December 2026');
+  assert.equal(monthLabel('nope'), 'nope');
+});
+
+test('statementText: the month in plain words, totals, cost codes, and what it is not', () => {
+  const t = statementText(buildStatement(SB, '2026-12'));
+  assert.match(t, /^ApexVIP statement for December 2026\n/);
+  assert.match(t, /1 Dec 2026 18:30  APX-BBBBBB  £64\.50\nSoho to Canary Wharf\nPoint to Point\n/);
+  assert.match(t, /Late cancellation fee, cost code MKTG-26/);
+  assert.match(t, /Journeys and fees: 3\nTotal charged: £347\.00\nof which VAT: £58\.00\nBefore VAT: £289\.00/);
+  assert.match(t, /By cost code\nMKTG-26: £282\.50 \(2\)\nNo cost code: £64\.50 \(1\)/);
+  assert.match(t, /It is not a VAT invoice\. For one, email concierge@apexvip\.com with the references\./);
+  // No cost codes anywhere: no breakdown.
+  assert.doesNotMatch(statementText(buildStatement(SB, '2026-11')), /By cost code/);
+});
+
+test('statementText: a single receipt names its reference and skips the month summary', () => {
+  const t = statementText(buildStatement([SB[0]], '2026-12'), 'receipt');
+  assert.match(t, /^ApexVIP receipt APX-AAAAAA\n/);
+  assert.doesNotMatch(t, /Journeys and fees|By cost code/);
+  assert.match(t, /Total charged: £185\.00\nof which VAT: £31\.00\nBefore VAT: £154\.00/);
+  assert.match(t, /This receipt lists what was charged to your card\. It is not a VAT invoice\. For one, email concierge@apexvip\.com with the reference\./);
+  assert.equal(dayLabel('2026-12-03'), '3 Dec 2026');
+  assert.equal(dayLabel('2026-13-03'), '2026-13-03');
+});

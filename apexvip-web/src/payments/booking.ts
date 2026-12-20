@@ -8,6 +8,7 @@
  */
 
 import { cleanCabinPrefs } from '../trips/cabinPrefs.ts';
+import { cleanCostCode } from '../../../functions/src/statement.ts';
 
 export const SERVICE_LABELS: Record<string, string> = {
   airport: 'Airport Transfer',
@@ -54,6 +55,9 @@ export interface BookingPayloadInput {
   /** The client's own cabin choices (Journey preferences), for the driver's
    *  brief. Cleaned to known values; null when they chose nothing. */
   cabinPrefs?: unknown;
+  /** The client's company cost code for this trip (their default, or one
+   *  typed at checkout). Shown on statements and to the operations team. */
+  costCode?: unknown;
 }
 
 /**
@@ -109,6 +113,7 @@ export function buildBookingPayload(input: BookingPayloadInput): Record<string, 
     location: input.location || 'london',
     concierge: b.concierge || null,
     cabinPrefs: cleanCabinPrefs(input.cabinPrefs),
+    costCode: cleanCostCode(input.costCode) || null,
     paMode: !!input.paMode,
     paPassenger: input.paMode ? (input.paPassenger ?? null) : null,
   };

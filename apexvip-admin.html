@@ -548,6 +548,7 @@ function startAdminListeners(){
         // server verifies any booking that names an intent.
         hasStripe:!!(x.stripePaymentIntentId||x.stripeSetupIntentId),convoyId:esc(x.convoyId||''),
         voucher:esc(x.voucherCode||''),voucherOff:Number(x.discount)||0,
+        costCode:esc(String(x.costCode||'').slice(0,40)),
         payFail:esc(String(x.paymentFailReason||x.fareFlagReason||'').slice(0,200)),
         _sourceText:esc(String(x.sourceText||'').slice(0,1500)),
         price:esc(priceStr),ref:esc(x.ref||d.id),location:esc(x.location||''),currency:x.currency||'GBP',
@@ -2099,7 +2100,7 @@ function showBooking(id){const b=BOOKINGS.find(x=>x.id===id);if(!b)return;
   openModal(`<div>
     <div style="font-size:17px;font-weight:700;margin-bottom:18px">Booking ${b.id}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px">
-      ${[['Client',b.client],['Vehicle',b.vehicle],['Pickup',b.pickup],['Driver',b.driver],['Drop-off',b.dropoff],['Date & Time',b.date+' '+b.time],['Price',`<span style="color:var(--gold);font-weight:700">${b.price}</span>`],b.voucher?['Voucher',`<span style="font-family:ui-monospace,Menlo,monospace">${b.voucher}</span>${b.voucherOff?` <span style="font-size:12px;color:#22c55e">−£${b.voucherOff}</span>`:''}`]:null,['Status',badge(b.status)],['Payment',payBadge(b.payStatus)+(b.hasStripe?' <span style="font-size:11px;color:var(--fg-subtle)">Stripe</span>':'')],b.location?['Market',b.location==='dubai'?'Dubai':'London']:null].filter(Boolean).map(([l,v])=>`<div><div style="font-size:10px;color:var(--fg-subtle);margin-bottom:4px;letter-spacing:.5px">${l.toUpperCase()}</div><div style="font-size:14px;font-weight:500">${v}</div></div>`).join('')}
+      ${[['Client',b.client],['Vehicle',b.vehicle],['Pickup',b.pickup],['Driver',b.driver],['Drop-off',b.dropoff],['Date & Time',b.date+' '+b.time],['Price',`<span style="color:var(--gold);font-weight:700">${b.price}</span>`],b.costCode?['Cost code',b.costCode]:null,b.voucher?['Voucher',`<span style="font-family:ui-monospace,Menlo,monospace">${b.voucher}</span>${b.voucherOff?` <span style="font-size:12px;color:#22c55e">−£${b.voucherOff}</span>`:''}`]:null,['Status',badge(b.status)],['Payment',payBadge(b.payStatus)+(b.hasStripe?' <span style="font-size:11px;color:var(--fg-subtle)">Stripe</span>':'')],b.location?['Market',b.location==='dubai'?'Dubai':'London']:null].filter(Boolean).map(([l,v])=>`<div><div style="font-size:10px;color:var(--fg-subtle);margin-bottom:4px;letter-spacing:.5px">${l.toUpperCase()}</div><div style="font-size:14px;font-weight:500">${v}</div></div>`).join('')}
     </div>
     ${b.source==='whatsapp'&&b._sourceText?`<div style="background:rgba(37,211,102,.06);border:1px solid rgba(37,211,102,.2);border-radius:12px;padding:12px 14px;margin-bottom:18px">
       <div style="font-size:10px;color:#25D366;font-weight:700;letter-spacing:.5px;margin-bottom:6px;display:flex;align-items:center;gap:5px">${lineIcon('chat',12)}ORIGINAL WHATSAPP MESSAGE</div>

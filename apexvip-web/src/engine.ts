@@ -22,6 +22,8 @@ export { prepareChauffeurMessage } from './trips/chat.ts';
 export { normalizeFlightNumber, isValidFlightNumber, demoFlightStatus } from './trips/flight.ts';
 export { reviewYear, tripYearMonth, yearInReview } from './trips/yearReview.ts';
 export { CABIN_PREF_OPTIONS, cleanCabinPrefs, cabinBrief } from './trips/cabinPrefs.ts';
+// One implementation with the server's emailStatement (functions/src/statement.ts).
+export { buildStatement, statementCsv, statementMonths, statementLine, statementText, cleanCostCode, monthLabel, dayLabel, STATEMENT_CONTACT } from '../../functions/src/statement.ts';
 export {
   isValidFix, straightLineEta, roadEta, needsReroute, currentEta, isArriving,
   etaLabel, distanceLabel, locationFreshness,

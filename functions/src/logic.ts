@@ -737,7 +737,7 @@ const REPEAT_COPY_FIELDS = [
   'clientId', 'clientName', 'clientEmail', 'clientPhone',
   'serviceType', 'serviceLabel', 'pickup', 'dropoff', 'airport', 'flight', 'time',
   'vehicle', 'vehicleId', 'passengers', 'duration', 'hours', 'congestionCharge',
-  'location', 'concierge', 'paMode', 'paPassenger', 'cabinPrefs',
+  'location', 'concierge', 'paMode', 'paPassenger', 'cabinPrefs', 'costCode',
 ] as const;
 
 /**
