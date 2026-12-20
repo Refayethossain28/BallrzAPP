@@ -5215,7 +5215,7 @@ profile: () => {
         </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:9px;margin-bottom:18px">
-        ${['No surge pricing, ever','Guaranteed 10-min dispatch','Dedicated account manager','Priority support 24 / 7','500 APEX bonus every month'].map(b=>`
+        ${['No surge pricing, ever','Dedicated account manager','Priority support 24 / 7','500 APEX bonus every month'].map(b=>`
         <div style="display:flex;align-items:center;gap:10px">
           <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="var(--gold)" stroke-width="2.5" style="flex-shrink:0"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
           <span style="font-size:13px;color:var(--fg-2)">${b}</span>
@@ -6005,7 +6005,7 @@ profile: () => {
   const TIERS = [
     { name: 'Bronze', color: '#cd7f32', min: 0, max: 499, benefits: [`Earn ${rates.tiers.Bronze}% APEX on every journey`,'Priority booking (30 min dispatch)','Journey history & receipts','Access to all vehicle classes'] },
     { name: 'Silver', color: '#a8a9ad', min: 500, max: 1999, benefits: [`Earn ${rates.tiers.Silver}% APEX on every journey`,'Everything in Bronze','15% surge price cap','Free cabin water & newspaper','Dedicated phone line (business hours)','Birthday journey credit (£25)'] },
-    { name: 'Gold', color: '#ffffff', min: 2000, max: 4999, benefits: [`Earn ${rates.tiers.Gold}% APEX on every journey`,'Everything in Silver','10-minute guaranteed dispatch','No surge pricing on weekdays','Airport meet & greet included','Monthly APEX bonus (200 pts)','Dedicated account manager'] },
+    { name: 'Gold', color: '#ffffff', min: 2000, max: 4999, benefits: [`Earn ${rates.tiers.Gold}% APEX on every journey`,'Everything in Silver','No surge pricing on weekdays','Airport meet & greet included','Monthly APEX bonus (200 pts)','Dedicated account manager'] },
     { name: 'Platinum', color: '#b9f2ff', min: 5000, max: Infinity, benefits: [`Earn ${rates.tiers.Platinum}% APEX on every journey`,'Everything in Gold','Zero surge pricing, always','Guaranteed upgrade when available','24/7 personal concierge line','Complimentary airport transfers (2/month)','500 APEX monthly bonus','Annual year-in-review gift voucher'] },
   ];
   return `
