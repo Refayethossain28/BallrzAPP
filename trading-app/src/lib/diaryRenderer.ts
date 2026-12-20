@@ -1,6 +1,6 @@
 'use client'
 import { DIARY_DURATION, DIARY_SCENES, fmtMoney, fmtSigned, summary, type DiaryStats } from './diary'
-import { pickMime, scheduleMusic } from './videoRenderer'
+import { loadMusic, pickMime, scheduleMusic } from './videoRenderer'
 
 // Draws the daily diary video (1080×1920, 20 s) on a canvas and records it in
 // the browser with the voiceover and music, in the TikTok series' native look:
@@ -235,6 +235,8 @@ export async function recordDiaryVideo(canvas: HTMLCanvasElement, s: DiaryStats,
   rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data) }
   const done = new Promise<void>(resolve => { rec.onstop = () => resolve() })
 
+  const win = summary(s).todayPL >= 0
+  const music = await loadMusic(ac, win)
   rec.start(250)
   const t0 = performance.now()
   const a0 = ac.currentTime + 0.05
@@ -244,7 +246,7 @@ export async function recordDiaryVideo(canvas: HTMLCanvasElement, s: DiaryStats,
   bus.threshold.value = -24; bus.knee.value = 6; bus.ratio.value = 4; bus.attack.value = 0.005; bus.release.value = 0.2
   const makeup = ac.createGain(); makeup.gain.value = 1.0
   bus.connect(makeup); makeup.connect(dest)
-  scheduleMusic(ac, bus, a0, summary(s).todayPL >= 0, DIARY_DURATION, voice.length ? 0.07 : 0.16)
+  scheduleMusic(ac, bus, a0, win, DIARY_DURATION, voice.length ? 0.15 : 1, music)
   const vg = ac.createGain(); vg.gain.value = 1.2; vg.connect(bus)
   for (const v of voice) {
     const src = ac.createBufferSource(); src.buffer = v.buffer; src.connect(vg); src.start(a0 + v.start)
