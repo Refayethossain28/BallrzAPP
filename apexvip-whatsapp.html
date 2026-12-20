@@ -183,6 +183,14 @@ tr:hover td{background:var(--surface-b)}
 <script>
 'use strict';
 // ── Small helpers ──────────────────────────────────────────────────────
+// Booking references: prefix + 6 random characters from an unambiguous
+// 32-letter alphabet (no 0/O, 1/I) — about a billion possibilities, so two
+// bookings don't share a ref. Refs key coin redemptions, vouchers and chat.
+function newBookingRef(prefix){
+  const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b=new Uint8Array(6);
+  try{crypto.getRandomValues(b);}catch(_){for(let i=0;i<6;i++)b[i]=Math.floor(Math.random()*256);}
+  return (prefix||'APX')+'-'+[...b].map(x=>A[x&31]).join('');
+}
 const esc = (typeof ApexEngine!=='undefined' && ApexEngine.escapeHtml)
   ? ApexEngine.escapeHtml
   : s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -368,7 +376,7 @@ function waClear(){
 async function waCreate(){
   if(!FIREBASE_ENABLED||!auth.currentUser){showToast('Sign in first','error');return;}
   if(!val('b_pickup')&&!val('b_dropoff')){showToast('A pickup or destination is required','error');return;}
-  const ref='APX-'+(Math.floor(1000+Math.random()*9000));
+  const ref=newBookingRef('APX');
   const vehicle=val('b_vehicle')||'S-Class';
   const flight=val('b_flight').toUpperCase().replace(/\s+/g,'');
   const dropoff=val('b_dropoff');

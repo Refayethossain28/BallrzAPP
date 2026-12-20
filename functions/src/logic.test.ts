@@ -26,6 +26,8 @@ import {
   voucherDiscount, voucherLabel, voucherFareProblem,
   REPEAT_BOOK_AHEAD_HOURS, isRepeatFreq, nextRepeatDate, upcomingRepeatDate, repeatDue, repeatRef,
   repeatSourceProblem, repeatBookingPayload, repeatWhen,
+  cleanCabinPrefs,
+  giftAmount, giftCode, giftExpiry, giftIntentProblem, GIFT_METADATA_KIND,
 } from './logic.ts';
 
 test('ApexCoin earn rates: tiered % for clients, flat % at 2dp for drivers', () => {
@@ -690,4 +692,49 @@ test('repeatBookingPayload: same trip, new date, full fare, nothing carried that
   // Without a voucher the checked price is used, whatever baseFare says.
   const w = repeatBookingPayload({ ...src, price: 185, baseFare: 1 }, '2026-12-28', 'r', 's');
   assert.equal(w.price, 185);
+});
+
+test('cleanCabinPrefs: only the client\'s own allowed choices reach the brief', () => {
+  assert.deepEqual(cleanCabinPrefs({ temperature: 'warm', music: 'rave', convo: 'silent', newspaper: null, discrete: true, x: 1 }),
+    { temperature: 'warm', convo: 'silent', discrete: true });
+  for (const v of [null, undefined, 'cool', [], {}, { music: '' }, { discrete: 'true' }]) assert.equal(cleanCabinPrefs(v), null);
+});
+
+test('repeatBookingPayload carries the cabin preferences of the first journey', () => {
+  const src = { clientId: 'c1', pickup: 'A', price: 100, cabinPrefs: { music: 'jazz' } };
+  assert.deepEqual(repeatBookingPayload(src, '2026-12-28', 'APX-ABCDEF-261228', 's1').cabinPrefs, { music: 'jazz' });
+});
+
+test('giftAmount: whole pounds from £25 to £1,000 only', () => {
+  assert.equal(giftAmount(150), 150);
+  assert.equal(giftAmount('185'), 185);
+  for (const v of [24, 1001, 75.5, -100, 'abc', null, undefined, NaN, Infinity]) assert.equal(giftAmount(v), 0);
+});
+
+test('giftCode: GIFT-XXXX-XXXX from the unambiguous alphabet', () => {
+  const c = giftCode([0, 1, 2, 3, 28, 29, 30, 31]);
+  assert.equal(c, 'GIFT-ABCD-6789');
+  assert.match(giftCode([255, 128, 64, 32, 16, 8, 4, 2]), /^GIFT-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+  assert.throws(() => giftCode([1, 2, 3]));
+});
+
+test('giftExpiry: same date two years on; 29 Feb falls back to 28 Feb', () => {
+  assert.equal(giftExpiry('2026-12-20'), '2028-12-20');
+  assert.equal(giftExpiry('2028-02-29'), '2030-02-28');
+  assert.equal(giftExpiry('2028-02-29', 4), '2032-02-29');
+});
+
+test('giftIntentProblem: only a finished payment by this buyer for this amount issues a gift', () => {
+  const gift = { buyerId: 'u1', amount: 150 };
+  const pi = { status: 'succeeded', amount: 15000, amount_received: 15000, currency: 'gbp', metadata: { kind: GIFT_METADATA_KIND, uid: 'u1', amountMinor: '15000' } };
+  assert.equal(giftIntentProblem(pi, gift), '');
+  assert.equal(giftIntentProblem({ ...pi, status: 'processing' }, gift), 'pending');
+  assert.equal(giftIntentProblem({ ...pi, status: 'requires_payment_method' }, gift), 'pending');
+  assert.equal(giftIntentProblem({ ...pi, status: 'canceled' }, gift), 'failed');
+  assert.equal(giftIntentProblem({ ...pi, metadata: { ...pi.metadata, uid: 'u2' } }, gift), 'mismatch');
+  assert.equal(giftIntentProblem({ ...pi, metadata: { ...pi.metadata, kind: 'apexvip_booking' } }, gift), 'mismatch');
+  assert.equal(giftIntentProblem({ ...pi, amount: 100 }, gift), 'mismatch');
+  assert.equal(giftIntentProblem({ ...pi, amount_received: 100 }, gift), 'mismatch');
+  assert.equal(giftIntentProblem({ ...pi, currency: 'usd' }, gift), 'mismatch');
+  assert.equal(giftIntentProblem(pi, { buyerId: 'u1', amount: 75 }), 'mismatch');
 });

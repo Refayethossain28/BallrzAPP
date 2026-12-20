@@ -356,3 +356,15 @@ test('repeat journeys: a client can ask for and stop their own, but not restart 
   await assertFails(updateDoc(doc(client('client-a'), 'recurring_bookings/b1'), { active: true }));
   await assertSucceeds(updateDoc(doc(admin(), 'recurring_bookings/b1'), { active: true }));
 });
+
+test('gifts: the buyer reads their own; nobody writes them from an app', async () => {
+  await seed((db) => setDoc(doc(db, 'gifts/pi_gift1'), { buyerId: 'c1', amount: 150, status: 'issued', code: 'GIFT-AAAA-BBBB' }));
+  await assertSucceeds(getDoc(doc(client('c1'), 'gifts/pi_gift1')));
+  await assertFails(getDoc(doc(client('c2'), 'gifts/pi_gift1')));
+  const { query, where } = await import('firebase/firestore');
+  await assertSucceeds(getDocs(query(collection(client('c1'), 'gifts'), where('buyerId', '==', 'c1'))));
+  await assertFails(getDocs(collection(client('c1'), 'gifts')));
+  await assertFails(setDoc(doc(client('c1'), 'gifts/pi_new'), { buyerId: 'c1', amount: 1000, status: 'issued', code: 'GIFT-FREE-CASH' }));
+  await assertFails(updateDoc(doc(client('c1'), 'gifts/pi_gift1'), { amount: 1000 }));
+  await assertFails(setDoc(doc(driver('d1'), 'gifts/pi_new'), { buyerId: 'd1', amount: 50 }));
+});

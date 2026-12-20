@@ -314,6 +314,14 @@ service cloud.firestore {
       }
     }
 
+    // Gift cards a client has bought: the buyer sees their own (amount, status
+    // and, once paid, the code). Only Cloud Functions write them, after the
+    // payment has been checked at Stripe.
+    match /gifts/{id} {
+      allow read: if isAdmin() || (request.auth != null && resource.data.buyerId == request.auth.uid);
+      allow write: if false;
+    }
+
     // ---------------------------------------------------------------------
     // Velvet — the subscription VIP concierge (concierge/). Data is scoped in
     // velvet_* collections so it never touches the ApexVIP model. A member owns

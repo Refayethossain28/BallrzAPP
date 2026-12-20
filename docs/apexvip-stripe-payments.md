@@ -104,6 +104,35 @@ moves it on (`firestore.rules`), so a stopped series stays stopped.
 Tested in `functions/test/repeat.emulator.mjs` (`npm run test:emulator:repeat`)
 against a fake Stripe.
 
+## Gift cards
+
+Profile → Gift a journey sells a gift card for £25 to £1,000 (whole pounds).
+
+1. `createGiftCheckout({ amount, idempotencyKey })` opens an ordinary card
+   payment (captured at once, metadata `kind: apexvip_gift`) and records
+   `gifts/{paymentIntentId}` as `pending` for the buyer.
+2. The app shows its own card form and confirms the payment.
+3. `issueGiftVoucher({ intentId })` checks the payment at Stripe. Only when it
+   has succeeded, for this buyer and this amount, does it create
+   `vouchers/GIFT-XXXX-XXXX`: an amount voucher worth what was paid, single use,
+   valid for two years. The gift is marked `issued` with the code, and the
+   buyer is emailed it if SendGrid is set up.
+4. `issuePendingGifts` (hourly) does step 3 for anyone who closed the app
+   straight after paying. A gift is issued once, whichever gets there first. A
+   cancelled payment marks the gift `failed`; an unpaid checkout is dropped
+   after 30 days.
+
+The recipient uses the code like any voucher (or opens
+`https://apexvip.uk/apexvip-client.html?voucher=CODE`). If the journey costs
+less than the gift, the difference isn't kept; if more, they pay the rest.
+A gift payment can never back a booking: booking checks require
+`kind: apexvip_booking`.
+
+The buyer can read their own `gifts/` documents; nobody writes them from an app.
+To refund a gift, refund the payment in the Stripe dashboard and pause its code
+under Vouchers in the ops console. Ask your accountant how to treat VAT on gift
+cards (they are usually multi-purpose vouchers, with VAT due when redeemed).
+
 ## Switching it on
 
 1. **Stripe account in live mode.** Complete business verification in the

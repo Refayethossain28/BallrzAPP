@@ -7,6 +7,8 @@
  * Pure: the caller appends `createdAt: serverTimestamp()` and writes the doc.
  */
 
+import { cleanCabinPrefs } from '../trips/cabinPrefs.ts';
+
 export const SERVICE_LABELS: Record<string, string> = {
   airport: 'Airport Transfer',
   hourly: 'By the Hour',
@@ -49,6 +51,9 @@ export interface BookingPayloadInput {
   paMode?: boolean;
   paPassenger?: unknown;
   location?: string;
+  /** The client's own cabin choices (Journey preferences), for the driver's
+   *  brief. Cleaned to known values; null when they chose nothing. */
+  cabinPrefs?: unknown;
 }
 
 /**
@@ -103,6 +108,7 @@ export function buildBookingPayload(input: BookingPayloadInput): Record<string, 
     driverPlate: '',
     location: input.location || 'london',
     concierge: b.concierge || null,
+    cabinPrefs: cleanCabinPrefs(input.cabinPrefs),
     paMode: !!input.paMode,
     paPassenger: input.paMode ? (input.paPassenger ?? null) : null,
   };
