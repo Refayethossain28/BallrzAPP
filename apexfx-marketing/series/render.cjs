@@ -15,12 +15,12 @@ const path = require('path'), fs = require('fs')
   await p.waitForFunction(() => [...document.images].every(i => i.complete))
   if (mode === 'stills') {
     fs.mkdirSync('stills', { recursive: true })
-    for (const t of times) { await p.evaluate(t => window.render(t), +t); await p.screenshot({ path: `stills/${name}-${t}.png` }) }
+    for (const t of times) { await p.evaluate(t => { window.render(t); window.postRender && window.postRender(t) }, +t); await p.screenshot({ path: `stills/${name}-${t}.png` }) }
   } else {
     const dir = path.join('frames', name)
     fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true })
     for (let i = 0; i < 600; i++) {
-      await p.evaluate(t => window.render(t), i / 30)
+      await p.evaluate(t => { window.render(t); window.postRender && window.postRender(t) }, i / 30)
       await p.screenshot({ path: path.join(dir, `f${String(i).padStart(4, '0')}.png`) })
     }
   }

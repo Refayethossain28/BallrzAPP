@@ -45,7 +45,7 @@ function drawChart(svg, candles, shown, { W = 678, H = 540, levels = [], zones =
     g += `<rect x="${left}" y="${top}" width="${(W - 60) * z.p}" height="${h}" fill="${z.col}" opacity="0.16"/>`
   }
   candles.slice(0, shown).forEach((k, i) => {
-    const up = k.c >= k.o, col = up ? '#22c55e' : '#ef4444'
+    const up = k.c >= k.o, col = up ? '#089981' : '#f23645'
     g += `<line x1="${x(i)}" x2="${x(i)}" y1="${y(k.h)}" y2="${y(k.l)}" stroke="${col}" stroke-width="3"/>`
     g += `<rect x="${x(i) - cw * 0.32}" y="${y(Math.max(k.o, k.c))}" width="${cw * 0.64}" height="${Math.max(3, Math.abs(y(k.o) - y(k.c)))}" fill="${col}" rx="2"/>`
   })
@@ -97,4 +97,51 @@ function riskInit() {
   el.className = 'abs center risk'
   el.textContent = 'AI-generated analysis for education, not financial advice. CFDs are complex and high-risk; you can lose money rapidly due to leverage.'
   $('stage').appendChild(el)
+}
+
+// Native look: wraps captions in TikTok-style text boxes, turns the pages'
+// crossfades into hard cuts and adds a quick punch-in at each cut plus a slow
+// push-in while a scene holds. render.cjs calls this after each render(t).
+const CAPTION_SEL = '.hook, .step'
+function wrapCaptions() {
+  for (const el of document.querySelectorAll(CAPTION_SEL)) {
+    const only = el.children.length === 1 && el.childNodes.length === 1 && el.firstElementChild.classList.contains('tt')
+    if (!only && el.innerHTML.trim()) el.innerHTML = `<span class="tt">${el.innerHTML}</span>`
+  }
+}
+const sceneEls = () => [...document.querySelectorAll('.scene')]
+const opacityOf = el => el.style.display === 'none' || getComputedStyle(el).display === 'none' ? 0 :
+  (el.style.opacity === '' ? 1 : +el.style.opacity)
+// Which scene is on top at t: the most visible one (ties go to the later one).
+function topScene() {
+  let best = null, bo = 0
+  for (const el of sceneEls()) { const o = opacityOf(el); if (o >= bo && o > 0) { best = el; bo = o } }
+  return best
+}
+let cuts = null
+function findCuts() {
+  cuts = []
+  let prev = null
+  for (let i = 0; i <= 600; i++) {
+    window.render(i / 30)
+    const s = topScene(), id = s && s.id
+    if (id !== prev) { cuts.push({ t: i / 30, id }); prev = id }
+  }
+}
+window.postRender = function (t) {
+  if (!cuts) { findCuts(); window.render(t) }
+  wrapCaptions()
+  // Hard cut: only the current scene shows, fully opaque.
+  let cur = cuts[0]
+  for (const c of cuts) if (c.t <= t + 1e-6) cur = c
+  for (const el of sceneEls()) {
+    const on = el.id === cur.id
+    el.style.opacity = on ? 1 : 0
+    if (!on) el.style.display = 'none'
+  }
+  // Punch-in for 0.2 s after a cut, then a slow push while the scene holds.
+  const since = t - cur.t
+  const punch = cur.t > 0 ? 0.06 * (1 - ease(since / 0.2)) : 0
+  const push = 0.025 * clamp(since / 6)
+  $('stage').style.transform = `scale(${1 + punch + push})`
 }

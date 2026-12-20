@@ -43,3 +43,48 @@ html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; backgro
 .cta-sub { top: 1070px; font-size: 40px; color: #9aa3b5; }
 .cta-pill { left: 290px; width: 500px; top: 1180px; height: 110px; border-radius: 999px; background: #2563eb;
   font-size: 44px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+
+/* ── Native look ────────────────────────────────────────────────────────────
+   Made to read like a creator's own edit, not a template: TikTok's caption
+   font and text boxes, a flat dark screen, no device mockup, no glows, hard
+   cuts with a small punch-in (common.js postRender), grain added at encode. */
+@font-face { font-family: 'TikTok Sans'; font-weight: 500; src: url(fonts/tiktok-sans-latin-500-normal.woff2); }
+@font-face { font-family: 'TikTok Sans'; font-weight: 700; src: url(fonts/tiktok-sans-latin-700-normal.woff2); }
+@font-face { font-family: 'TikTok Sans'; font-weight: 800; src: url(fonts/tiktok-sans-latin-800-normal.woff2); }
+html, body { font-family: 'TikTok Sans', 'Inter', sans-serif; background: #0e0f12; }
+#stage { background: #0e0f12; transform-origin: 50% 42%; }
+*:not(.tt) { box-shadow: none !important; }
+.scan { opacity: 0 !important; }
+
+/* Caption text boxes (TikTok's "background" text style). */
+.tt { background: #fff; color: #111; padding: 4px 24px 8px; border-radius: 16px; line-height: 1.42;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.tt .gold { color: #a5741a; } .tt .muted { color: #5b6170; }
+.tt .buy { color: #0f8a3c; } .tt .sell { color: #d92d2d; }
+.hook { font-size: 84px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.42; }
+.step { font-size: 50px; font-weight: 800; letter-spacing: 0; }
+.step .n { width: auto; height: auto; line-height: inherit; border-radius: 0; background: none;
+  margin-right: 14px; font-size: inherit; vertical-align: baseline; }
+.step .n::after { content: '.'; }
+/* Plain white words with an outline (TikTok's "classic" style). */
+.sub { color: #fff; font-weight: 700; font-size: 46px;
+  text-shadow: 0 0 2px #000, 0 2px 6px rgba(0,0,0,.9), 2px 2px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000; }
+
+/* The app as it looks on screen: no phone frame, flat cards. */
+.phone { border: none; border-radius: 0; background: transparent; }
+.bar { border-bottom-color: #1c1e24; }
+.fx { border-radius: 14px; }
+.card { background: #16181d; border: 1px solid #23262d; border-radius: 18px; }
+.row { background: #0e0f12; border-radius: 12px; }
+.badge { border-radius: 8px; }
+.risk { color: #8b909c; font-size: 25px; }
+
+/* End card: plain, like a creator's last line, not an ad. */
+.cta-icon { border-radius: 60px; }
+.cta-brand { font-size: 84px; letter-spacing: 2px; color: #fff; }
+.cta-line, .cta-sub { font-weight: 700; }
+.cta-pill { background: #fe2c55; border-radius: 14px; font-weight: 800; }
+/* The big statement lines: classic outlined white text, slightly smaller. */
+.abs.big { font-size: 76px; letter-spacing: 0; line-height: 1.18; font-weight: 800;
+  text-shadow: 0 3px 10px rgba(0,0,0,.9), 3px 3px 0 #000, -3px -3px 0 #000, 3px -3px 0 #000, -3px 3px 0 #000; }
+.abs.big .gold { color: #ffd23f; }

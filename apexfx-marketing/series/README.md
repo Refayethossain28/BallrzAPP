@@ -1,7 +1,14 @@
 # ApexFX TikTok series
 
 Eleven 20-second 1080×1920 videos in the same style as `../tiktok-promo`.
-Finished files are in `out/`. Captions and hashtags are in `CAPTIONS.md`.
+Finished files are in `out/`.
+
+They use a native look so they read like a creator's own edit rather than a
+template: TikTok Sans in TikTok-style caption boxes, outlined statement text,
+a flat dark screen with no phone mockup or glows, hard cuts with a short
+punch-in (`postRender` in `common.js`, called by `render.cjs`), and light film
+grain added at encode. TikTok Sans is under the SIL Open Font License
+(`fonts/LICENSE-TikTokSans.txt`). Captions and hashtags are in `CAPTIONS.md`.
 
 ## Rebuild
 
@@ -9,7 +16,7 @@ Finished files are in `out/`. Captions and hashtags are in `CAPTIONS.md`.
 node render.cjs 01-sell-gold.html video          # writes frames/01-sell-gold/
 python3 -I ../tiktok-promo/lounge_jazz.py --transpose -2 --seed 11 --out music/01.wav
 ffmpeg -framerate 30 -i frames/01-sell-gold/f%04d.png -i music/01.wav -shortest \
-  -c:v libx264 -crf 18 -pix_fmt yuv420p -movflags +faststart -c:a aac -b:a 192k \
+  -vf "noise=alls=7:allf=t+u" -c:v libx264 -preset slow -crf 24 -pix_fmt yuv420p -movflags +faststart -c:a aac -b:a 192k \
   out/apexfx-01-sell-gold.mp4
 ```
 
