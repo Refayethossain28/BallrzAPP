@@ -8,13 +8,26 @@ module.exports = {
   theme: {
     extend: {
       colors: {
+        // Gold from the app icon: what you can tap, and where you are.
+        gold: {
+          100: '#f6ebcf',
+          200: '#efdcae',
+          300: '#e8cf93',
+          400: '#dcb76a',
+          500: '#e0bd70',
+          600: '#d1a752',
+          700: '#8a6a2f',
+          800: '#4a3a1a',
+          900: '#2a2112',
+        },
+        ink: '#17120a',
         buy: {
-          DEFAULT: '#00c853',
+          DEFAULT: '#1fae7c',
           dark: '#009624',
           light: '#e8f5e9',
         },
         sell: {
-          DEFAULT: '#d50000',
+          DEFAULT: '#ec4d57',
           dark: '#9b0000',
           light: '#ffebee',
         },
@@ -22,11 +35,14 @@ module.exports = {
           signal: '#f59e0b',
         },
         surface: {
-          DEFAULT: '#0f1117',
-          card: '#1a1d2e',
-          border: '#2a2d3e',
-          muted: '#262a3d',
+          DEFAULT: '#0c0e12',
+          card: '#15181f',
+          border: '#262a33',
+          muted: '#1f232b',
         },
+      },
+      fontFamily: {
+        sans: ['"IBM Plex Sans"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
       },
       animation: {
         'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',

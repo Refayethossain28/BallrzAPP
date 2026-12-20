@@ -94,7 +94,7 @@ export function AutopilotCard() {
         <button disabled={busy} onClick={() => void save({ maxScansPerDay: capNum }, 'Saved.')}
           className="rounded-xl border border-surface-border text-gray-200 py-2.5 text-sm disabled:opacity-50">Save cap</button>
         <button disabled={busy} onClick={() => void save({ enabled: !on, maxScansPerDay: capNum }, on ? 'Autopilot off.' : 'Autopilot on. The first charts are analysed within 5 minutes.')}
-          className={`rounded-xl py-2.5 text-sm font-bold text-white disabled:opacity-50 ${on ? 'bg-red-600 hover:bg-red-500' : 'bg-blue-600 hover:bg-blue-500'}`}>
+          className={`rounded-xl py-2.5 text-sm font-bold text-ink disabled:opacity-50 ${on ? 'bg-red-600 hover:bg-red-500' : 'bg-gold-600 hover:bg-gold-500'}`}>
           {busy ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : on ? 'Switch off' : 'Switch on'}
         </button>
       </div>

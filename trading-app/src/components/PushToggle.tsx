@@ -65,7 +65,7 @@ export default function PushToggle() {
   // TP/SL alerts are an ApexFX Pro feature (the scheduled sender skips others).
   if (!pro.pro && state !== 'on') {
     return (
-      <Link href="/account" className={`${pill} text-blue-300 bg-blue-500/10 border-blue-500/30 hover:border-blue-500/60`} title="Real-time TP/SL alerts come with ApexFX Pro">
+      <Link href="/account" className={`${pill} text-gold-300 bg-gold-500/10 border-gold-500/30 hover:border-gold-500/60`} title="Real-time TP/SL alerts come with ApexFX Pro">
         <Bell className="w-3.5 h-3.5" /> Alerts · Pro
       </Link>
     )
@@ -151,7 +151,7 @@ export default function PushToggle() {
       )
     default:
       return (
-        <button onClick={() => void enable()} className={`${pill} text-gray-300 bg-surface-muted/60 border-surface-border hover:border-blue-500/50 hover:text-white`} title="Get a push notification when an open trade hits TP or SL">
+        <button onClick={() => void enable()} className={`${pill} text-gray-300 bg-surface-muted/60 border-surface-border hover:border-gold-500/50 hover:text-white`} title="Get a push notification when an open trade hits TP or SL">
           <Bell className="w-3.5 h-3.5" /> Enable alerts
         </button>
       )

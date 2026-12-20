@@ -16,7 +16,7 @@ import { Trash2, BookOpen, Cloud, CloudOff, Zap } from 'lucide-react'
 const RESCORE_MS = 5 * 60 * 1000
 
 const OUTCOME_OPTIONS: Array<{ value: TradeOutcome; label: string; tone: string }> = [
-  { value: 'open', label: 'Open', tone: 'text-blue-300 border-blue-500/50 bg-blue-600/20' },
+  { value: 'open', label: 'Open', tone: 'text-gold-300 border-gold-500/50 bg-gold-600/20' },
   { value: 'tp1', label: 'TP1 ✓', tone: 'text-buy border-buy/50 bg-buy/15' },
   { value: 'tp2', label: 'TP2 ✓✓', tone: 'text-buy border-buy/50 bg-buy/15' },
   { value: 'sl', label: 'SL ✗', tone: 'text-sell border-sell/50 bg-sell/15' },
@@ -135,7 +135,7 @@ export default function JournalPage() {
       <header className="border-b border-surface-border bg-surface-card/50 backdrop-blur sticky top-0 z-40">
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white text-sm font-bold">FX</div>
+            <img src="/icons/icon-192.png" alt="" width={32} height={32} className="w-8 h-8 rounded-lg" />
             <div>
               <h1 className="text-white font-bold text-base leading-none">ApexFX</h1>
               <p className="text-gray-400 text-xs">Trade Journal</p>
@@ -178,7 +178,7 @@ export default function JournalPage() {
             <Stat label="Calls" value={String(stats.total)} tone="text-white" />
             <Stat label="Wins" value={String(stats.wins)} tone="text-buy" />
             <Stat label="Losses" value={String(stats.losses)} tone="text-sell" />
-            <Stat label="Open" value={String(stats.open)} tone="text-blue-300" />
+            <Stat label="Open" value={String(stats.open)} tone="text-gold-300" />
             <Stat label="B/E" value={String(stats.breakeven)} tone="text-gray-300" />
           </div>
           {stats.winRate === null && stats.total > 0 && (
@@ -191,14 +191,14 @@ export default function JournalPage() {
         {/* Entries */}
         {loaded && entries.length === 0 && (
           <div className="text-center py-16">
-            <div className="w-16 h-16 rounded-2xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center mx-auto mb-4">
-              <BookOpen className="w-8 h-8 text-blue-400" />
+            <div className="w-16 h-16 rounded-2xl bg-gold-600/20 border border-gold-500/30 flex items-center justify-center mx-auto mb-4">
+              <BookOpen className="w-8 h-8 text-gold-400" />
             </div>
             <p className="text-white font-semibold mb-1">No trades yet</p>
             <p className="text-gray-500 text-sm mb-6">Every screenshot you analyze is saved here automatically.</p>
             <Link
               href="/screenshot"
-              className="inline-block px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold transition-colors"
+              className="inline-block px-4 py-2 rounded-lg bg-gold-600 hover:bg-gold-500 text-ink text-sm font-semibold transition-colors"
             >
               Analyze a chart
             </Link>

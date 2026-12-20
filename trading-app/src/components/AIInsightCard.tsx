@@ -38,7 +38,7 @@ export default function AIInsightCard({ insight, loading }: Props) {
     <div className="card p-6 animate-fade-in" style={{ borderColor: `${accent}40` }}>
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
-          <span className="w-7 h-7 rounded-lg bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-300 text-xs font-bold">
+          <span className="w-7 h-7 rounded-lg bg-gold-600/20 border border-gold-500/40 flex items-center justify-center text-gold-300 text-xs font-bold">
             AI
           </span>
           <div>

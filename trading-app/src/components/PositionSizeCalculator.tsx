@@ -64,7 +64,7 @@ export default function PositionSizeCalculator({
   return (
     <div className="card p-5">
       <h3 className="text-white font-semibold text-sm mb-3 flex items-center gap-2">
-        <Calculator className="w-4 h-4 text-blue-400" /> Position Size
+        <Calculator className="w-4 h-4 text-gold-400" /> Position Size
       </h3>
       <div className="grid grid-cols-2 gap-3 mb-4">
         <label className="block">
@@ -74,7 +74,7 @@ export default function PositionSizeCalculator({
             min={1}
             value={balance}
             onChange={e => setBalance(Math.max(0, Number(e.target.value)))}
-            className="mt-1 w-full bg-surface-muted border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+            className="mt-1 w-full bg-surface-muted border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-gold-500"
           />
         </label>
         <label className="block">
@@ -86,7 +86,7 @@ export default function PositionSizeCalculator({
             step={0.1}
             value={riskPct}
             onChange={e => setRiskPct(Math.max(0, Number(e.target.value)))}
-            className="mt-1 w-full bg-surface-muted border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+            className="mt-1 w-full bg-surface-muted border border-surface-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-gold-500"
           />
         </label>
       </div>

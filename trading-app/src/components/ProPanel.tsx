@@ -135,7 +135,7 @@ export default function ProPanel() {
   if (!pro) {
     return (
       <div className="card p-6 text-center">
-        <Loader2 className="w-5 h-5 text-blue-400 animate-spin mx-auto" />
+        <Loader2 className="w-5 h-5 text-gold-400 animate-spin mx-auto" />
       </div>
     )
   }
@@ -148,7 +148,7 @@ export default function ProPanel() {
   return (
     <div className="card p-6 space-y-4 text-left">
       <div className="flex items-center gap-2">
-        <Sparkles className="w-5 h-5 text-blue-300" />
+        <Sparkles className="w-5 h-5 text-gold-300" />
         <h2 className="text-white font-bold text-lg">ApexFX Pro</h2>
         {pro.pro && (
           <span className="ml-auto text-[11px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-buy/15 text-buy border border-buy/30">
@@ -222,7 +222,7 @@ export default function ProPanel() {
               onRestore={() => void appleRestore()}
             />
           ) : needsPlans && iapPlans === null ? (
-            <Loader2 className="w-5 h-5 text-blue-400 animate-spin mx-auto" />
+            <Loader2 className="w-5 h-5 text-gold-400 animate-spin mx-auto" />
           ) : (
             <p className="text-gray-400 text-sm">ApexFX Pro isn’t available to buy in this app.</p>
           )}
@@ -246,7 +246,7 @@ export default function ProPanel() {
                 aria-checked={plan === id}
                 onClick={() => setPlan(id)}
                 className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
-                  plan === id ? 'border-blue-500 bg-blue-500/10' : 'border-surface-border hover:border-gray-500'
+                  plan === id ? 'border-gold-500 bg-gold-500/10' : 'border-surface-border hover:border-gray-500'
                 }`}
               >
                 <span className="block text-white text-sm font-semibold">{pro.plans[id].label}</span>
@@ -262,7 +262,7 @@ export default function ProPanel() {
           <button
             onClick={() => void go('checkout')}
             disabled={busy !== null}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold transition-colors disabled:opacity-50"
+            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-gold-600 hover:bg-gold-500 text-ink text-sm font-bold transition-colors disabled:opacity-50"
           >
             {busy === 'checkout' && <Loader2 className="w-4 h-4 animate-spin" />}
             {pro.hasBillingAccount ? 'Subscribe to Pro' : 'Start free trial'}
@@ -311,7 +311,7 @@ function AppleOffer({ plans, selected, onSelect, busy, onBuy, onRestore }: {
             aria-checked={plan.id === p.id}
             onClick={() => onSelect(p.id)}
             className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
-              plan.id === p.id ? 'border-blue-500 bg-blue-500/10' : 'border-surface-border hover:border-gray-500'
+              plan.id === p.id ? 'border-gold-500 bg-gold-500/10' : 'border-surface-border hover:border-gray-500'
             }`}
           >
             <span className="block text-white text-sm font-semibold">{p.priceString}/{p.periodLabel}</span>
@@ -322,7 +322,7 @@ function AppleOffer({ plans, selected, onSelect, busy, onBuy, onRestore }: {
       <button
         onClick={onBuy}
         disabled={busy !== null}
-        className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold transition-colors disabled:opacity-50"
+        className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-gold-600 hover:bg-gold-500 text-ink text-sm font-bold transition-colors disabled:opacity-50"
       >
         {busy === 'buy' && <Loader2 className="w-4 h-4 animate-spin" />}
         {plan.freeTrial ? 'Start free trial' : 'Subscribe'}

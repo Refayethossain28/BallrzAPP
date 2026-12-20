@@ -9,7 +9,7 @@ export default function PrivacyPage() {
   const h = 'text-white font-semibold mt-6 mb-2'
   return (
     <main className="max-w-2xl mx-auto px-4 py-10 text-sm text-gray-300 leading-relaxed">
-      <Link href="/" className="text-blue-400 text-xs">← ApexFX</Link>
+      <Link href="/" className="text-gold-400 text-xs">← ApexFX</Link>
       <h1 className="text-white text-2xl font-bold mt-4">Privacy policy</h1>
       <p className="text-gray-500 text-xs mt-1">Last updated 14 December 2026</p>
 

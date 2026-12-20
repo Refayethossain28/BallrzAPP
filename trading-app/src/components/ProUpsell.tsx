@@ -45,13 +45,13 @@ export default function ProUpsell({ reason, compact = false }: { reason: LockRea
   const native = useNativeApp()
   const c = (native && NATIVE_COPY[reason]) || COPY[reason]
   return (
-    <div className={`rounded-xl border border-blue-500/30 bg-blue-500/10 ${compact ? 'p-3' : 'p-4'} flex items-start gap-3`}>
-      <Sparkles className="w-5 h-5 text-blue-300 shrink-0 mt-0.5" />
+    <div className={`rounded-xl border border-gold-500/30 bg-gold-500/10 ${compact ? 'p-3' : 'p-4'} flex items-start gap-3`}>
+      <Sparkles className="w-5 h-5 text-gold-300 shrink-0 mt-0.5" />
       <div className="flex-1 min-w-0">
         <p className="text-white text-sm font-semibold">{c.title}</p>
         <p className="text-gray-400 text-xs mt-1">{c.body}</p>
         {c.cta && (
-          <Link href="/account" className="inline-block mt-2.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-colors">
+          <Link href="/account" className="inline-block mt-2.5 px-3.5 py-1.5 rounded-lg bg-gold-600 hover:bg-gold-500 text-ink text-xs font-bold transition-colors">
             {c.cta}
           </Link>
         )}

@@ -151,7 +151,7 @@ export default function ScreenshotAnalyzer() {
       <header className="border-b border-surface-border bg-surface-card/50 backdrop-blur sticky top-0 z-40">
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white text-sm font-bold">FX</div>
+            <img src="/icons/icon-192.png" alt="" width={32} height={32} className="w-8 h-8 rounded-lg" />
             <div>
               <h1 className="text-white font-bold text-base leading-none">ApexFX</h1>
               <p className="text-gray-400 text-xs">Screenshot Analyzer</p>
@@ -179,11 +179,11 @@ export default function ScreenshotAnalyzer() {
             onDrop={e => { e.preventDefault(); setDragging(false); void addFiles(e.dataTransfer.files) }}
             onClick={() => fileInputRef.current?.click()}
             className={`card p-12 text-center cursor-pointer transition-all border-2 border-dashed ${
-              dragging ? 'border-blue-500 bg-blue-600/10' : 'border-surface-border hover:border-blue-500/50 hover:bg-blue-600/5'
+              dragging ? 'border-gold-500 bg-gold-600/10' : 'border-surface-border hover:border-gold-500/50 hover:bg-gold-600/5'
             }`}
           >
-            <div className="w-16 h-16 rounded-2xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center mx-auto mb-4">
-              <ImagePlus className="w-8 h-8 text-blue-400" />
+            <div className="w-16 h-16 rounded-2xl bg-gold-600/20 border border-gold-500/30 flex items-center justify-center mx-auto mb-4">
+              <ImagePlus className="w-8 h-8 text-gold-400" />
             </div>
             <p className="text-white font-semibold mb-1">Drop screenshots here, or click to choose files</p>
             <p className="text-gray-500 text-sm flex items-center justify-center gap-1.5">
@@ -226,7 +226,7 @@ export default function ScreenshotAnalyzer() {
                 <>
                   <button
                     onClick={() => void analyze(images)}
-                    className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold transition-colors"
+                    className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-gold-600 hover:bg-gold-500 text-ink text-sm font-bold transition-colors"
                   >
                     <Sparkles className="w-4 h-4" />
                     Analyze {images.length > 1 ? `${images.length} timeframes` : 'chart'}
@@ -256,7 +256,7 @@ export default function ScreenshotAnalyzer() {
             <div className="lg:col-span-2">
               {loading && (
                 <div className="card p-10 text-center">
-                  <Loader2 className="w-8 h-8 text-blue-400 animate-spin mx-auto mb-4" />
+                  <Loader2 className="w-8 h-8 text-gold-400 animate-spin mx-auto mb-4" />
                   <p className="text-white font-semibold">Reading your chart{images.length > 1 ? 's' : ''}…</p>
                   <p className="text-gray-500 text-sm mt-1">The AI is identifying the instrument and key levels, and checking live prices &amp; news on the web</p>
                 </div>
