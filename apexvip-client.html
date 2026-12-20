@@ -568,6 +568,30 @@ body.light .desk-date{color:rgba(140,100,20,.75)}
 .divider{height:1px;background:var(--divider);margin:4px 0}
 .tnum{font-variant-numeric:tabular-nums}
 
+/* ── Statements and receipts (Corporate account) ─────────────────── */
+.stmt-sheet{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:22px 20px 18px;margin-bottom:16px}
+.stmt-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--divider)}
+.stmt-brand{font-family:var(--font-serif);font-size:26px;font-weight:400;letter-spacing:.5px;line-height:1}
+.stmt-kind{font-size:13px;color:var(--fg-3);text-align:right;line-height:1.55}
+.stmt-kind b{display:block;color:var(--fg);font-weight:600}
+.stmt-line{display:flex;gap:14px;padding:13px 0;border-bottom:1px solid var(--divider)}
+.stmt-sum{display:flex;justify-content:space-between;font-size:13px;color:var(--fg-3);padding:3px 0}
+.stmt-sum.total{font-size:17px;color:var(--fg);font-weight:700;padding:14px 0 6px}
+.stmt-codes{margin-top:14px;padding-top:12px;border-top:1px solid var(--divider)}
+.stmt-note{font-size:12px;color:var(--fg-4);line-height:1.7;margin-top:14px}
+.stmt-months{display:flex;gap:8px;overflow-x:auto;margin:0 -22px 16px;padding:0 22px 2px;scrollbar-width:none}
+.stmt-months::-webkit-scrollbar{display:none}
+.stmt-month{flex-shrink:0;padding:8px 14px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--fg-3);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+.stmt-month[aria-pressed="true"]{border-color:var(--gold);color:var(--gold);background:rgba(200,169,126,.1)}
+#corp-code-save:disabled{opacity:.4;cursor:default}
+@media print{
+  @page{margin:16mm}
+  html,body{background:#fff!important;height:auto!important;overflow:visible!important;transition:none!important}
+  body *{visibility:hidden!important;animation:none!important;transition:none!important}
+  #stmt-sheet,#stmt-sheet *{visibility:visible!important;color:#111!important;background:transparent!important;border-color:#d8d2c6!important;box-shadow:none!important}
+  #stmt-sheet{position:absolute;left:0;top:0;width:100%;margin:0;padding:0;border:none!important}
+}
+
 /* ── Scroll utility ──────────────────────────────────────────────── */
 .scroll{overflow-y:auto;-webkit-overflow-scrolling:touch}
 .scroll::-webkit-scrollbar{display:none}
@@ -1192,7 +1216,7 @@ function apexCmdIndex(){
     {l:'Profile & membership card',s:'Rewards and settings',i:'shield',a:"go('profile')",k:'account apex coins charter'},
     {l:'Referral code',s:'Invite & earn APEX',i:'gift',a:"go('referral')",k:'invite friend share code'},
     {l:'Gift a journey',s:'Buy a gift card for someone',i:'gift',a:"go('gift-ride')",k:'present'},
-    {l:'Corporate account',s:'Teams, PAs and monthly invoicing',i:'building',a:"go('corporate')",k:'business company work'},
+    {l:'Corporate account',s:'Cost codes and monthly statements',i:'building',a:"go('corporate')",k:'business company work'},
     {l:'Payment methods',s:'Cards on file',i:'cardpay',a:"go('payment-methods')",k:'billing card'},
     {l:'Journey preferences',s:'Cabin temperature, music and privacy',i:'sliders',a:"go('preferences')",k:'settings discrete'},
     {l:'Help & support',s:'Talk to us',i:'chat',a:"go('help')",k:'contact question'},
@@ -1493,7 +1517,9 @@ let state = {
   _giftResult: null,    // { code, amount, expires }
   _giftErr: '',
   _gifts: [],
-  _corporateCode: '',
+  // The company cost code put on every booking (Corporate account); a trip
+  // can use another at checkout (state.booking.costCode).
+  _corporateCode: (()=>{ try{ return localStorage.getItem('apex_cost_code')||''; }catch(_){ return ''; } })(),
   _corporateRef: '',
   _discoverCity: 'london',
   _discoverCat: 'All',
@@ -2974,6 +3000,85 @@ function joinWaitlist() {
   render();
   track('waitlist_joined', { src: 'client' });
 }
+// The default cost code: kept on this device and on the account, so it
+// follows the client to a new phone.
+function cleanCostCodeLocal(v){
+  return (typeof ApexEngine!=='undefined'&&ApexEngine.cleanCostCode) ? ApexEngine.cleanCostCode(v)
+    : String(v??'').replace(/[\u0000-\u001f\u007f<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,40);
+}
+function saveDefaultCostCode(v){
+  const code = cleanCostCodeLocal(v);
+  const changed = code !== state._corporateCode;
+  state._corporateCode = code;
+  try{ localStorage.setItem('apex_cost_code', code); }catch(_){}
+  if (FIREBASE_ENABLED && state.user?.uid) {
+    db.collection('users').doc(state.user.uid).set({ costCode: code }, { merge: true }).catch(reportError);
+  }
+  if (changed) { showToast(code ? 'Cost code saved' : 'Cost code removed', 'success'); track('cost_code_saved', { set: !!code, src: 'client' }); }
+  render();
+}
+// ── Statements and receipts ─────────────────────────────────────────
+// Built from the client's own bookings by the engine's statement module, the
+// same code the emailStatement callable uses, so the screen and the email agree.
+function stmtEngine(){ return (typeof ApexEngine!=='undefined' && ApexEngine.buildStatement) ? ApexEngine : null; }
+function stmtThisMonth(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+function stmtReceiptDoc(docId){
+  const E=stmtEngine(), d=docId && (state._bookingDocs||[]).find(x=>x._docId===docId);
+  return E && d && E.statementLine(d) ? d : null;
+}
+function currentStatement(){
+  const E=stmtEngine(); if(!E) return null;
+  const docs=state._bookingDocs||[];
+  if(state._receiptDocId){
+    const d=stmtReceiptDoc(state._receiptDocId); if(!d) return null;
+    const l=E.statementLine(d);
+    return { kind:'receipt', s:E.buildStatement([d], l.date.slice(0,7)), docId:d._docId, ref:l.ref };
+  }
+  const months=E.statementMonths(docs);
+  const month=months.includes(state._stmtMonth) ? state._stmtMonth : (months[0]||stmtThisMonth());
+  return { kind:'statement', s:E.buildStatement(docs, month), months };
+}
+function openStatement(month){ state._receiptDocId=null; state._stmtMonth=month||null; go('statement'); }
+function openReceipt(docId){ state._receiptDocId=docId; go('statement'); }
+function stmtFileName(c){ return c.kind==='receipt' ? 'apexvip-receipt-'+(String(c.ref||'').replace(/[^A-Za-z0-9-]/g,'')||'trip')+'.csv' : 'apexvip-statement-'+c.s.month+'.csv'; }
+async function shareStatement(){
+  const c=currentStatement(); if(!c||!c.s.count) return;
+  const text=ApexEngine.statementText(c.s, c.kind);
+  track('statement_shared',{kind:c.kind, src:'client'});
+  if(navigator.share){
+    const data={ title: c.kind==='receipt' ? 'ApexVIP receipt' : 'ApexVIP statement', text };
+    try{
+      const f=new File([ApexEngine.statementCsv(c.s)], stmtFileName(c), {type:'text/csv'});
+      if(navigator.canShare && navigator.canShare({files:[f]})) data.files=[f];
+    }catch(_){}
+    try{ await navigator.share(data); return; }
+    catch(e){ if(e && e.name==='AbortError') return; }
+  }
+  try{ await navigator.clipboard.writeText(text); showToast(c.kind==='receipt'?'Receipt copied':'Statement copied','success'); }
+  catch(_){ showToast('Could not copy it. Use Email it to me instead.','error'); }
+}
+function downloadStatementCsv(){
+  const c=currentStatement(); if(!c||!c.s.count) return;
+  const url=URL.createObjectURL(new Blob([ApexEngine.statementCsv(c.s)],{type:'text/csv'}));
+  const a=document.createElement('a'); a.href=url; a.download=stmtFileName(c);
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),10000);
+  track('statement_csv',{kind:c.kind, src:'client'});
+}
+function printStatement(){ track('statement_printed',{kind:(state._receiptDocId?'receipt':'statement'), src:'client'}); window.print(); }
+async function emailStatementToMe(){
+  const c=currentStatement(); if(!c||!c.s.count||state._stmtEmailing) return;
+  if(!FIREBASE_ENABLED||!auth||!auth.currentUser||auth.currentUser.isAnonymous){ state._pendingScreen='statement'; go('login'); return; }
+  state._stmtEmailing=true; render();
+  try{
+    const r=await fns.httpsCallable('emailStatement')(c.kind==='receipt' ? {bookingId:c.docId} : {month:c.s.month});
+    showToast('Sent to '+esc((r.data&&r.data.to)||'your email'),'success');
+    track('statement_emailed',{kind:c.kind, src:'client'});
+  }catch(e){
+    const code=String(e&&e.code||'');
+    showToast(esc(e&&e.message&&!/internal|unknown|deadline/.test(code) ? e.message : 'The email did not send. Try again, or use Share.'),'error');
+  }finally{ state._stmtEmailing=false; render(); }
+}
 function savePrefs() {
   localStorage.setItem('apex_prefs', JSON.stringify(state.prefs));
   if (FIREBASE_ENABLED && state.user?.uid) {
@@ -3563,7 +3668,7 @@ login: () => {
     </div>
     <div style="text-align:center;padding-top:4px">
       <div id="login-logo" style="font-family:'Cormorant Garamond',Georgia,serif;font-size:42px;font-weight:300;letter-spacing:2px;line-height:1;margin-bottom:10px;animation:logoReveal 1.2s .1s both ease-out" class="diamond-text">ApexVIP</div>
-      <div style="font-size:15px;color:var(--fg-3);animation:fadeIn .6s .4s both">${state._pendingScreen==='gift-ride'?'Sign in to buy your gift':state._pendingScreen?'Sign in to finish your booking':'Welcome back'}</div>
+      <div style="font-size:15px;color:var(--fg-3);animation:fadeIn .6s .4s both">${state._pendingScreen==='gift-ride'?'Sign in to buy your gift':['corporate','statement'].includes(state._pendingScreen)?'Sign in to see your statements':state._pendingScreen?'Sign in to finish your booking':'Welcome back'}</div>
     </div>
   </div>
   <div style="flex:1">
@@ -4318,6 +4423,11 @@ book: () => {
           <button id="promo_btn" type="button" onclick="applyPromo()" ${_voucherBusy?'disabled':''} style="background:var(--surface-2);border:1px solid var(--border);color:var(--fg);padding:0 18px;border-radius:12px;cursor:pointer;font-weight:600;font-size:14px;white-space:nowrap;font-family:inherit">${_voucherBusy?'Checking…':'Apply'}</button>
         </div>`}
       </div>
+      ${(state._corporateCode||bk.costCode!=null)?`<div class="opt-row">
+        <label for="trip-cost-code" class="opt-t" style="display:block;margin-bottom:4px">Cost code</label>
+        <div class="opt-s" style="margin-bottom:10px">Shown on your statement. Change it for this trip only, or clear it.</div>
+        <input id="trip-cost-code" maxlength="40" autocomplete="off" value="${esc(bk.costCode ?? state._corporateCode)}" oninput="state.booking.costCode=this.value" style="width:100%;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px;color:var(--fg);font-size:14px;font-family:inherit"/>
+      </div>`:''}
       ${bk.vehicleId==='vClassMulti'?'':`<div class="opt-row">
         <div class="opt-head">
           <div><div class="opt-t">Repeat this journey</div><div class="opt-s">${state._recurring?'Same fare each time, on the card you pay with today. Each one is booked 3 days before. Stop any time in Trips.':'Book the same trip on a schedule'}</div></div>
@@ -4694,7 +4804,7 @@ trips: () => {
       <div style="font-size:32px;font-weight:800;color:#ffffff">${t.price}</div>
     </div>
 
-    ${t.status==='completed'?`<button class="btn btn-glass" style="margin-bottom:12px">Download receipt</button>`:''}
+    ${stmtReceiptDoc(t.docId)?`<button class="btn btn-glass" style="margin-bottom:12px" onclick="openReceipt('${esc(t.docId)}')">View receipt</button>`:''}
     ${t.status==='upcoming'&&!cancelled?`<button class="btn btn-gold" style="margin-bottom:10px;display:flex;align-items:center;justify-content:center;gap:10px" onclick="messageTrip()">
       <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
       Message driver
@@ -6144,46 +6254,124 @@ profile: () => {
 </div>`;
 },
 
-'corporate': () => `
+'corporate': () => {
+  // Real figures only: the cost code is saved to the account and put on every
+  // booking; the month's spend comes from the client's own charged bookings.
+  const E = stmtEngine();
+  const signedIn = FIREBASE_ENABLED && auth && auth.currentUser && !auth.currentUser.isAnonymous;
+  const code = state._corporateCode || '';
+  const ym = stmtThisMonth();
+  const s = E && signedIn ? E.buildStatement(state._bookingDocs||[], ym) : null;
+  const gbp = n => '£' + Number(n||0).toFixed(2);
+  const coded = s ? s.byCostCode.filter(c=>c.code) : [];
+  let month;
+  if (!FIREBASE_ENABLED) month = `<div style="font-size:13px;color:var(--fg-3);line-height:1.6">Statements show the journeys you book in the live app.</div>`;
+  else if (!signedIn) month = `<div style="font-size:13px;color:var(--fg-3);line-height:1.6;margin-bottom:14px">Sign in to see what you've been charged, month by month.</div>
+      <button class="btn btn-glass" onclick="state._pendingScreen='corporate';go('login')">Sign in</button>`;
+  else month = `${s && s.count ? `
+      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px">
+        <div style="font-size:13px;color:var(--fg-3)">${s.count} charge${s.count===1?'':'s'} so far</div>
+        <div class="tnum" style="font-size:24px;font-weight:700">${gbp(s.total)}</div>
+      </div>
+      ${coded.length ? `<div style="margin-top:10px">${s.byCostCode.map(c=>`
+        <div class="stmt-sum"><span>${c.code?esc(c.code):'No cost code'}</span><span class="tnum">${gbp(c.total)}</span></div>`).join('')}</div>` : ''}`
+      : `<div style="font-size:13px;color:var(--fg-3);line-height:1.6">Nothing charged yet this month. Completed journeys and any late cancellation fees appear here.</div>`}
+      <button class="btn btn-glass" style="margin-top:16px" onclick="openStatement()">Monthly statements</button>`;
+  return `
 <div style="min-height:100vh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
   <div class="back-row">
     <div class="back-btn" onclick="go('profile')"><svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></div>
-    <div><div class="screen-title">Corporate account</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">Billing, cost codes & invoices</div></div>
+    <div><div class="screen-title">Corporate account</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">Cost codes and monthly statements</div></div>
   </div>
   <div style="padding:0 22px 100px">
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:20px;margin-bottom:16px">
-      <div class="section-label" style="margin-bottom:12px">Default cost code</div>
-      <div class="field"><input id="corp-code-inp" placeholder="e.g. MKTG-2026 or PROJECT-42" value="${state._corporateCode||''}" oninput="state._corporateCode=this.value"/></div>
-      <div style="font-size:12px;color:var(--fg-4);margin-top:8px">Applied automatically to all bookings. Override on each trip at checkout.</div>
+    <div class="stmt-sheet">
+      <label for="corp-code-inp" class="section-label" style="display:block;margin-bottom:12px">Default cost code</label>
+      <div class="field"><input id="corp-code-inp" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. MKTG-2026 or PROJECT-42" value="${esc(code)}" oninput="const b=document.getElementById('corp-code-save');if(b)b.disabled=cleanCostCodeLocal(this.value)===(state._corporateCode||'')" onkeydown="if(event.key==='Enter'){event.preventDefault();saveDefaultCostCode(this.value)}"/></div>
+      <button id="corp-code-save" class="btn btn-glass" style="margin-top:10px;padding:13px 20px" disabled onclick="saveDefaultCostCode(document.getElementById('corp-code-inp').value)">Save cost code</button>
+      <div style="font-size:12px;color:var(--fg-4);margin-top:10px;line-height:1.65">Added to every journey you book and shown on your statements. To use a different code for one trip, change it when you review the booking.</div>
     </div>
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:20px;margin-bottom:16px">
-      <div class="section-label" style="margin-bottom:12px">Billing summary</div>
-      ${TRIPS.filter(t=>t.status==='completed').slice(0,3).map(t=>`
-      <div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--divider)">
-        <div style="flex:1;min-width:0">
-          <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.pickup} → ${t.dropoff}</div>
-          <div style="font-size:11px;color:var(--fg-4);margin-top:2px">${t.date}</div>
-        </div>
-        <div style="font-size:14px;font-weight:700;flex-shrink:0">${t.price}</div>
-      </div>`).join('')}
-      <button style="margin-top:14px;width:100%;padding:12px;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;color:var(--fg)">Download monthly invoice (PDF)</button>
+    <div class="stmt-sheet">
+      <div class="section-label" style="margin-bottom:12px">${E ? E.monthLabel(ym) : 'This month'}</div>
+      ${month}
     </div>
-    <div style="background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:20px;margin-bottom:16px">
-      <div class="section-label" style="margin-bottom:12px">Approval workflow</div>
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-        <div><div style="font-size:14px;font-weight:600;margin-bottom:2px">Require manager approval</div><div style="font-size:12px;color:var(--fg-3)">Bookings over £200 need sign-off</div></div>
-        <div style="width:46px;height:26px;border-radius:13px;background:var(--surface-2);border:1px solid var(--border);position:relative;cursor:pointer;flex-shrink:0">
-          <div style="position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff"></div>
-        </div>
-      </div>
-    </div>
-    <div style="background:linear-gradient(135deg,rgba(200,169,126,.08),rgba(200,169,126,.03));border:1px solid rgba(200,169,126,.2);border-radius:20px;padding:20px">
-      <div style="font-size:15px;font-weight:700;color:var(--gold);margin-bottom:6px">Corporate account</div>
-      <div style="font-size:13px;color:var(--fg-3);margin-bottom:14px;line-height:1.7">Monthly invoicing, dedicated account manager, multi-user access, and custom reporting. Contact us to set up a corporate account.</div>
-      <a href="mailto:corporate@apexvip.com" style="display:block;text-align:center;padding:12px;background:rgba(200,169,126,.15);border:1px solid rgba(200,169,126,.3);border-radius:12px;font-size:13px;font-weight:700;color:var(--gold);text-decoration:none">corporate@apexvip.com</a>
+    <div class="stmt-sheet">
+      <div style="font-size:15px;font-weight:700;margin-bottom:6px">VAT invoices and paying on account</div>
+      <div style="font-size:13px;color:var(--fg-3);line-height:1.7;margin-bottom:14px">Statements list what was charged to your card. For a VAT invoice, or to ask about paying by monthly invoice instead, email us with your company name and the booking references.</div>
+      <a class="btn btn-glass" style="text-decoration:none" href="mailto:concierge@apexvip.com?subject=Corporate%20account">Email concierge@apexvip.com</a>
     </div>
   </div>
-</div>`,
+</div>`;
+},
+
+'statement': () => {
+  const E = stmtEngine();
+  const signedIn = FIREBASE_ENABLED && auth && auth.currentUser && !auth.currentUser.isAnonymous;
+  const receipt = !!state._receiptDocId;
+  const back = receipt ? "state._receiptDocId=null;go('trip-detail')" : "go('corporate')";
+  const gbp = n => '£' + Number(n||0).toFixed(2);
+  const c = signedIn ? currentStatement() : null;
+  const head = `
+  <div class="back-row">
+    <div class="back-btn" onclick="${back}"><svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg></div>
+    <div><div class="screen-title">${receipt?'Receipt':'Statements'}</div><div style="font-size:13px;color:var(--fg-3);margin-top:1px">${receipt?'What this trip cost':'What was charged, month by month'}</div></div>
+  </div>`;
+  const note = t => `<div class="stmt-sheet" style="font-size:13px;color:var(--fg-3);line-height:1.7">${t}</div>`;
+  let body;
+  if (!FIREBASE_ENABLED) body = note('Statements show the journeys you book in the live app.');
+  else if (!signedIn) body = note('Sign in to see your statements.') + `<button class="btn btn-glass" onclick="state._pendingScreen='statement';go('login')">Sign in</button>`;
+  else if (!E) body = note('Statements could not load. Close the app and open it again.');
+  else if (!c) body = note('There is no receipt for this trip yet. It appears once the journey is completed and paid.');
+  else if (!c.s.count && !receipt && !(c.months||[]).length) body = `
+    <div style="text-align:center;padding:40px 10px">
+      <div style="display:flex;justify-content:center;color:var(--gold);margin-bottom:12px">${lineIcon('doc',26)}</div>
+      <div style="font-size:16px;font-weight:700;margin-bottom:6px">Nothing charged yet</div>
+      <div style="font-size:13px;color:var(--fg-3);line-height:1.7;margin-bottom:20px">Completed journeys and any late cancellation fees appear here, month by month, with your cost codes.</div>
+      <button class="btn btn-gold" onclick="go('book')">Book a chauffeur</button>
+    </div>`;
+  else {
+    const st = c.s;
+    const one = receipt ? st.lines[0] : null;
+    const email = auth.currentUser.email || '';
+    const native = _isNativeShell();
+    const months = (!receipt && c.months && c.months.length > 1) ? `
+    <div class="stmt-months" role="group" aria-label="Month">${c.months.map(m=>`<button class="stmt-month" aria-pressed="${m===st.month}" onclick="state._stmtMonth='${m}';render()">${E.monthLabel(m)}</button>`).join('')}</div>` : '';
+    const lines = st.lines.map(l=>`
+      <div class="stmt-line">
+        <div style="flex:1;min-width:0">
+          <div class="tnum" style="font-size:12px;color:var(--fg-4)">${esc(E.dayLabel(l.date))}${l.time?' at '+esc(l.time):''}${l.ref?', '+esc(l.ref):''}</div>
+          <div style="font-size:14px;font-weight:600;margin-top:3px;line-height:1.4">${esc(l.journey||l.service)}</div>
+          <div style="font-size:12px;color:var(--fg-3);margin-top:2px">${esc(l.service)}${l.costCode?', cost code '+esc(l.costCode):''}</div>
+        </div>
+        <div class="tnum" style="font-size:14px;font-weight:700;flex-shrink:0">${gbp(l.amount)}</div>
+      </div>`).join('');
+    const coded = st.byCostCode.some(x=>x.code);
+    body = `${months}
+    <div id="stmt-sheet" class="stmt-sheet">
+      <div class="stmt-head">
+        <div><div class="stmt-brand">ApexVIP</div>${state.user&&state.user.name?`<div style="font-size:12px;color:var(--fg-4);margin-top:6px">${esc(state.user.name)}</div>`:''}</div>
+        <div class="stmt-kind">${one?`<b>Receipt</b>${esc(one.ref)}`:`<b>Statement</b>${esc(E.monthLabel(st.month))}`}</div>
+      </div>
+      ${lines || `<div style="font-size:13px;color:var(--fg-3);padding:16px 0">Nothing charged this month.</div>`}
+      <div class="stmt-sum total"><span>Total charged</span><span class="tnum">${gbp(st.total)}</span></div>
+      <div class="stmt-sum"><span>of which VAT</span><span class="tnum">${gbp(st.vat)}</span></div>
+      <div class="stmt-sum"><span>Before VAT</span><span class="tnum">${gbp(st.net)}</span></div>
+      ${!one && coded ? `<div class="stmt-codes"><div class="section-label" style="margin-bottom:6px">By cost code</div>${st.byCostCode.map(x=>`
+        <div class="stmt-sum"><span>${x.code?esc(x.code):'No cost code'} (${x.count})</span><span class="tnum">${gbp(x.total)}</span></div>`).join('')}</div>` : ''}
+      <div class="stmt-note">This ${one?'receipt':'statement'} lists what was charged to your card. It is not a VAT invoice. For one, email ${esc(E.STATEMENT_CONTACT)} with the reference${one?'':'s'}.</div>
+    </div>
+    ${st.count ? `
+    ${email ? `<button class="btn btn-gold" onclick="emailStatementToMe()" ${state._stmtEmailing?'disabled':''}>${state._stmtEmailing?'Sending…':'Email it to me'}</button>
+    <div style="font-size:12px;color:var(--fg-4);text-align:center;margin:8px 0 12px">To ${esc(email)}, with a spreadsheet (CSV) attached</div>` : ''}
+    <button class="btn btn-glass" style="margin-bottom:10px" onclick="shareStatement()">${navigator.share?'Share':'Copy as text'}</button>
+    ${native ? '' : `<button class="btn btn-glass" style="margin-bottom:10px" onclick="printStatement()">Print or save as PDF</button>
+    <button class="btn btn-ghost" onclick="downloadStatementCsv()">Download spreadsheet (CSV)</button>`}` : ''}`;
+  }
+  return `
+<div style="min-height:100vh;background:var(--bg);display:flex;flex-direction:column;animation:slideUp .25s ease">
+  ${head}
+  <div style="padding:0 22px 100px">${body}</div>
+</div>`;
+},
 
 'hotels': () => {
   const todayISO = new Date().toISOString().slice(0,10);
@@ -7537,6 +7725,7 @@ async function confirmBooking(overrideRef, opts){
             // The chauffeur's brief shows these. A PA's own choices aren't the
             // passenger's, so PA bookings carry none.
             cabinPrefs: state.paMode ? null : state.prefs,
+            costCode: state.booking.costCode ?? state._corporateCode,
           }),
           ...(_vch ? { voucherCode: _vch.code } : {}),
           // Per vehicle; the server pays it to the driver in full (driverEarning).
@@ -7823,6 +8012,7 @@ if(FIREBASE_ENABLED){
         state.user={uid:user.uid,name:p.name||user.displayName||_emailName||'Guest',email:user.email||'',phone:p.phone||''};
         // Preferences follow the account to a new device.
         if(p.prefs&&typeof p.prefs==='object'&&!Array.isArray(p.prefs)){state.prefs={...p.prefs};try{localStorage.setItem('apex_prefs',JSON.stringify(state.prefs));}catch(_){}}
+        if(typeof p.costCode==='string'){state._corporateCode=p.costCode;try{localStorage.setItem('apex_cost_code',p.costCode);}catch(_){}}
       }catch(e){const _emailName=(user.email||'').split('@')[0];state.user={uid:user.uid,name:user.displayName||_emailName||'Guest',email:user.email||'',phone:''};}
       musicSync();
       ensureSubscription();
@@ -7831,6 +8021,7 @@ if(FIREBASE_ENABLED){
         .onSnapshot(snap=>{
           TRIPS.length=0;
           const docs=snap.docs.map(d=>({_docId:d.id,...d.data()}));
+          state._bookingDocs=docs; // statements and receipts (Corporate account)
           docs.sort((a,b)=>(b.createdAt?.toMillis()||0)-(a.createdAt?.toMillis()||0));
           docs.forEach(d=>{
             const raw=d.status||'confirmed';
@@ -7856,7 +8047,7 @@ if(FIREBASE_ENABLED){
             const tr=docs.find(x=>x._docId===state._trackDocId);
             if(tr&&applyTrackedBooking(tr._docId,tr))return;
           }
-          if(['home','trips','active-trip'].includes(state.screen))render();
+          if(['home','trips','active-trip','statement'].includes(state.screen)||(state.screen==='corporate'&&document.activeElement?.id!=='corp-code-inp'))render();
         },err=>reportError(err,'trips-listener'));
       if(_repeatUnsub)_repeatUnsub();
       _repeatUnsub=db.collection('recurring_bookings').where('clientId','==',user.uid).where('active','==',true)
@@ -7969,6 +8160,7 @@ if(FIREBASE_ENABLED){
       if(_statusUnsub){_statusUnsub();_statusUnsub=null;}
       if(_chatUnsub){_chatUnsub();_chatUnsub=null;_chatUnsubDoc=null;}
       state._chatMessages=[];state._chatDocId=null;state._activeBooking=null;state._confirmedRef=null;state._trackDocId=null;
+      state._bookingDocs=null;state._receiptDocId=null;state._stmtMonth=null;state._stmtEmailing=false;
       TRIPS.length=0;
       if(!['splash','login','register'].includes(state.screen))go('splash');
     }

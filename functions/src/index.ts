@@ -41,6 +41,7 @@ export { vaultOpen, vaultExec, vaultLookup, vaultSend, vaultPayIn } from './vaul
 export { atlasProWebhook, atlasClipPublish } from './atlas.js';
 import { SENDGRID_API_KEY } from './email.js';
 import { redeemBookingVoucher, releaseBookingVoucher } from './vouchers.js';
+import { buildStatement, statementCsv, statementLine, statementText, monthLabel, type StatementBooking } from './statement.js';
 // Voucher codes the ops team gives out: checked by the client, counted and
 // verified when the booking is made. See ./vouchers.ts.
 export { checkVoucher } from './vouchers.js';
@@ -757,6 +758,50 @@ export const issuePendingGifts = onSchedule(
   }
 );
 
+// ── Statements and receipts by email ────────────────────────────────────────
+// One month's charges for a client (or one booking's receipt), built by the
+// same statement.ts the app shows, sent to the email the account signs in
+// with, CSV attached. Only ever to that address, never one the caller names:
+// the profile's email field is client-writable, the sign-in token is not.
+// Reads only; changes nothing but its rate-limit counter.
+export const emailStatement = onCall(
+  { secrets: [SENDGRID_API_KEY], region: 'us-central1' },
+  async (request: CallableRequest<{ month?: unknown; bookingId?: unknown }>) => {
+    if (!request.auth || request.auth.token.firebase?.sign_in_provider === 'anonymous') {
+      throw new HttpsError('unauthenticated', 'Sign in to get your statement');
+    }
+    const uid = request.auth.uid;
+    const d = request.data || {};
+    const bookingId = typeof d.bookingId === 'string' ? d.bookingId.trim() : '';
+    const month = typeof d.month === 'string' ? d.month.trim() : '';
+    if (bookingId ? bookingId.length > 128 || bookingId.includes('/') : !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+      throw new HttpsError('invalid-argument', bookingId ? 'Unknown booking' : 'Choose a month');
+    }
+    const email = typeof request.auth.token.email === 'string' ? request.auth.token.email.trim() : '';
+    if (!email) throw new HttpsError('failed-precondition', 'Your account has no email address. Use Share instead.');
+    if (!emailReady()) throw new HttpsError('failed-precondition', 'Email is not switched on yet. Use Share instead.');
+    await enforceRateLimit(request, 'statement-email', 10);
+    const db = admin.firestore();
+    let docs: StatementBooking[];
+    if (bookingId) {
+      const snap = await db.doc(`bookings/${bookingId}`).get();
+      if (!snap.exists || snap.get('clientId') !== uid) throw new HttpsError('not-found', 'Unknown booking');
+      docs = [snap.data() as StatementBooking];
+    } else {
+      docs = (await db.collection('bookings').where('clientId', '==', uid).get()).docs.map((x) => x.data() as StatementBooking);
+    }
+    const line = bookingId ? statementLine(docs[0]) : null;
+    if (bookingId && !line) throw new HttpsError('failed-precondition', 'Nothing has been charged for this booking');
+    const s = buildStatement(docs, line ? line.date.slice(0, 7) : month);
+    if (!s.count) throw new HttpsError('failed-precondition', 'Nothing was charged that month');
+    const subject = line ? `Your ApexVIP receipt ${line.ref}`.trim() : `Your ApexVIP statement for ${monthLabel(s.month)}`;
+    const filename = line ? `apexvip-receipt-${line.ref.replace(/[^A-Za-z0-9-]/g, '') || 'trip'}.csv` : `apexvip-statement-${s.month}.csv`;
+    const sent = await sendEmail(email, subject, statementText(s, line ? 'receipt' : 'statement'), [{ filename, type: 'text/csv', text: statementCsv(s) }]);
+    if (!sent) throw new HttpsError('unavailable', 'The email did not send. Try again, or use Share instead.');
+    return { emailed: true, to: email, count: s.count, total: s.total };
+  }
+);
+
 // Check a booking against the Stripe intent it names. The intent must have
 // been made for this client, this booking ref and this pickup date, be live,
 // cover the fare, and not already back another booking. Returns the verified
@@ -1254,7 +1299,18 @@ const TWILIO_FROM_NUMBER = process.env.TWILIO_FROM_NUMBER || '';
 const OPS_EMAIL = process.env.OPS_EMAIL || NOTIFY_FROM_EMAIL; // fleet/compliance inbox
 
 /** Sends a plain-text email. Resolves true only when SendGrid accepted it. */
-async function sendEmail(to: string, subject: string, text: string): Promise<boolean> {
+interface EmailAttachment { filename: string; type: string; text: string }
+
+// No SendGrid in the emulator: tests set EMAIL_TEST_OUTBOX=1 and read each
+// email from email_outbox. FUNCTIONS_EMULATOR is only set by the emulator.
+const EMAIL_OUTBOX = process.env.FUNCTIONS_EMULATOR === 'true' && process.env.EMAIL_TEST_OUTBOX === '1';
+const emailReady = () => EMAIL_OUTBOX || !!secretValue(SENDGRID_API_KEY);
+
+async function sendEmail(to: string, subject: string, text: string, attachments: EmailAttachment[] = []): Promise<boolean> {
+  if (EMAIL_OUTBOX && to) {
+    await admin.firestore().collection('email_outbox').add({ to, subject, text, attachments, at: admin.firestore.FieldValue.serverTimestamp() });
+    return true;
+  }
   const key = secretValue(SENDGRID_API_KEY);
   if (!key || !to) return false;
   const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
@@ -1265,6 +1321,11 @@ async function sendEmail(to: string, subject: string, text: string): Promise<boo
       from: { email: NOTIFY_FROM_EMAIL, name: NOTIFY_FROM_NAME },
       subject,
       content: [{ type: 'text/plain', value: text }],
+      ...(attachments.length ? {
+        attachments: attachments.map((a) => ({
+          content: Buffer.from(a.text, 'utf8').toString('base64'), filename: a.filename, type: a.type, disposition: 'attachment',
+        })),
+      } : {}),
     }),
   });
   if (!res.ok) logger.warn('SendGrid', res.status, await res.text().catch(() => ''));

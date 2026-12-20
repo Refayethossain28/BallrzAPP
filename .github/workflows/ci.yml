@@ -82,6 +82,8 @@ jobs:
         run: npm --prefix functions run test:emulator:repeat
       - name: Emulator test — gift cards paid by card, issued as vouchers
         run: npm --prefix functions run test:emulator:gift
+      - name: Emulator test — statements and receipts by email
+        run: npm --prefix functions run test:emulator:statement
       - name: Emulator test — Add Driver (driver sign-ins)
         run: npm --prefix functions run test:emulator:drivers
       - name: Security rules tests
