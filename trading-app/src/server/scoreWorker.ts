@@ -2,6 +2,7 @@ import { cert, getApps, initializeApp } from 'firebase-admin/app'
 import { getFirestore, type Firestore } from 'firebase-admin/firestore'
 import webpush from 'web-push'
 import { scoreTrades, type ScorableTrade } from '@/lib/scoring'
+import { oandaSpot } from './spotCandles'
 
 // Real-time trade scoring. Runs inside the always-on web service (started
 // from instrumentation.ts): every few minutes it loads every user's open
@@ -113,7 +114,7 @@ async function scoreUser(uid: string) {
   }
   if (open.length === 0) return
 
-  const results = await scoreTrades(open)
+  const results = await scoreTrades(open, { spot: oandaSpot })
   const settled = results.filter(r => r.outcome !== null)
   if (settled.length === 0) return
 

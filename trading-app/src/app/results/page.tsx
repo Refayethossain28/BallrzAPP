@@ -154,6 +154,19 @@ export default async function ResultsPage() {
           </>
         )}
 
+        {data?.correction && (
+          <div className="card p-5 space-y-2 text-xs text-gray-400 leading-relaxed border-gold-500/30">
+            <h3 className="text-white font-semibold text-sm">Correction, 21 Dec 2026</h3>
+            <p>
+              Gold and silver plans were being scored against futures prices, which trade a few dollars above the
+              spot price the charts show. That could mark a SELL as stopped out (or a BUY as a win) when spot never
+              got there. We now use spot prices, and re-checked {data.correction.rechecked} earlier gold/silver
+              plan{data.correction.rechecked === 1 ? '' : 's'} with them: {data.correction.changed} result
+              {data.correction.changed === 1 ? ' changed' : 's changed'}. Nothing else was touched.
+            </p>
+          </div>
+        )}
+
         <div className="card p-5 space-y-2 text-xs text-gray-400 leading-relaxed">
           <h3 className="text-white font-semibold text-sm">How this is scored</h3>
           <p>
@@ -167,7 +180,7 @@ export default async function ResultsPage() {
           <p>
             “R” is the plan’s risk: a win earns the distance to the first target divided by the distance to the
             stop loss, and a loss costs 1R. Results ignore spreads, fees and slippage, and assume entry at the
-            price shown in the screenshot.
+            price shown in the screenshot. Gold and silver are checked against spot prices from OANDA.
           </p>
           <p className="text-gray-500">
             Past results don’t guarantee future results. This is AI-generated analysis for education, not

@@ -1,5 +1,7 @@
 import { adminDb } from './admin'
-import { scoreTrades, MAX_TRADE_AGE_DAYS } from '@/lib/scoring'
+import { isMetal, scoreTrades, MAX_TRADE_AGE_DAYS } from '@/lib/scoring'
+import { oandaSpot } from './spotCandles'
+import { oandaConfigured } from './oanda'
 import type { ScreenshotAnalysis } from '@/lib/types'
 import { buildLessons, type Lessons } from '@/lib/lessons'
 
@@ -37,6 +39,12 @@ export interface SignalDoc {
   // 'autopilot': the app scanned this chart on its own (src/server/autopilot.ts)
   // to build the record faster. Missing on plans from users' screenshots.
   source?: 'autopilot'
+  // Gold/silver plans scored with spot prices. Plans settled before 21 Dec
+  // 2026 were scored against futures; each was re-checked once with spot
+  // (recheckedAt), and previousOutcome keeps the old result where it changed.
+  priceSource?: 'oanda-spot'
+  recheckedAt?: string
+  previousOutcome?: Outcome
 }
 
 const clip = (s: unknown, n: number) => String(s ?? '').slice(0, n)
@@ -77,6 +85,8 @@ export interface PublicResults {
   recent: Array<{ instrument: string; verdict: 'BUY' | 'SELL'; outcome: 'tp1' | 'sl'; date: string; r: number | null; auto: boolean }>
   // The same figures split by where the plan came from, always shown apart.
   bySource: { screenshots: SourceStats; autopilot: SourceStats }
+  // The gold-scoring correction, shown on the results page.
+  correction: { rechecked: number; changed: number } | null
   updatedAt: string
 }
 
@@ -169,6 +179,10 @@ export function summarize(docs: SignalDoc[], now = Date.now()): PublicResults {
       screenshots: sourceStats(docs.filter(d => d.source !== 'autopilot')),
       autopilot: sourceStats(docs.filter(d => d.source === 'autopilot')),
     },
+    correction: (() => {
+      const re = docs.filter(d => d.recheckedAt)
+      return re.length ? { rechecked: re.length, changed: re.filter(d => d.previousOutcome).length } : null
+    })(),
     updatedAt: new Date(now).toISOString(),
   }
 }
@@ -185,19 +199,40 @@ async function compute(): Promise<Computed> {
 
   const live = open.filter(d => Date.now() - Date.parse(d.createdAt) <= maxAge)
   for (const d of open) if (!live.includes(d)) updates.set(d.id, 'expired')
-  if (live.length) {
-    const results = await scoreTrades(live.map(d => ({
+  // Metal plans settled against futures prices, re-checked once with spot.
+  const recheck = oandaConfigured()
+    ? docs.filter(d => isMetal(d.instrument) && (d.outcome === 'tp1' || d.outcome === 'sl') && !d.priceSource)
+    : []
+  const toScore = [...live, ...recheck]
+  const rechecked = new Map<string, Outcome>()
+  if (toScore.length) {
+    const results = await scoreTrades(toScore.map(d => ({
       id: d.id, instrument: d.instrument, verdict: d.verdict as 'BUY' | 'SELL',
       takeProfit1: d.takeProfit1, stopLoss: d.stopLoss, createdAt: d.createdAt,
-    })))
-    for (const r of results) if (r.outcome) updates.set(r.id, r.outcome)
+    })), { spot: oandaSpot })
+    for (const r of results) {
+      if (recheck.some(d => d.id === r.id)) rechecked.set(r.id, r.outcome ?? 'open')
+      else if (r.outcome) updates.set(r.id, r.outcome)
+    }
   }
 
-  if (updates.size) {
+  if (updates.size || rechecked.size) {
     const scoredAt = new Date().toISOString()
     const writer = db.bulkWriter()
     for (const [id, outcome] of Array.from(updates.entries())) {
-      writer.update(db.collection(COLLECTION).doc(id), { outcome, scoredAt })
+      const metal = isMetal(docs.find(d => d.id === id)?.instrument ?? '')
+      writer.update(db.collection(COLLECTION).doc(id), { outcome, scoredAt, ...(metal ? { priceSource: 'oanda-spot' } : {}) })
+    }
+    // A correction keeps its original scoredAt, so it doesn't arrive as a
+    // new result (no result-video alert for it).
+    for (const [id, outcome] of Array.from(rechecked.entries())) {
+      const d = docs.find(x => x.id === id)!
+      const changed = outcome !== d.outcome
+      writer.update(db.collection(COLLECTION).doc(id), {
+        outcome, priceSource: 'oanda-spot', recheckedAt: scoredAt, ...(changed ? { previousOutcome: d.outcome } : {}),
+      })
+      if (changed) d.previousOutcome = d.outcome
+      d.outcome = outcome; d.priceSource = 'oanda-spot'; d.recheckedAt = scoredAt
     }
     await writer.close()
     for (const d of docs) {
