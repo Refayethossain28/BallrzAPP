@@ -1,0 +1,5 @@
+assets/af_heart.bin — the "Heart" voice of Kokoro-82M v1.0 (hexgrad/Kokoro-82M),
+Apache License 2.0. assets/vocab.json — Kokoro's phoneme vocabulary, from
+kokoro-onnx (thewh1teagle/kokoro-onnx), MIT License. The model itself
+(kokoro-v1.0.int8.onnx, Apache-2.0) is downloaded at run time from the
+kokoro-onnx release and checked against its SHA-256.

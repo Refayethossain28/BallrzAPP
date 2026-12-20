@@ -5,6 +5,7 @@ import { ArrowLeft, Check, Copy, Download, Film, Loader2, RefreshCw, Share2 } fr
 import { authedFetch } from '@/lib/apiFetch'
 import { useAuth } from '@/lib/useAuth'
 import { captionFor, fmtMoney, fmtR, type VideoItem } from '@/lib/tradeVideo'
+import { DiaryMaker, DiarySection, type DiaryEntry } from '@/components/DiaryVideos'
 import { H, W, drawFrame, loadImage, pickMime, planChart, recordVideo, type Candle, type ChartPlan } from '@/lib/videoRenderer'
 
 // Owner only: a result video for every finished trade, wins and losses, for
@@ -20,6 +21,7 @@ export default function TradeVideosPage() {
   const [error, setError] = useState<string | null>(null)
   const [demoError, setDemoError] = useState<string | null>(null)
   const [active, setActive] = useState<VideoItem | null>(null)
+  const [diary, setDiary] = useState<DiaryEntry | null>(null)
 
   const load = useCallback(async () => {
     setError(null)
@@ -50,10 +52,14 @@ export default function TradeVideosPage() {
           <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 text-gray-500 animate-spin" /></div>
         ) : denied ? (
           <p className="text-center text-gray-400 py-20">This page isn’t available. <Link href="/" className="text-blue-400">Back to the app</Link></p>
+        ) : diary ? (
+          <DiaryMaker entry={diary} onBack={() => setDiary(null)} />
         ) : active ? (
           <Maker item={active} onBack={() => setActive(null)} />
         ) : (
           <>
+            <DiarySection onOpen={setDiary} />
+            <h2 className="text-white font-bold pt-2">Trade results</h2>
             <p className="text-sm text-gray-400">
               Every finished trade gets a video: <b className="text-white">wins and losses</b>. Posting both is what makes the record believable,
               and it keeps the account clear of cherry-picking rules.

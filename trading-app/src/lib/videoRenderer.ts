@@ -361,12 +361,13 @@ function drawChartArea(g: CanvasRenderingContext2D, t: number, item: VideoItem, 
 // ── Music ─────────────────────────────────────────────────────────────────
 
 // Soft, slow electric-piano chords, kept quiet under the visuals.
-function scheduleMusic(ac: AudioContext, out: AudioNode, start: number, win: boolean) {
+// Also used under the diary's voiceover (diaryRenderer.ts), quieter and longer.
+export function scheduleMusic(ac: AudioContext, out: AudioNode, start: number, win: boolean, duration = DURATION, level = 0.16) {
   const master = ac.createGain()
   master.gain.setValueAtTime(0, start)
-  master.gain.linearRampToValueAtTime(0.16, start + 1.5)
-  master.gain.setValueAtTime(0.16, start + DURATION - 2)
-  master.gain.linearRampToValueAtTime(0, start + DURATION)
+  master.gain.linearRampToValueAtTime(level, start + 1.5)
+  master.gain.setValueAtTime(level, start + duration - 2)
+  master.gain.linearRampToValueAtTime(0, start + duration)
   const lp = ac.createBiquadFilter()
   lp.type = 'lowpass'
   lp.frequency.value = 1800
@@ -379,7 +380,7 @@ function scheduleMusic(ac: AudioContext, out: AudioNode, start: number, win: boo
     ? [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]]
     : [[57, 60, 64, 67], [53, 57, 60, 64], [50, 53, 57, 60], [52, 56, 59, 62]]
   const bar = 4.5
-  for (let i = 0; i * bar < DURATION; i++) {
+  for (let i = 0; i * bar < duration; i++) {
     const chord = prog_[i % prog_.length]
     const t0 = start + i * bar
     chord.forEach((m, j) => note(hz(m), t0 + j * 0.06, bar * 0.95, 0.045))
@@ -389,7 +390,7 @@ function scheduleMusic(ac: AudioContext, out: AudioNode, start: number, win: boo
   }
 
   function note(f: number, t: number, len: number, vol: number) {
-    if (t >= start + DURATION) return
+    if (t >= start + duration) return
     for (const [mult, v] of [[1, 1], [2, 0.25], [3, 0.08]] as const) {
       const o = ac.createOscillator()
       o.type = 'sine'
