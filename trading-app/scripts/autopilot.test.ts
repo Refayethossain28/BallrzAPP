@@ -31,6 +31,14 @@ const SRV = new URL('../src/server/', import.meta.url).pathname
   due = A.dueSlots(Date.parse('2026-12-21T10:16:00Z'), scanned, new Set(['p1']))
   assert.equal(due.length, A.AUTOPILOT_PAIRS.length - 1)
   assert.ok(!due.some((d: { pair: string; tf: { g: string } }) => d.pair === 'EUR_USD' && d.tf.g === 'M15'))
+  // ...and so do the market's other timeframes, even when their candles are new.
+  due = A.dueSlots(Date.parse('2026-12-21T12:00:30Z'), scanned, new Set(['p1']))
+  assert.equal(due.length, slots - A.AUTOPILOT_TIMEFRAMES.length)
+  assert.ok(!due.some((d: { pair: string }) => d.pair === 'EUR_USD'))
+  // A batch takes one timeframe per market, longest first.
+  const batch = A.onePerPair(A.dueSlots(Date.parse('2026-12-21T12:00:30Z'), scanned, new Set()))
+  assert.equal(batch.length, A.AUTOPILOT_PAIRS.length)
+  assert.ok(batch.every((d: { tf: { g: string } }) => d.tf.g === 'H4'))
   // Once that plan settles, it's due again.
   assert.equal(A.dueSlots(Date.parse('2026-12-21T10:16:00Z'), scanned, new Set()).length, A.AUTOPILOT_PAIRS.length)
 

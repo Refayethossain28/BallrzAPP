@@ -102,18 +102,32 @@ export interface SlotState { lastScanAt?: number; openPlanId?: string | null; pe
 
 // Which (pair, timeframe) slots should be analysed now, oldest first. A slot
 // is due once a new candle of its timeframe has started since its last scan,
-// unless its last BUY/SELL plan is still open.
+// unless a BUY/SELL plan on that market (any timeframe) is still open.
 export function dueSlots(now: number, slots: Record<string, SlotState>, openPlans: Set<string>) {
   const due: Array<{ pair: string; tf: typeof AUTOPILOT_TIMEFRAMES[number]; last: number }> = []
   for (const pair of AUTOPILOT_PAIRS) {
+    // One call per market at a time: while any timeframe's last plan on this
+    // market is still open, its other timeframes wait too, so one move isn't
+    // recorded (and traded) twice.
+    const busy = AUTOPILOT_TIMEFRAMES.some(tf => {
+      const id = slots[slotId(pair, tf.g)]?.openPlanId
+      return !!id && openPlans.has(id)
+    })
+    if (busy) continue
     for (const tf of AUTOPILOT_TIMEFRAMES) {
       const s = slots[slotId(pair, tf.g)] ?? {}
-      if (s.openPlanId && openPlans.has(s.openPlanId)) continue
       const last = s.lastScanAt ?? 0
       if (Math.floor(now / tf.ms) > Math.floor(last / tf.ms)) due.push({ pair, tf, last })
     }
   }
   return due.sort((a, b) => a.last - b.last || b.tf.ms - a.tf.ms)
+}
+
+// At most one timeframe per market in a batch (the first in priority order):
+// two timeframes analysed side by side could both call the same move.
+export function onePerPair<T extends { pair: string }>(due: T[]): T[] {
+  const seen = new Set<string>()
+  return due.filter(d => !seen.has(d.pair) && !!seen.add(d.pair))
 }
 
 // Forex is shut from Friday evening to Sunday evening (UTC, give or take an
@@ -210,7 +224,7 @@ export async function autopilotTick(key: string | null): Promise<TickResult | 'f
       const plans = await db.getAll(...openIds.map(id => db.collection('apexfx_signals').doc(id)))
       for (const p of plans) if (p.exists && p.data()?.outcome === 'open') openPlans.add(p.id)
     }
-    const pick = dueSlots(now, slots, openPlans).slice(0, Math.min(BATCH, remaining))
+    const pick = onePerPair(dueSlots(now, slots, openPlans)).slice(0, Math.min(BATCH, remaining))
     if (!pick.length) return results.length ? { ran: true, scanned: 0, results } : { ran: false, reason: 'nothing due' }
 
     const lessons = await getLessons()

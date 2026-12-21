@@ -82,7 +82,7 @@ export interface PublicResults {
   avgR: number | null       // average result per settled plan, in R (risk units)
   last30: { wins: number; losses: number }
   byPair: Array<{ instrument: string; wins: number; losses: number }>
-  recent: Array<{ instrument: string; verdict: 'BUY' | 'SELL'; outcome: 'tp1' | 'sl'; date: string; r: number | null; auto: boolean }>
+  recent: Array<{ instrument: string; timeframe: string; verdict: 'BUY' | 'SELL'; outcome: 'tp1' | 'sl'; date: string; r: number | null; auto: boolean }>
   // The same figures split by where the plan came from, always shown apart.
   bySource: { screenshots: SourceStats; autopilot: SourceStats }
   // The gold-scoring correction, shown on the results page.
@@ -169,6 +169,7 @@ export function summarize(docs: SignalDoc[], now = Date.now()): PublicResults {
       .slice(0, 8),
     recent: sorted.slice(0, 15).map(d => ({
       instrument: d.instrument,
+      timeframe: d.timeframe && d.timeframe !== 'Unknown' ? d.timeframe : '',
       verdict: d.verdict as 'BUY' | 'SELL',
       outcome: d.outcome as 'tp1' | 'sl',
       date: d.createdAt.slice(0, 10),

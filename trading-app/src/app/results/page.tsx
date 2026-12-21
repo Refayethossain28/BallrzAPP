@@ -140,6 +140,7 @@ export default async function ResultsPage() {
                     <div key={i} className="flex items-center justify-between py-2 text-sm">
                       <span className="text-gray-300">
                         <span className={t.verdict === 'BUY' ? 'text-buy' : 'text-sell'}>{t.verdict}</span> {t.instrument}
+                        {t.timeframe && <span className="text-gray-500"> · {t.timeframe}</span>}
                         {t.auto && <span className="ml-2 text-[10px] uppercase tracking-wide text-gray-500">autopilot</span>}
                       </span>
                       <span className="text-gray-500 text-xs">{fmtDate(t.date)}</span>
