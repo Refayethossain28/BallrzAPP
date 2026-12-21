@@ -1,5 +1,5 @@
 import { adminDb } from './admin'
-import { isMetal, scoreTrades, MAX_TRADE_AGE_DAYS } from '@/lib/scoring'
+import { isMetal, scoreTrades, spotOnly, MAX_TRADE_AGE_DAYS } from '@/lib/scoring'
 import { oandaSpot } from './spotCandles'
 import { oandaConfigured } from './oanda'
 import type { ScreenshotAnalysis } from '@/lib/types'
@@ -220,7 +220,7 @@ async function compute(): Promise<Computed> {
     const scoredAt = new Date().toISOString()
     const writer = db.bulkWriter()
     for (const [id, outcome] of Array.from(updates.entries())) {
-      const metal = isMetal(docs.find(d => d.id === id)?.instrument ?? '')
+      const metal = spotOnly(docs.find(d => d.id === id)?.instrument ?? '')
       writer.update(db.collection(COLLECTION).doc(id), { outcome, scoredAt, ...(metal ? { priceSource: 'oanda-spot' } : {}) })
     }
     // A correction keeps its original scoredAt, so it doesn't arrive as a

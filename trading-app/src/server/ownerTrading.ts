@@ -89,6 +89,9 @@ export function toOandaInstrument(instrument: string): string | null {
   const raw = String(instrument).toUpperCase().replace(/\s/g, '')
   if (/^(GOLD|XAU)(\/?USD)?$/.test(raw)) return 'XAU_USD'
   if (/^(SILVER|XAG)(\/?USD)?$/.test(raw)) return 'XAG_USD'
+  if (/^(USA?30|DOW(JONES)?|WALLST(REET)?(30)?)(\/?USD)?$/.test(raw)) return 'US30_USD'
+  if (/^(JAPAN225|JP225|NIKKEI(225)?)(\/?USD)?$/.test(raw)) return 'JP225_USD'
+  if (/^(UK100|FTSE(100)?)(\/?GBP)?$/.test(raw)) return 'UK100_GBP'
   const p = normPair(raw)
   return /^[A-Z]{3}\/[A-Z]{3}$/.test(p) ? p.replace('/', '_') : null
 }

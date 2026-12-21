@@ -26,11 +26,20 @@ export function isMetal(instrument: string): boolean {
   return /^(GOLD|SILVER|XAU|XAG)/.test(String(instrument).toUpperCase().replace(/\s/g, ''))
 }
 
+// Stock indices (USA 30, Japan 225, UK 100): the autopilot charts OANDA's
+// CFD prices, which Yahoo doesn't have, so they're scored with spot candles
+// too.
+export function isIndex(instrument: string): boolean {
+  return /^(USA?30|DOW|WALLST|JAPAN225|JP225|NIKKEI|UK100|FTSE)/.test(String(instrument).toUpperCase().replace(/[\s/_]/g, ''))
+}
+// Scored only with spot candles from OANDA (never Yahoo).
+export const spotOnly = (instrument: string) => isMetal(instrument) || isIndex(instrument)
+
 export type SpotCandles = (instrument: string, fromMs: number) => Promise<Candle[] | null>
 
 export function toYahooSymbol(instrument: string): string | null {
   const cleaned = instrument.toUpperCase().replace(/\s/g, '')
-  if (isMetal(cleaned)) return null
+  if (spotOnly(cleaned)) return null
   const m = cleaned.match(/^([A-Z]{3})\/?([A-Z]{3})$/)
   if (!m) return null
   const [, base, quote] = m
@@ -91,10 +100,10 @@ export async function scoreTrades(
   const bySymbol = new Map<string, ScorableTrade[]>()
   const results: Array<{ id: string; outcome: 'tp1' | 'sl' | null }> = []
 
-  // Metals: spot candles only, one fetch per instrument name.
+  // Metals and indices: spot candles only, one fetch per instrument name.
   const metals = new Map<string, ScorableTrade[]>()
   for (const t of trades) {
-    if (!isMetal(t.instrument)) continue
+    if (!spotOnly(t.instrument)) continue
     const k = t.instrument.toUpperCase().replace(/\s/g, '')
     metals.set(k, [...(metals.get(k) ?? []), t])
   }
@@ -105,7 +114,7 @@ export async function scoreTrades(
   }
 
   for (const t of trades) {
-    if (isMetal(t.instrument)) continue
+    if (spotOnly(t.instrument)) continue
     const symbol = toYahooSymbol(t.instrument)
     if (!symbol) {
       results.push({ id: t.id, outcome: null })

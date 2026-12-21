@@ -8,7 +8,7 @@ process.env.OANDA_API_TOKEN = 'test-token'; process.env.OANDA_ACCOUNT_ID = '101-
   const O = await import(ROOT + 'oanda.ts')
 
   // Instrument names
-  for (const [i, o] of [['EUR/USD', 'EUR_USD'], ['eurusd', 'EUR_USD'], ['XAU/USD', 'XAU_USD'], ['Gold', 'XAU_USD'], ['XAUUSD', 'XAU_USD'], ['US500', null], ['Unknown', null]])
+  for (const [i, o] of [['EUR/USD', 'EUR_USD'], ['eurusd', 'EUR_USD'], ['XAU/USD', 'XAU_USD'], ['Gold', 'XAU_USD'], ['XAUUSD', 'XAU_USD'], ['US500', null], ['Unknown', null], ['USA 30', 'US30_USD'], ['Japan 225', 'JP225_USD'], ['UK 100', 'UK100_GBP'], ['FTSE 100', 'UK100_GBP']])
     assert.equal(T.toOandaInstrument(String(i)), o, String(i))
 
   // Settings are clamped to safe bounds

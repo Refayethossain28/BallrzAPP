@@ -10,6 +10,8 @@ const LIB = new URL('../src/lib/', import.meta.url).pathname
     assert.equal(S.isMetal(g), true, g); assert.equal(S.toYahooSymbol(g), null, g)
   }
   assert.equal(S.isMetal('EUR/USD'), false)
+  for (const i of ['USA 30', 'Japan 225', 'UK 100']) { assert.equal(S.spotOnly(i), true, i); assert.equal(S.toYahooSymbol(i), null, i) }
+  assert.equal(S.spotOnly('GBP/CHF'), false)
   assert.equal(S.toYahooSymbol('EUR/USD'), 'EURUSD=X')
 
   // A spot SELL at 2650 with its stop at 2665. Futures sat ~25 above spot,
