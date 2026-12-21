@@ -41,13 +41,19 @@ const MAX_TRADE_AGE_DAYS = 60;
 
 // ── Scoring (mirror of trading-app/src/lib/scoring.ts) ─────────────────────
 
+// Gold and silver plans come from spot charts; Yahoo only has futures, which
+// trade above spot and mis-score them. They're left open here and scored by
+// the web app with OANDA spot prices (trading-app/src/server/spotCandles.ts).
+function isMetal(instrument) {
+  return /^(GOLD|SILVER|XAU|XAG)/.test(String(instrument).toUpperCase().replace(/\s/g, ''));
+}
+
 function toYahooSymbol(instrument) {
   const cleaned = String(instrument).toUpperCase().replace(/\s/g, '');
+  if (isMetal(cleaned)) return null;
   const m = cleaned.match(/^([A-Z]{3})\/?([A-Z]{3})$/);
   if (!m) return null;
   const base = m[1], quote = m[2];
-  if (base === 'XAU') return 'GC=F'; // gold futures — closest keyless proxy
-  if (base === 'XAG') return 'SI=F';
   if (base === 'BTC' || base === 'ETH') return `${base}-${quote}`;
   return `${base}${quote}=X`;
 }

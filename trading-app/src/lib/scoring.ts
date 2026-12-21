@@ -16,13 +16,24 @@ export interface Candle { t: number; high: number; low: number }
 
 export const MAX_TRADE_AGE_DAYS = 60
 
+// Gold and silver: plans come from spot charts (XAU/USD), but Yahoo's
+// keyless feed only has futures (GC=F, SI=F), which trade some dollars above
+// spot. Scoring against futures stopped out spot SELLs that never reached
+// their stop (and could win BUYs early), so metals are scored only with spot
+// candles from `opts.spot` (OANDA, src/server/spotCandles.ts) and otherwise
+// stay open.
+export function isMetal(instrument: string): boolean {
+  return /^(GOLD|SILVER|XAU|XAG)/.test(String(instrument).toUpperCase().replace(/\s/g, ''))
+}
+
+export type SpotCandles = (instrument: string, fromMs: number) => Promise<Candle[] | null>
+
 export function toYahooSymbol(instrument: string): string | null {
   const cleaned = instrument.toUpperCase().replace(/\s/g, '')
+  if (isMetal(cleaned)) return null
   const m = cleaned.match(/^([A-Z]{3})\/?([A-Z]{3})$/)
   if (!m) return null
   const [, base, quote] = m
-  if (base === 'XAU') return 'GC=F'  // gold futures — closest keyless proxy
-  if (base === 'XAG') return 'SI=F'
   if (base === 'BTC' || base === 'ETH') return `${base}-${quote}`
   return `${base}${quote}=X`
 }
@@ -75,12 +86,26 @@ export function scoreTrade(trade: ScorableTrade, candles: Candle[]): 'tp1' | 'sl
 
 // Scores a batch, fetching each instrument's candles once.
 export async function scoreTrades(
-  trades: ScorableTrade[],
+  trades: ScorableTrade[], opts: { spot?: SpotCandles } = {},
 ): Promise<Array<{ id: string; outcome: 'tp1' | 'sl' | null }>> {
   const bySymbol = new Map<string, ScorableTrade[]>()
   const results: Array<{ id: string; outcome: 'tp1' | 'sl' | null }> = []
 
+  // Metals: spot candles only, one fetch per instrument name.
+  const metals = new Map<string, ScorableTrade[]>()
   for (const t of trades) {
+    if (!isMetal(t.instrument)) continue
+    const k = t.instrument.toUpperCase().replace(/\s/g, '')
+    metals.set(k, [...(metals.get(k) ?? []), t])
+  }
+  for (const [instrument, group] of Array.from(metals.entries())) {
+    const oldest = Math.min(...group.map(t => Date.parse(t.createdAt)))
+    const candles = opts.spot ? await opts.spot(instrument, oldest).catch(() => null) : null
+    for (const trade of group) results.push({ id: trade.id, outcome: candles ? scoreTrade(trade, candles) : null })
+  }
+
+  for (const t of trades) {
+    if (isMetal(t.instrument)) continue
     const symbol = toYahooSymbol(t.instrument)
     if (!symbol) {
       results.push({ id: t.id, outcome: null })
