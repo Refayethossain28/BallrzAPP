@@ -15,22 +15,23 @@ const SRV = new URL('../src/server/', import.meta.url).pathname
   assert.equal(due.length, slots)
   assert.equal(due[0].tf.g, 'H4')
 
-  // Scanned at 10:01: 15m not due until 10:15, 1h until 11:00, 4h until 12:00.
+  // Scanned at 10:01: 1h not due until 11:00, 4h until 12:00.
   const at = Date.parse('2026-12-21T10:01:00Z')
   const scanned: Record<string, { lastScanAt: number; openPlanId?: string | null }> = {}
   for (const p of A.AUTOPILOT_PAIRS) for (const t of A.AUTOPILOT_TIMEFRAMES) scanned[A.slotId(p, t.g)] = { lastScanAt: at }
   assert.equal(A.dueSlots(now, scanned, new Set()).length, 0)
-  due = A.dueSlots(Date.parse('2026-12-21T10:16:00Z'), scanned, new Set())
+  assert.equal(A.dueSlots(Date.parse('2026-12-21T10:16:00Z'), scanned, new Set()).length, 0)
+  due = A.dueSlots(Date.parse('2026-12-21T11:00:30Z'), scanned, new Set())
   assert.equal(due.length, A.AUTOPILOT_PAIRS.length)
-  assert.ok(due.every((d: { tf: { g: string } }) => d.tf.g === 'M15'))
+  assert.ok(due.every((d: { tf: { g: string } }) => d.tf.g === 'H1'))
   due = A.dueSlots(Date.parse('2026-12-21T12:00:30Z'), scanned, new Set())
   assert.equal(due.length, slots)
 
   // A slot whose last call is still open waits, whatever the time.
-  scanned[A.slotId('EUR_USD', 'M15')].openPlanId = 'p1'
-  due = A.dueSlots(Date.parse('2026-12-21T10:16:00Z'), scanned, new Set(['p1']))
+  scanned[A.slotId('EUR_USD', 'H1')].openPlanId = 'p1'
+  due = A.dueSlots(Date.parse('2026-12-21T11:00:30Z'), scanned, new Set(['p1']))
   assert.equal(due.length, A.AUTOPILOT_PAIRS.length - 1)
-  assert.ok(!due.some((d: { pair: string; tf: { g: string } }) => d.pair === 'EUR_USD' && d.tf.g === 'M15'))
+  assert.ok(!due.some((d: { pair: string; tf: { g: string } }) => d.pair === 'EUR_USD' && d.tf.g === 'H1'))
   // ...and so do the market's other timeframes, even when their candles are new.
   due = A.dueSlots(Date.parse('2026-12-21T12:00:30Z'), scanned, new Set(['p1']))
   assert.equal(due.length, slots - A.AUTOPILOT_TIMEFRAMES.length)
@@ -40,7 +41,7 @@ const SRV = new URL('../src/server/', import.meta.url).pathname
   assert.equal(batch.length, A.AUTOPILOT_PAIRS.length)
   assert.ok(batch.every((d: { tf: { g: string } }) => d.tf.g === 'H4'))
   // Once that plan settles, it's due again.
-  assert.equal(A.dueSlots(Date.parse('2026-12-21T10:16:00Z'), scanned, new Set()).length, A.AUTOPILOT_PAIRS.length)
+  assert.equal(A.dueSlots(Date.parse('2026-12-21T11:00:30Z'), scanned, new Set()).length, A.AUTOPILOT_PAIRS.length)
 
   // Weekend.
   assert.equal(A.marketClosedNow(Date.parse('2026-12-19T12:00:00Z')), true)  // Saturday
