@@ -62,7 +62,8 @@ export function AutopilotCard() {
       <p className="text-sm text-gray-400">
         The AI analyses {s.pairs.length} markets on {s.timeframes.join(', ')} charts by itself, once per new candle, and
         {s.settings.placeOnDemo ? ' places its BUY/SELL calls on this demo account (within your limits below).' : ' records its calls.'}{' '}
-        Every call is scored on the public results page, marked “autopilot”.
+        Every call is scored on the public results page, marked “autopilot”. A market with an open call waits until
+        it settles, so one move is never called twice.
       </p>
       {s.stoppedReason && <p className="text-sm text-sell">{s.stoppedReason}</p>}
 
@@ -82,7 +83,7 @@ export function AutopilotCard() {
         <input type="number" min={0} max={5000} value={cap} onChange={e => setCap(e.target.value)}
           className="mt-1 w-full rounded-lg bg-surface-muted px-3 py-2 text-white" />
         <span className="text-[11px] text-gray-500">
-          Up to ≈ {gbp((Number.isFinite(capNum) ? capNum : 0) * s.estCostPerScanGBP)} a day in AI costs. In practice it runs fewer: each chart is analysed at most once per candle, and not while its last call is still open.
+          Up to ≈ {gbp((Number.isFinite(capNum) ? capNum : 0) * s.estCostPerScanGBP)} a day in AI costs. In practice it runs fewer: each chart is analysed at most once per candle, and not while its market has a call still open.
         </span>
       </label>
       <label className="flex items-center gap-2 text-sm text-gray-300">
