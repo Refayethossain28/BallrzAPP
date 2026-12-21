@@ -446,8 +446,17 @@ exports.babelAI = onCall(
  * Unset or unreachable, health reports live:false and the app falls back to
  * the on-device model — nothing breaks.
  *
- *   GET  (…/llmLive/health) → { ok, live, model, provider }
+ * Chat (multi-turn, memory, web search) runs through ./chat-agent.cjs, a copy
+ * of llm-from-scratch/chat-agent.cjs. Web search, also in .env:
+ *   SEARCH_PROVIDER   searxng | brave | tavily     (empty → no web search)
+ *   SEARCH_URL        your SearXNG instance, for searxng (no key needed)
+ * brave/tavily need a key: `firebase functions:secrets:set SEARCH_API_KEY`.
+ * The secret is only attached when SEARCH_PROVIDER names a keyed provider, so
+ * deploys don't fail while it's unset.
+ *
+ *   GET  (…/llmLive/health) → { ok, live, model, provider, chat, search }
  *   POST (…/llmLive/ai)     → text/plain stream of the completion
+ *   POST (…/llmLive/chat)   → NDJSON event stream (text, search, sources, memory)
  *
  * Deployed with the side-apps codebase (CI does this on push to main).
  * =========================================================================== */
@@ -458,6 +467,15 @@ const LLM_MODEL = process.env.LLM_MODEL || 'apexai';
 const LLM_DISPLAY_NAME = process.env.LLM_DISPLAY_NAME || 'ApexAI';
 const LLM_SYSTEM = process.env.LLM_SYSTEM || '';
 const LLM_MAX_TOKENS = Number(process.env.LLM_MAX_TOKENS || 512);
+const LLM_CHAT_MAX_TOKENS = Number(process.env.LLM_CHAT_MAX_TOKENS || 1024);
+const chatAgent = require('./chat-agent.cjs');
+const SEARCH_PROVIDER = String(process.env.SEARCH_PROVIDER || '').trim().toLowerCase();
+const SEARCH_URL = String(process.env.SEARCH_URL || '').trim();
+const SEARCH_KEYED = SEARCH_PROVIDER === 'brave' || SEARCH_PROVIDER === 'tavily';
+const SEARCH_API_KEY = defineSecret('SEARCH_API_KEY');
+function llmSearchConfig() {
+  return { provider: SEARCH_PROVIDER, url: SEARCH_URL, key: SEARCH_KEYED ? SEARCH_API_KEY.value() : '' };
+}
 // Browsers on these origins may call the function; others get a non-matching
 // ACAO so their requests are blocked (a deterrent — non-browser clients ignore
 // CORS). Override with the ALLOW_ORIGINS env var (comma-separated, or "*").
@@ -498,7 +516,7 @@ async function llmReachable() {
 }
 
 exports.llmLive = onRequest(
-  { region: 'us-central1', cors: false, timeoutSeconds: 120 },
+  { region: 'us-central1', cors: false, timeoutSeconds: 300, secrets: SEARCH_KEYED ? [SEARCH_API_KEY] : [] },
   async (req, res) => {
     llmSetCors(req, res);
     if (req.method === 'OPTIONS') { res.status(204).end(); return; }
@@ -507,6 +525,7 @@ exports.llmLive = onRequest(
       res.set('content-type', 'application/json');
       res.status(200).send(JSON.stringify({
         ok: true, live: await llmReachable(), model: LLM_DISPLAY_NAME, provider: 'open',
+        chat: true, search: chatAgent.searchConfigured(llmSearchConfig()),
       }));
       return;
     }
@@ -514,6 +533,27 @@ exports.llmLive = onRequest(
     if (!LLM_BASE_URL) { res.status(502).json({ ok: false, error: 'LLM_BASE_URL not configured' }); return; }
 
     const p = (req.body && typeof req.body === 'object') ? req.body : {};
+
+    if (/\/chat\/?$/.test(req.path || req.url || '')) {
+      res.set('content-type', 'application/x-ndjson; charset=utf-8');
+      res.set('cache-control', 'no-cache');
+      res.status(200);
+      const emit = (e) => res.write(JSON.stringify(e) + '\n');
+      try {
+        await chatAgent.runChat({
+          baseUrl: LLM_BASE_URL, model: LLM_MODEL,
+          persona: LLM_SYSTEM || chatAgent.DEFAULT_PERSONA,
+          search: llmSearchConfig(), maxTokens: LLM_CHAT_MAX_TOKENS,
+        }, p, emit);
+      } catch (err) {
+        logger.error('llmLive chat', err.message);
+        emit({ t: 'error', v: String(err.message || err) });
+        emit({ t: 'done' });
+      }
+      res.end();
+      return;
+    }
+
     const prompt = String(p.prompt || '').slice(0, 8000) || 'Hello!';
     const temperature = Math.max(0, Math.min(2, Number(p.temperature) || 0.8));
     const maxTokens = Math.max(16, Math.min(LLM_MAX_TOKENS, (p.maxTokens | 0) || LLM_MAX_TOKENS));

@@ -30,6 +30,44 @@ To change ApexAI's personality, voice or rules, edit the `SYSTEM` block in
 [`Modelfile`](./Modelfile) and run `ollama create` again. To use a different
 base, change `FROM`. The file lists options from a 3B laptop model up to 14B.
 
+## Chat with memory and web search
+
+With **⚡ Live AI** and **💬 Chat** both on, ApexAI is a full chat assistant:
+
+- **Conversations are saved.** Pick an old chat from the list or start a new one.
+  Chats are kept in the browser on that device only.
+- **Memory.** When you tell it something worth keeping ("remember I prefer the
+  S-Class"), it saves the fact and uses it in every later chat. You can view,
+  add, delete or clear memories with **🧠 Memory**. They're stored on the device
+  and sent along with each chat message.
+- **Web search.** For anything current, such as news, prices, flights or opening
+  hours, it searches the web, answers, and cites sources as [1], [2] with links
+  under the reply. You can switch this off per device with **🌐 Web**.
+
+The model decides when to search or save a memory by calling tools
+([`chat-agent.cjs`](./chat-agent.cjs)). The model needs to support tool calling.
+Qwen 2.5, Llama 3.1+ and Mistral Nemo do in Ollama. On vLLM, add
+`--enable-auto-tool-choice --tool-call-parser hermes` for Qwen.
+
+### Turn on web search
+Pick a search provider and set it on the server (`server.mjs` env vars, or
+`functions-side/.env` for the hosted page):
+
+- **SearXNG** (free, self-hosted, no key, the most "your own" option):
+  ```bash
+  docker run -d -p 8888:8080 --name searxng searxng/searxng
+  # then enable JSON output: add `- json` under `search: formats:` in the
+  # container's /etc/searxng/settings.yml and restart it
+  SEARCH_PROVIDER=searxng SEARCH_URL=http://localhost:8888
+  ```
+- **Brave Search API** (free tier available, key):
+  `SEARCH_PROVIDER=brave SEARCH_API_KEY=…`
+- **Tavily** (made for AI, free tier, key): `SEARCH_PROVIDER=tavily SEARCH_API_KEY=…`
+
+For the hosted function, keys go in Secret Manager, never in `.env`:
+`firebase functions:secrets:set SEARCH_API_KEY`. The function only asks for that
+secret when `SEARCH_PROVIDER` is `brave` or `tavily`.
+
 ## 2. Configuration (`server.mjs` env vars)
 
 | var | default | what |
@@ -39,7 +77,10 @@ base, change `FROM`. The file lists options from a 3B laptop model up to 14B.
 | `LLM_MODEL` | `apexai` | model id on that server |
 | `LLM_DISPLAY_NAME` | `ApexAI` | name shown on the toggle and in chat |
 | `LLM_API_KEY` | none | Bearer key, only for hosted open-model APIs |
-| `LLM_SYSTEM` | none | system prompt sent per request. Use it when the server has no Modelfile, e.g. vLLM |
+| `LLM_SYSTEM` | none | persona sent per request. Chat always sends one, so set this to customise chat's persona (the built-in default matches the Modelfile) |
+| `LLM_CHAT_MAX_TOKENS` | `1024` | cap on each chat reply |
+| `SEARCH_PROVIDER` | none | `searxng`, `brave` or `tavily`, for chat web search |
+| `SEARCH_URL` / `SEARCH_API_KEY` | none | the SearXNG address / the Brave or Tavily key |
 | `LLM_MAX_TOKENS`, `LLM_RATE_MAX`, `LLM_RATE_WINDOW_MS`, `ALLOW_ORIGINS` | as before | abuse brakes, see DEPLOY.md |
 
 `/health` reports `live: true` only when the model server is reachable **and**
