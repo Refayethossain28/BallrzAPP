@@ -188,6 +188,7 @@ export async function autopilotTick(key: string | null): Promise<TickResult | 'f
     try {
       const p = await placePlan(planId)
       note += p.placed ? ` · placed ${p.placed.units} units` : ` · not placed: ${p.blocked ?? 'unknown'}`
+      if (p.placed) await dayRef(today()).set({ placed: FieldValue.increment(1) }, { merge: true })
       await countSkip(p.blocked)
     } catch (err) {
       note += ` · not placed: ${(err as Error).message}`
@@ -293,7 +294,9 @@ export async function autopilotTick(key: string | null): Promise<TickResult | 'f
 
 export async function autopilotStatus() {
   const { settings, doc } = await readCfg()
-  const scansToday = Number((await dayRef(today()).get()).data()?.scans ?? 0)
+  const day = (await dayRef(today()).get()).data() ?? {}
+  const scansToday = Number(day.scans ?? 0)
+  const tradesToday = Number(day.placed ?? 0)
   const slotSnap = await adminDb().collection('apexfx_autopilot').get()
   const slots = slotSnap.docs.map(d => {
     const s = d.data() as { lastAt?: number; lastNote?: string; lastVerdict?: string }
@@ -303,6 +306,7 @@ export async function autopilotStatus() {
     settings,
     stoppedReason: doc.stoppedReason ?? null,
     scansToday,
+    tradesToday,
     estCostPerScanGBP: EST_COST_GBP,
     marketClosed: marketClosedNow(Date.now()),
     spreadWindow: inSpreadWindow(Date.now()),
