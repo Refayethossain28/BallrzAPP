@@ -1,4 +1,8 @@
-# Deploy the Live AI (Fable 5) proxy
+# Deploy the Live AI proxy
+
+> **Want ApexAI on your own open-weight model instead of Claude?** See
+> [`OPEN_MODEL.md`](./OPEN_MODEL.md). It covers Ollama locally, vLLM on a GPU,
+> and fine-tuning. The steps below are for the Claude upstream.
 
 The **ApexAI** page ([`web/`](./web/)) ships a from-scratch GPT that runs
 entirely in the browser. The optional **⚡ Live AI (Fable 5)** toggle routes the

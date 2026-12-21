@@ -11,7 +11,7 @@
  *    engine URL carries a version so a page update never runs with a stale
  *    cached engine.
  * Bump CACHE to force a clean reinstall. */
-const CACHE = 'apexai-v3';
+const CACHE = 'apexai-v4';
 const ASSETS = ['./', './index.html', './gpt.js?v=2', './manifest.json',
                 './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png'];
 

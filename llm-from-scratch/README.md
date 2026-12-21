@@ -322,6 +322,8 @@ committed to the repo so the deployed page works with **zero setup**, and it is
 published to GitHub Pages next to the other prototypes.
 
 - **Live:** https://refayethossain28.github.io/BallrzAPP/llm/
+- **Live AI on your own open model:** `ollama create apexai -f Modelfile`, then
+  `LLM_BASE_URL=http://localhost:11434/v1 node server.mjs`. See [`OPEN_MODEL.md`](./OPEN_MODEL.md).
 
 **The committed model** is a v2 (Llama-style) transformer — 8 layers, 320-dim,
 8 heads, 256-token context, BPE-2048, **10.6 M parameters** — trained from

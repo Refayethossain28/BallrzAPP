@@ -165,10 +165,10 @@
           <label class="switch disabled" id="liveWrap" title="Connect a proxy to enable this.">
             <input type="checkbox" id="live" disabled />
             <span class="track"></span>
-            <span>⚡ Live AI <b>(Fable 5)</b></span>
+            <span>⚡ Live AI <b id="liveName"></b></span>
           </label>
           <button id="proxyBtn" class="linkbtn" type="button" style="display:none"></button>
-          <label class="switch" id="chatWrap" title="Turn the prompt box into a chat. With Live AI on, this is a real Fable 5 assistant; off, the tiny model plays along.">
+          <label class="switch" id="chatWrap" title="Turn the prompt box into a chat. With Live AI on, this is a real assistant; off, the tiny model plays along.">
             <input type="checkbox" id="chat" />
             <span class="track"></span>
             <span>💬 Chat</span>
@@ -181,7 +181,7 @@
 
     <div class="card">
       <pre id="out"></pre>
-      <div id="chatlog"><div class="empty">Say hello — with ⚡ Live AI on this is a real Fable 5 assistant; off, your from-scratch model plays along.</div></div>
+      <div id="chatlog"><div class="empty">Say hello — with ⚡ Live AI on this is a real assistant; off, your from-scratch model plays along.</div></div>
     </div>
 
     <footer>
@@ -189,13 +189,13 @@
       classics (Conan Doyle, Austen, Melville, Chesterton, Tolstoy…), running with no network, genuinely
       yours. It is small — about ten million parameters, not hundreds of billions — so it writes
       plausible period prose rather than facts, and it is not an assistant.
-      Flip on <b>⚡ Live AI</b> to route the same prompt to real frontier <b>Fable&nbsp;5</b> and compare.
+      Flip on <b>⚡ Live AI</b> to route the same prompt to a full-size model — your own open-weight ApexAI (or Claude) — and compare.
       Flip on <b>💬 Chat</b> to talk in turns instead of continuing text: with Live AI on it's a genuine
-      Fable&nbsp;5 assistant; with it off, your tiny model gamely plays the part — the honest picture of
+      assistant; with it off, your tiny model gamely plays the part — the honest picture of
       what scale buys.
       On the hosted page this runs through the project's server-side proxy (your key never reaches the
       browser); running locally it uses <code>node server.mjs</code>, or paste your own via
-      <b>“connect Fable&nbsp;5 proxy”</b>. Source &amp; training code in
+      <b>“connect Live AI proxy”</b>. Source &amp; training code in
       <a href="https://github.com/refayethossain28/BallrzAPP/tree/main/llm-from-scratch">llm-from-scratch/</a>.
     </footer>
   </div>
@@ -291,10 +291,11 @@
       stopBtn.style.display = on ? "" : "none";
     }
 
-    // ── Live AI (Fable 5): probe a proxy (same-origin when run locally, or a
+    // ── Live AI: probe a proxy (same-origin when run locally, or a
     //    hosted URL you paste in), enable the toggle if it's reachable + keyed ──
     const liveBox = $("live"), liveWrap = $("liveWrap"), proxyBtn = $("proxyBtn");
-    let liveModel = "Fable 5", liveAbort = null;
+    let liveModel = "Live AI", liveAbort = null;
+    const setLiveName = () => { $("liveName").textContent = liveModel === "Live AI" ? "" : "(" + liveModel + ")"; };
     // Hosted default: the project's Firebase function (deployed with the repo).
     // The hosted page uses it automatically; local dev uses the same-origin
     // `node server.mjs`; an explicit URL you paste always wins.
@@ -322,9 +323,10 @@
         if (j) {
           apiBase = base;
           if (j.model) liveModel = j.model;
+          setLiveName();
           liveBox.disabled = false;
           liveWrap.classList.remove("disabled");
-          liveWrap.title = `Route the prompt to real ${liveModel} instead of the on-device model.`;
+          liveWrap.title = `Route the prompt to ${liveModel} instead of the on-device model.`;
           proxyBtn.textContent = proxyBase ? "change proxy" : "";
           proxyBtn.style.display = proxyBase ? "" : "none";
           return;
@@ -332,7 +334,7 @@
       }
       liveBox.checked = false; document.body.classList.remove("live");
       goBtn.textContent = "Generate";
-      proxyBtn.textContent = proxyBase ? "fix proxy" : "connect Fable 5 proxy";
+      proxyBtn.textContent = proxyBase ? "fix proxy" : "connect Live AI proxy";
       proxyBtn.style.display = "";
     }
     probeLive();
@@ -394,7 +396,7 @@
 
     /* ── Chat mode ───────────────────────────────────────────────────────────
      * The same two engines, as a conversation. With ⚡ Live AI on, each message
-     * goes to real Fable 5 (the proxy's system prompt makes it a helpful
+     * goes to the Live AI model (the proxy's system prompt makes it a helpful
      * assistant) — a genuine chat assistant. With Live AI off, the from-scratch
      * model continues a User:/Assistant: transcript and we stop at the next
      * turn — it plays the part in-shape, which is the honest small-model demo. */
@@ -420,11 +422,11 @@
 
     function updateGoLabel() {
       const live = liveBox.checked && !liveBox.disabled;
-      if (chatBox.checked) { goBtn.textContent = live ? "Send to Fable 5" : "Send"; return; }
-      if (currentTask === "names") goBtn.textContent = live ? "Names from Fable 5" : "Generate names";
-      else if (currentTask === "microcopy") goBtn.textContent = live ? "Write with Fable 5" : "Write message";
-      else if (currentTask === "autocomplete") goBtn.textContent = live ? "Complete with Fable 5" : "Complete";
-      else goBtn.textContent = live ? "Ask Fable 5" : "Generate";
+      if (chatBox.checked) { goBtn.textContent = live ? `Send to ${liveModel}` : "Send"; return; }
+      if (currentTask === "names") goBtn.textContent = live ? `Names from ${liveModel}` : "Generate names";
+      else if (currentTask === "microcopy") goBtn.textContent = live ? `Write with ${liveModel}` : "Write message";
+      else if (currentTask === "autocomplete") goBtn.textContent = live ? `Complete with ${liveModel}` : "Complete";
+      else goBtn.textContent = live ? `Ask ${liveModel}` : "Generate";
     }
 
     function addBubble(role, text) {
@@ -583,7 +585,7 @@
       step();
     }
 
-    // Live AI: stream a completion from real Fable 5 via the local proxy.
+    // Live AI: stream a completion from the proxy (your open model or Claude).
     async function runLive(prompt) {
       cancel = false; setRunning(true);
       const { genSpan, cursor } = beginOutput(prompt, true);
@@ -631,7 +633,7 @@
      * the input for the model and renders the output its own way; where a
      * dedicated small model exists (model-names.json, model-microcopy.json) it
      * loads that, otherwise it uses whatever model is loaded — and with ⚡ Live
-     * AI on, every task is immediately useful via real Fable 5. Names and
+     * AI on, every task is immediately useful via the Live AI model. Names and
      * Microcopy get bespoke rendering; Autocomplete and Freeform reuse the
      * plain continuation path above. */
     const cap = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
