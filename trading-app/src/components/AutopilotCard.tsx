@@ -10,6 +10,7 @@ interface Status {
   settings: { enabled: boolean; maxScansPerDay: number; placeOnDemo: boolean }
   stoppedReason: string | null
   scansToday: number
+  tradesToday?: number
   estCostPerScanGBP: number
   marketClosed: boolean
   spreadWindow?: boolean
@@ -67,10 +68,14 @@ export function AutopilotCard() {
       </p>
       {s.stoppedReason && <p className="text-sm text-sell">{s.stoppedReason}</p>}
 
-      <div className="grid grid-cols-2 gap-3 text-center">
+      <div className="grid grid-cols-3 gap-3 text-center">
         <div className="rounded-lg bg-surface-muted/50 p-3">
           <p className="text-white font-bold">{s.scansToday}</p>
           <p className="text-[11px] text-gray-500 uppercase tracking-wide">Analyses today</p>
+        </div>
+        <div className="rounded-lg bg-surface-muted/50 p-3">
+          <p className="text-white font-bold">{s.tradesToday ?? 0}</p>
+          <p className="text-[11px] text-gray-500 uppercase tracking-wide">Trades started today</p>
         </div>
         <div className="rounded-lg bg-surface-muted/50 p-3">
           <p className="text-white font-bold">≈ {gbp(s.scansToday * s.estCostPerScanGBP)}</p>
