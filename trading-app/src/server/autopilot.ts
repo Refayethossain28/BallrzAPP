@@ -36,6 +36,9 @@ export const AUTOPILOT_PAIRS = [
 export const AUTOPILOT_TIMEFRAMES: ReadonlyArray<{ g: Granularity; label: string; ms: number }> = [
   { g: 'H1', label: '1h', ms: 60 * 60_000 },
   { g: 'H4', label: '4h', ms: 4 * 60 * 60_000 },
+  // OANDA's daily candle opens at 5pm New York; scanning from midnight UTC
+  // reads the day just closed, after the rollover spreads have settled.
+  { g: 'D', label: 'Daily', ms: 24 * 60 * 60_000 },
 ]
 
 // Rough cost of one analysis (chart image + reasoning + web search), for the

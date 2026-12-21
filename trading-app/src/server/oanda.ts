@@ -224,7 +224,7 @@ export async function getTrade(tradeId: string): Promise<TradeDetail | null> {
 }
 
 export interface OandaCandle { t: number; o: number; h: number; l: number; c: number; complete: boolean }
-export type Granularity = 'M15' | 'H1' | 'H4'
+export type Granularity = 'M15' | 'H1' | 'H4' | 'D'
 
 // Mid-price candles from `fromMs` onwards (up to 5,000: about 200 days of
 // hourly candles), oldest first.

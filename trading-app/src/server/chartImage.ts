@@ -63,10 +63,15 @@ export function chartSvg(candles: OandaCandle[], title: string, timeframeLabel: 
     parts.push(`<text x="${W - PAD.right + 10}" y="${gy + 5}" font-family="${FONT}" font-size="15" fill="#b2b5be">${v.toFixed(dp)}</text>`)
   }
   // Time axis: about eight labels.
+  // Daily candles open at 5pm New York the evening before the day they
+  // cover, so they're labelled with that day's date and no time.
   const every = Math.max(1, Math.round(candles.length / 8))
+  const gap = Math.min(...candles.slice(1, 6).map((k, j) => k.t - candles[j].t)) // weekends aside
+  const daily = candles.length > 1 && gap >= 20 * 3600_000
   for (let i = Math.floor(every / 2); i < candles.length; i += every) {
-    const d = new Date(candles[i].t)
-    const label = `${d.getUTCDate()} ${d.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`
+    const d = new Date(candles[i].t + (daily ? 12 * 3600_000 : 0))
+    const day = `${d.getUTCDate()} ${d.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })}`
+    const label = daily ? day : `${day} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`
     parts.push(`<line x1="${x(i)}" x2="${x(i)}" y1="${PAD.top}" y2="${H - PAD.bottom}" stroke="#2a2e39" stroke-width="1"/>`)
     parts.push(`<text x="${x(i)}" y="${H - 18}" font-family="${FONT}" font-size="14" fill="#787b86" text-anchor="middle">${label}</text>`)
   }
