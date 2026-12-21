@@ -34,7 +34,6 @@ export const AUTOPILOT_PAIRS = [
 ] as const
 
 export const AUTOPILOT_TIMEFRAMES: ReadonlyArray<{ g: Granularity; label: string; ms: number }> = [
-  { g: 'M15', label: '15m', ms: 15 * 60_000 },
   { g: 'H1', label: '1h', ms: 60 * 60_000 },
   { g: 'H4', label: '4h', ms: 4 * 60 * 60_000 },
 ]
