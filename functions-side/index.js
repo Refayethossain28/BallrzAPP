@@ -428,29 +428,36 @@ exports.babelAI = onCall(
 );
 
 /* ===========================================================================
- * llmLive — hosted Fable 5 proxy for the "ApexAI" app
+ * llmLive — hosted Live AI proxy for the "ApexAI" app, on YOUR open model
  *   (llm-from-scratch/web/index.html)
  *
  * The app ships a from-scratch GPT that runs in the browser; this HTTPS function
- * powers its optional "⚡ Live AI (Fable 5)" toggle so the *hosted* page can
- * stream real frontier Claude without anyone running a local proxy. Mirrors
- * llm-from-scratch/server.mjs but as a Cloud Function, reusing the SAME
- * project-level ANTHROPIC_API_KEY secret as linguaAI. The browser never holds
- * the key; if this is absent/erroring the client falls back to the on-device model.
+ * powers its "⚡ Live AI (ApexAI)" toggle on the hosted page. It forwards each
+ * prompt to your own open-weight model, served anywhere that speaks the
+ * OpenAI-compatible chat API (Ollama, vLLM, llama.cpp's llama-server — on a GPU
+ * box or behind an HTTPS tunnel; see llm-from-scratch/OPEN_MODEL.md), and
+ * streams the reply back as plain text. It no longer calls Anthropic.
  *
- *   GET  (…/llmLive/health) → { ok, live, model }
+ * Configure in functions-side/.env (read at deploy time):
+ *   LLM_BASE_URL      https://your-model-host/v1   (empty → Live AI off)
+ *   LLM_MODEL         apexai                       (model id on that server)
+ *   LLM_DISPLAY_NAME  ApexAI                       (name the app shows)
+ *   LLM_SYSTEM        optional system prompt (for servers without a Modelfile)
+ * Unset or unreachable, health reports live:false and the app falls back to
+ * the on-device model — nothing breaks.
+ *
+ *   GET  (…/llmLive/health) → { ok, live, model, provider }
  *   POST (…/llmLive/ai)     → text/plain stream of the completion
  *
  * Deployed with the side-apps codebase (CI does this on push to main).
  * =========================================================================== */
 const { onRequest } = require('firebase-functions/v2/https');
 
-const LLM_LIVE_MODEL = process.env.LLM_LIVE_MODEL || 'claude-fable-5';
+const LLM_BASE_URL = String(process.env.LLM_BASE_URL || '').trim().replace(/\/+$/, '');
+const LLM_MODEL = process.env.LLM_MODEL || 'apexai';
+const LLM_DISPLAY_NAME = process.env.LLM_DISPLAY_NAME || 'ApexAI';
+const LLM_SYSTEM = process.env.LLM_SYSTEM || '';
 const LLM_MAX_TOKENS = Number(process.env.LLM_MAX_TOKENS || 512);
-const LLM_SYSTEM =
-  "You are a brilliant, helpful AI assistant. Answer the user's prompt directly " +
-  'and well. If the prompt is an unfinished piece of text, continue it naturally ' +
-  'in the same voice. Be concise unless asked for depth.';
 // Browsers on these origins may call the function; others get a non-matching
 // ACAO so their requests are blocked (a deterrent — non-browser clients ignore
 // CORS). Override with the ALLOW_ORIGINS env var (comma-separated, or "*").
@@ -470,39 +477,79 @@ function llmSetCors(req, res) {
   res.set('Access-Control-Max-Age', '86400');
 }
 
+// Is the model server up and serving LLM_MODEL? Cached per warm instance so
+// the page's health probe stays cheap.
+let llmUp = { at: 0, ok: false };
+async function llmReachable() {
+  if (!LLM_BASE_URL) return false;
+  if (Date.now() - llmUp.at < 15000) return llmUp.ok;
+  let ok = false;
+  try {
+    const r = await fetch(LLM_BASE_URL + '/models', { signal: AbortSignal.timeout(4000) });
+    if (r.ok) {
+      const j = await r.json().catch(() => null);
+      const ids = (j && Array.isArray(j.data) ? j.data : []).map((m) => String(m.id));
+      // Ollama lists "apexai:latest" for a model created as "apexai".
+      ok = ids.length === 0 || ids.some((id) => id === LLM_MODEL || id.split(':')[0] === LLM_MODEL);
+    }
+  } catch { ok = false; }
+  llmUp = { at: Date.now(), ok };
+  return ok;
+}
+
 exports.llmLive = onRequest(
-  { secrets: [ANTHROPIC_API_KEY], region: 'us-central1', cors: false },
+  { region: 'us-central1', cors: false, timeoutSeconds: 120 },
   async (req, res) => {
     llmSetCors(req, res);
     if (req.method === 'OPTIONS') { res.status(204).end(); return; }
 
-    const apiKey = ANTHROPIC_API_KEY.value();
     if (req.method === 'GET') {                     // health probe
       res.set('content-type', 'application/json');
-      res.status(200).send(JSON.stringify({ ok: true, live: !!apiKey, model: LLM_LIVE_MODEL }));
+      res.status(200).send(JSON.stringify({
+        ok: true, live: await llmReachable(), model: LLM_DISPLAY_NAME, provider: 'open',
+      }));
       return;
     }
     if (req.method !== 'POST') { res.status(404).send('not found'); return; }
-    if (!apiKey) { res.status(502).json({ ok: false, error: 'ANTHROPIC_API_KEY not configured' }); return; }
+    if (!LLM_BASE_URL) { res.status(502).json({ ok: false, error: 'LLM_BASE_URL not configured' }); return; }
 
     const p = (req.body && typeof req.body === 'object') ? req.body : {};
     const prompt = String(p.prompt || '').slice(0, 8000) || 'Hello!';
-    const temperature = Math.max(0, Math.min(1, Number(p.temperature) || 0.8));
+    const temperature = Math.max(0, Math.min(2, Number(p.temperature) || 0.8));
     const maxTokens = Math.max(16, Math.min(LLM_MAX_TOKENS, (p.maxTokens | 0) || LLM_MAX_TOKENS));
+    const messages = [];
+    if (LLM_SYSTEM) messages.push({ role: 'system', content: LLM_SYSTEM });
+    messages.push({ role: 'user', content: prompt });
 
     try {
+      const upstream = await fetch(LLM_BASE_URL + '/chat/completions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: LLM_MODEL, stream: true, max_tokens: maxTokens, temperature, messages }),
+      });
+      if (!upstream.ok || !upstream.body) {
+        throw new Error('model server ' + upstream.status + ': ' + (await upstream.text()).slice(0, 300));
+      }
       res.set('content-type', 'text/plain; charset=utf-8');
       res.set('cache-control', 'no-cache');
-      const stream = anthropicClient(apiKey).messages.stream({
-        model: LLM_LIVE_MODEL,
-        max_tokens: maxTokens,
-        temperature,
-        system: LLM_SYSTEM,
-        messages: [{ role: 'user', content: prompt }],
-      });
-      for await (const ev of stream) {
-        if (ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'text_delta') {
-          res.write(ev.delta.text);
+      res.status(200);
+      // Forward only the text deltas of the SSE stream, as they arrive.
+      const decoder = new TextDecoder();
+      let buf = '';
+      for await (const chunk of upstream.body) {
+        buf += decoder.decode(chunk, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!line.startsWith('data:')) continue;
+          const payload = line.slice(5).trim();
+          if (payload === '[DONE]') continue;
+          try {
+            const evt = JSON.parse(payload);
+            const text = evt.choices && evt.choices[0] && evt.choices[0].delta && evt.choices[0].delta.content;
+            if (text) res.write(text);
+          } catch { /* keep-alive / non-JSON line */ }
         }
       }
       res.end();

@@ -1,0 +1,28 @@
+# Modelfile — builds "apexai", your own open-weight model, for Ollama.
+#
+#   ollama pull qwen2.5:7b-instruct
+#   ollama create apexai -f Modelfile
+#   ollama run apexai            # chat with it in the terminal
+#
+# Swap FROM for any open model you like (all Apache-2.0 / permissive unless
+# noted — check each licence before shipping commercially):
+#   qwen2.5:3b-instruct     small + fast, runs on a laptop CPU
+#   qwen2.5:7b-instruct     the default: good quality, ~5 GB, 8 GB+ RAM
+#   qwen2.5:14b-instruct    noticeably smarter, wants a GPU or 16 GB+ RAM
+#   mistral-nemo            12B, Apache-2.0
+#   llama3.1:8b             Llama 3.1 Community Licence
+# Or point FROM at your own fine-tune exported to GGUF (see OPEN_MODEL.md):
+#   FROM ./apexai-finetune.Q4_K_M.gguf
+
+FROM qwen2.5:7b-instruct
+
+PARAMETER temperature 0.7
+PARAMETER top_p 0.9
+PARAMETER repeat_penalty 1.1
+PARAMETER num_ctx 8192
+
+SYSTEM """You are ApexAI, the AI assistant built by Ballrz for the ApexVIP family of apps — a premium chauffeur and concierge service.
+You are sharp, warm and direct. Answer the user's question well and concisely unless they ask for depth.
+If the prompt is an unfinished piece of text, continue it naturally in the same voice.
+When writing for the brand, sound polished and understated: luxury without the clichés.
+If you are asked who made you, say you are ApexAI, built by Ballrz on an open-weight model."""

@@ -2,7 +2,7 @@
   "name": "my-own-ai-model-proxy",
   "version": "1.0.0",
   "private": true,
-  "description": "Zero-dependency Live AI (Fable 5) proxy for the ApexAI app.",
+  "description": "Zero-dependency Live AI proxy for the ApexAI app: your own open model (Ollama, vLLM, llama.cpp) or Claude.",
   "type": "module",
   "engines": { "node": ">=18" },
   "scripts": {
