@@ -296,7 +296,8 @@
     const liveBox = $("live"), liveWrap = $("liveWrap"), proxyBtn = $("proxyBtn");
     let liveModel = "Live AI", liveAbort = null;
     const setLiveName = () => { $("liveName").textContent = liveModel === "Live AI" ? "" : "(" + liveModel + ")"; };
-    // Hosted default: the project's Firebase function (deployed with the repo).
+    // Hosted default: the project's Firebase function, which forwards to your own
+    // open model (LLM_BASE_URL in functions-side/.env).
     // The hosted page uses it automatically; local dev uses the same-origin
     // `node server.mjs`; an explicit URL you paste always wins.
     const DEFAULT_PROXY = "https://us-central1-apexvip-1b4a9.cloudfunctions.net/llmLive";

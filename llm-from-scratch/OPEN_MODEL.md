@@ -65,10 +65,29 @@ inference. Free web hosts like Render's free tier can't run it. Options:
   `LLM_BASE_URL=https://api.together.xyz/v1 LLM_API_KEY=… LLM_MODEL=Qwen/Qwen2.5-7B-Instruct-Turbo`.
   The weights are still open, but someone else runs them.
 
-Then open the hosted page, tap **“connect Live AI proxy”**, and paste your
-proxy's HTTPS URL. If you leave it unset, the hosted page uses the Firebase
-`llmLive` function, which still calls Claude. Unset that function's
-`ANTHROPIC_API_KEY` if you want only your own model there.
+**Wire it to the hosted page.** The page's default proxy, the Firebase
+`llmLive` function, forwards to your model. Put your model server's public
+HTTPS address in [`functions-side/.env`](../functions-side/.env) and push to
+`main`, and CI redeploys it:
+
+```
+LLM_BASE_URL=https://your-model-host/v1
+LLM_MODEL=apexai
+```
+
+`llmLive` speaks the OpenAI-compatible API to its upstream, so point it at
+the model server itself (Ollama, vLLM or llama-server, ending in `/v1`), not at
+`server.mjs`. While `LLM_BASE_URL` is empty, Live AI stays off on the hosted
+page and the app uses its on-device model. `functions-side/.env` is committed,
+so the address is public. Lock the model server down with the protections
+under "Protect the model server" below.
+
+**Protect the model server.** Anyone with the address can call it directly,
+skipping the function's caps. Use a hard-to-guess tunnel hostname, firewall it
+to Google Cloud's egress ranges, or rate-limit it at the tunnel or reverse proxy.
+
+To skip Firebase, tap **“connect Live AI proxy”** on the page and paste the
+HTTPS URL of a `server.mjs` you host. That always wins over the default.
 
 Set `ALLOW_ORIGINS` to your page's origin, and keep the rate limit on. The
 model is yours, but so is the GPU bill.

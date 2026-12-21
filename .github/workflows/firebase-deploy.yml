@@ -96,7 +96,8 @@ jobs:
 
       # Side-apps codebase = Lingua (linguaAI) + Ripple. Deployed FIRST and on
       # its own, so a storage/rules permission gap can't block Lingua's hosted
-      # AI from going live. Uses the project's shared ANTHROPIC_API_KEY secret.
+      # AI from going live. Uses the project's shared ANTHROPIC_API_KEY secret;
+      # llmLive (ApexAI Live AI) uses your open model from functions-side/.env.
       - name: Deploy side-apps functions — Lingua linguaAI
         if: steps.gate.outputs.ok == 'true'
         continue-on-error: true

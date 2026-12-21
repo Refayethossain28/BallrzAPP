@@ -2,7 +2,8 @@
 
 > **Want ApexAI on your own open-weight model instead of Claude?** See
 > [`OPEN_MODEL.md`](./OPEN_MODEL.md). It covers Ollama locally, vLLM on a GPU,
-> and fine-tuning. The steps below are for the Claude upstream.
+> and fine-tuning. The hosted Firebase default (Option A) uses your open model;
+> the standalone `server.mjs` steps (Option B) can use either.
 
 The **ApexAI** page ([`web/`](./web/)) ships a from-scratch GPT that runs
 entirely in the browser. The optional **⚡ Live AI (Fable 5)** toggle routes the
@@ -21,25 +22,23 @@ a public proxy. There are two ways:
 ## Option A — Firebase Cloud Function (already wired, auto-deploys)
 
 The repo ships an HTTPS function, **`llmLive`** in
-[`functions-side/index.js`](../functions-side/index.js), that does exactly what
-`server.mjs` does but hosted — reusing the project's existing `ANTHROPIC_API_KEY`
-secret (the same one Lingua uses). The GitHub Pages app defaults to this function
-(`https://us-central1-apexvip-1b4a9.cloudfunctions.net/llmLive`), so the toggle
-lights up on the hosted page with **no setup** — *as long as*:
+[`functions-side/index.js`](../functions-side/index.js). It forwards the hosted
+page's Live AI prompts to **your own open model** (not Claude) at the address in
+[`functions-side/.env`](../functions-side/.env) (`LLM_BASE_URL`). The GitHub
+Pages app defaults to this function
+(`https://us-central1-apexvip-1b4a9.cloudfunctions.net/llmLive`). Set
+`LLM_BASE_URL` and push to `main`, and the `firebase-deploy.yml` workflow
+redeploys it, as long as the `FIREBASE_SERVICE_ACCOUNT` repo secret is set. Full
+steps are in [`OPEN_MODEL.md`](./OPEN_MODEL.md).
 
-1. The `FIREBASE_SERVICE_ACCOUNT` repo secret is set (the `firebase-deploy.yml`
-   workflow uses it to auto-deploy `functions-side/**` on push to `main`).
-2. The project's `ANTHROPIC_API_KEY` secret exists:
-   `firebase functions:secrets:set ANTHROPIC_API_KEY`.
-
-If either is missing the function simply isn't reachable and the app falls back to
-the on-device model (the toggle stays greyed out) — nothing breaks. To deploy by
-hand: `firebase deploy --only functions:side-apps --project apexvip-1b4a9`.
+While `LLM_BASE_URL` is empty or the model server is down, the toggle stays
+greyed out and the app falls back to the on-device model. Nothing breaks. To
+deploy by hand: `firebase deploy --only functions:side-apps --project apexvip-1b4a9`.
 
 ## Option B — any Node host (Render, Fly, a VPS)
 
 Prefer to run the standalone `server.mjs` instead? Deploy it and paste its URL into
-the app via **“connect Fable 5 proxy”** (that overrides the default above).
+the app via **“connect Live AI proxy”** (that overrides the default above).
 
 ## Deploy on Render (free)
 
@@ -57,7 +56,7 @@ the app via **“connect Fable 5 proxy”** (that overrides the default above).
    - *(optional)* `ALLOW_ORIGINS` = `https://refayethossain28.github.io` (the default
      already includes this; add more comma-separated origins if you fork the page)
 4. Create the service. Render gives you a URL like `https://my-ai-model.onrender.com`.
-5. Open the hosted app → tap **“connect Fable 5 proxy”** under the Generate button →
+5. Open the hosted app → tap **“connect Live AI proxy”** under the Generate button →
    paste that URL. The toggle lights up and **⚡ Live AI (Fable 5)** streams from the
    real model. (The URL is saved on your device in `localStorage`; nothing is
    committed to the repo.)
@@ -68,8 +67,8 @@ Any host that runs Node works the same way (Fly.io, Railway, a VPS) — it only 
 ## ⚠️ Cost & abuse note — read this
 
 A public proxy holds **your** API key, so anyone who reaches it can spend your
-Anthropic credits. **Option A (the Firebase default) is baked into a public page, so
-the URL is effectively public** — same tradeoff the repo already makes for Lingua's
+Anthropic credits. **Option B's proxy URL, once pasted into a public page, is
+effectively public** — same tradeoff the repo already makes for Lingua's
 hosted AI. Built-in brakes are *deterrents, not a paywall*:
 
 - **CORS origin allowlist** — browsers on other sites are refused (`ALLOW_ORIGINS`).

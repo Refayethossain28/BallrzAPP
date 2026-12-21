@@ -1,6 +1,6 @@
 {
   "name": "apexvip-side-functions",
-  "description": "Side-apps Cloud Functions — Lingua (linguaAI) + Ripple (push/maintenance)",
+  "description": "Side-apps Cloud Functions — Lingua (linguaAI) + Ripple (push/maintenance) + ApexAI Live AI (llmLive, open model)",
   "private": true,
   "main": "index.js",
   "engines": {
