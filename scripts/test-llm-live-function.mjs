@@ -86,7 +86,7 @@ const test = (n, f) => tests.push([n, f]);
 test('health: live, ApexAI, open provider', async () => {
   const r = await call({ method: 'GET', url: '/health' });
   const j = JSON.parse(r.body);
-  assert.deepEqual(j, { ok: true, live: true, model: 'ApexAI', provider: 'open' });
+  assert.equal(j.ok, true); assert.equal(j.live, true); assert.equal(j.model, 'ApexAI'); assert.equal(j.provider, 'open');
   assert.equal(r.headers['access-control-allow-origin'], 'https://refayethossain28.github.io');
 });
 
@@ -98,6 +98,23 @@ test('ai: forwards to the open model and streams plain text', async () => {
   assert.equal(lastRequest.stream, true);
   assert.equal(lastRequest.max_tokens, 512, 'max_tokens is capped');
   assert.deepEqual(lastRequest.messages, [{ role: 'user', content: 'Hi' }]);
+});
+
+test('chat: /chat streams NDJSON events through the shared agent', async () => {
+  const r = await call({ method: 'POST', path: '/chat', url: '/chat', body: { messages: [{ role: 'user', content: 'Hello' }], memory: ['Name is Rafa.'] } });
+  assert.match(r.headers['content-type'], /ndjson/);
+  const ev = r.body.trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(ev.filter((e) => e.t === 'text').map((e) => e.v).join(''), 'Good evening — ApexAI here.');
+  assert.deepEqual(ev[ev.length - 1], { t: 'done' });
+  assert.equal(lastRequest.messages[0].role, 'system');
+  assert.match(lastRequest.messages[0].content, /Name is Rafa/);
+  assert.deepEqual(lastRequest.tools.map((t) => t.function.name), ['remember'], 'no search configured → no web_search');
+});
+
+test('health: advertises chat', async () => {
+  const j = JSON.parse((await call({ method: 'GET', url: '/health' })).body);
+  assert.equal(j.chat, true);
+  assert.equal(j.search, false);
 });
 
 test('preflight: 204', async () => {

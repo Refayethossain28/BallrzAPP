@@ -77,6 +77,29 @@
     body.chatmode #out { display: none; }
     body.chatmode #chips { display: none; }
     #chatlog .empty { color: var(--muted); font-size: 13px; padding: 8px 2px; }
+    /* Chat toolbar: saved chats, web search, memory */
+    #chatbar { display: none; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+    body.chatmode #chatbar { display: flex; }
+    #chatbar select { flex: 1; min-width: 140px; background: var(--bg); color: #e6e6e6; border: 1px solid #2a3043;
+      border-radius: 8px; padding: 7px 8px; font-size: 13px; }
+    .smallbtn { background: #0b0e14; border: 1px solid #2a3043; color: #c7cdda; border-radius: 8px;
+      padding: 7px 11px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    .smallbtn:hover { border-color: var(--amber); color: #fff; }
+    #memPanel { display: none; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+    #memPanel.open { display: block; }
+    #memPanel h3 { margin: 0 0 4px; font-size: 13px; }
+    #memPanel .hint { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
+    #memList { list-style: none; margin: 0 0 8px; padding: 0; }
+    #memList li { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; padding: 4px 0; border-bottom: 1px solid #1b2030; }
+    #memList li span { flex: 1; }
+    #memList li button { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0 4px; font-size: 14px; }
+    #memList li button:hover { color: #ff8a8a; }
+    .memadd { display: flex; gap: 6px; }
+    .memadd input { flex: 1; background: var(--panel); color: #e6e6e6; border: 1px solid #2a3043; border-radius: 8px; padding: 6px 8px; font-size: 13px; }
+    .msg .note { font-size: 12px; color: var(--muted); margin: 2px 2px 0; }
+    .msg .sources { display: flex; flex-direction: column; gap: 2px; margin: 4px 2px 0; max-width: 88%; }
+    .msg .sources a { font-size: 12px; color: #8ab4ff; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .msg .sources a:hover { text-decoration: underline; }
     /* Task modes (the niche generators) */
     .tasks { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
     body.chatmode .tasks { display: none; }
@@ -181,7 +204,27 @@
 
     <div class="card">
       <pre id="out"></pre>
-      <div id="chatlog"><div class="empty">Say hello — with ⚡ Live AI on this is a real assistant; off, your from-scratch model plays along.</div></div>
+      <div id="chatbar">
+        <select id="chatPick" aria-label="Saved chats"></select>
+        <button id="newChat" class="smallbtn" type="button">＋ New chat</button>
+        <label class="switch disabled" id="webWrap" title="Web search needs Live AI with a search provider configured.">
+          <input type="checkbox" id="web" disabled />
+          <span class="track"></span>
+          <span>🌐 Web</span>
+        </label>
+        <button id="memBtn" class="smallbtn" type="button">🧠 Memory</button>
+      </div>
+      <div id="memPanel">
+        <h3>What ApexAI remembers about you</h3>
+        <p class="hint">Saved on this device only and sent with your Live AI chats. ApexAI adds to it when you tell it something worth keeping, or say “remember…”.</p>
+        <ul id="memList"></ul>
+        <div class="memadd">
+          <input id="memInput" placeholder="Add something to remember…" maxlength="300" />
+          <button id="memAdd" class="smallbtn" type="button">Add</button>
+          <button id="memClear" class="smallbtn" type="button">Clear all</button>
+        </div>
+      </div>
+      <div id="chatlog"><div class="empty">Say hello. With ⚡ Live AI on this is a real assistant that remembers you and can search the web; off, your from-scratch model plays along.</div></div>
     </div>
 
     <footer>
@@ -294,7 +337,7 @@
     // ── Live AI: probe a proxy (same-origin when run locally, or a
     //    hosted URL you paste in), enable the toggle if it's reachable + keyed ──
     const liveBox = $("live"), liveWrap = $("liveWrap"), proxyBtn = $("proxyBtn");
-    let liveModel = "Live AI", liveAbort = null;
+    let liveModel = "Live AI", liveAbort = null, liveChat = false, liveSearch = false;
     const setLiveName = () => { $("liveName").textContent = liveModel === "Live AI" ? "" : "(" + liveModel + ")"; };
     // Hosted default: the project's Firebase function, which forwards to your own
     // open model (LLM_BASE_URL in functions-side/.env).
@@ -324,7 +367,8 @@
         if (j) {
           apiBase = base;
           if (j.model) liveModel = j.model;
-          setLiveName();
+          liveChat = !!j.chat; liveSearch = !!j.search;
+          setLiveName(); updateWebToggle();
           liveBox.disabled = false;
           liveWrap.classList.remove("disabled");
           liveWrap.title = `Route the prompt to ${liveModel} instead of the on-device model.`;
@@ -334,6 +378,7 @@
         }
       }
       liveBox.checked = false; document.body.classList.remove("live");
+      liveChat = false; liveSearch = false; updateWebToggle();
       goBtn.textContent = "Generate";
       proxyBtn.textContent = proxyBase ? "fix proxy" : "connect Live AI proxy";
       proxyBtn.style.display = "";
@@ -355,6 +400,7 @@
 
     liveBox.addEventListener("change", () => {
       document.body.classList.toggle("live", liveBox.checked);
+      updateWebToggle();
       updateGoLabel();
     });
 
@@ -402,7 +448,122 @@
      * model continues a User:/Assistant: transcript and we stop at the next
      * turn — it plays the part in-shape, which is the honest small-model demo. */
     const chatBox = $("chat"), chatLog = $("chatlog");
-    let chatHistory = [];
+    let chatHistory = [];   // the open chat's turns: { role, text, sources? }
+
+    /* ── Saved chats + memory (localStorage: this device only) ── */
+    const CHATS_KEY = "apexai-chats", MEM_KEY = "apexai-memory", WEB_KEY = "apexai-web";
+    const MAX_CHATS = 30;
+    const readJSON = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } };
+    const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full / private mode */ } };
+    let chats = readJSON(CHATS_KEY, []).filter((c) => c && c.id && Array.isArray(c.messages));
+    let memory = readJSON(MEM_KEY, []).filter((f) => typeof f === "string");
+    let currentChatId = null;
+    const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+    function saveChats() { writeJSON(CHATS_KEY, chats.slice(0, MAX_CHATS)); }
+    function currentChat() { return chats.find((c) => c.id === currentChatId) || null; }
+
+    function persistCurrent() {
+      if (!chatHistory.length) return;
+      let c = currentChat();
+      if (!c) {
+        c = { id: currentChatId || newId(), title: "", messages: [], updated: 0 };
+        currentChatId = c.id; chats.unshift(c);
+      }
+      c.messages = chatHistory.slice();
+      c.updated = Date.now();
+      if (!c.title) { const first = chatHistory.find((m) => m.role === "user"); c.title = first ? first.text.slice(0, 48) : "Chat"; }
+      chats = [c, ...chats.filter((x) => x.id !== c.id)];
+      saveChats(); renderChatPick();
+    }
+
+    function renderChatPick() {
+      const pick = $("chatPick"); pick.innerHTML = "";
+      const fresh = document.createElement("option");
+      fresh.value = ""; fresh.textContent = currentChat() ? "＋ New chat" : "New chat";
+      pick.appendChild(fresh);
+      chats.forEach((c) => {
+        const o = document.createElement("option");
+        o.value = c.id; o.textContent = c.title || "Chat";
+        pick.appendChild(o);
+      });
+      pick.value = currentChat() ? currentChatId : "";
+    }
+
+    function openChat(id) {
+      if (running) return;
+      const c = chats.find((x) => x.id === id);
+      currentChatId = c ? c.id : null;
+      chatHistory = c ? c.messages.slice() : [];
+      chatLog.innerHTML = "";
+      if (!chatHistory.length) {
+        chatLog.innerHTML = '<div class="empty">Say hello. With ⚡ Live AI on this is a real assistant that remembers you and can search the web; off, your from-scratch model plays along.</div>';
+      }
+      chatHistory.forEach((m) => { const b = addBubble(m.role, m.text); if (m.sources) addSources(b, m.sources); });
+      renderChatPick();
+    }
+    $("chatPick").addEventListener("change", (e) => openChat(e.target.value));
+    $("newChat").addEventListener("click", () => { openChat(""); $("prompt").focus(); });
+
+    function renderMemory() {
+      const list = $("memList"); list.innerHTML = "";
+      if (!memory.length) {
+        const li = document.createElement("li"); li.className = "muted"; li.textContent = "Nothing yet.";
+        list.appendChild(li);
+      }
+      memory.forEach((f, i) => {
+        const li = document.createElement("li");
+        const t = document.createElement("span"); t.textContent = f;
+        const del = document.createElement("button"); del.type = "button"; del.title = "Forget this"; del.textContent = "✕";
+        del.addEventListener("click", () => { memory.splice(i, 1); writeJSON(MEM_KEY, memory); renderMemory(); });
+        li.appendChild(t); li.appendChild(del); list.appendChild(li);
+      });
+      $("memBtn").textContent = "🧠 Memory" + (memory.length ? " (" + memory.length + ")" : "");
+    }
+    function remember(fact) {
+      fact = String(fact || "").replace(/\s+/g, " ").trim().slice(0, 300);
+      if (!fact || memory.some((f) => f.toLowerCase() === fact.toLowerCase())) return false;
+      memory.push(fact);
+      if (memory.length > 50) memory = memory.slice(-50);
+      writeJSON(MEM_KEY, memory); renderMemory();
+      return true;
+    }
+    $("memBtn").addEventListener("click", () => $("memPanel").classList.toggle("open"));
+    $("memAdd").addEventListener("click", () => { if (remember($("memInput").value)) $("memInput").value = ""; });
+    $("memInput").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("memAdd").click(); } });
+    $("memClear").addEventListener("click", () => {
+      if (memory.length && confirm("Forget everything ApexAI remembers about you?")) { memory = []; writeJSON(MEM_KEY, memory); renderMemory(); }
+    });
+
+    const webBox = $("web"), webWrap = $("webWrap");
+    webBox.checked = readJSON(WEB_KEY, true) !== false;
+    webBox.addEventListener("change", () => writeJSON(WEB_KEY, webBox.checked));
+    function updateWebToggle() {
+      const on = liveBox.checked && !liveBox.disabled && liveChat && liveSearch;
+      webBox.disabled = !on; webWrap.classList.toggle("disabled", !on);
+      webWrap.title = on ? "Let ApexAI search the web when it needs to." :
+        (liveSearch ? "Turn on ⚡ Live AI to use web search." : "Web search needs Live AI with a search provider configured on the server.");
+    }
+
+    function addSources(bubble, sources) {
+      const box = document.createElement("div"); box.className = "sources";
+      sources.forEach((src) => {
+        if (!/^https?:\/\//i.test(src.url)) return;
+        const a = document.createElement("a");
+        a.href = src.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+        a.textContent = "[" + src.n + "] " + (src.title || src.url);
+        a.title = src.url;
+        box.appendChild(a);
+      });
+      if (box.children.length) bubble.parentNode.appendChild(box);
+    }
+    function addNote(bubble, text) {
+      const n = document.createElement("div"); n.className = "note"; n.textContent = text;
+      bubble.parentNode.appendChild(n);
+      return n;
+    }
+
+    renderMemory(); renderChatPick(); updateWebToggle();
     const CHAT_PREAMBLE =
       "The following is a conversation between a User and a helpful, friendly AI Assistant.\n\n";
 
@@ -476,18 +637,29 @@
       bubble.appendChild(cursor);
       cancel = false; setRunning(true);
       statusEl.textContent = live ? `Asking ${liveModel}…` : "Thinking on-device…";
-      const transcript = buildTranscript();
       try {
-        const reply = live
-          ? await streamLiveChat(transcript, bubble, cursor)
-          : await localChat(transcript, bubble, cursor);
-        chatHistory.push({ role: "assistant", text: reply.trim() || "…" });
-        statusEl.textContent = "Ready.";
+        if (live && liveChat) {
+          const { text, sources } = await streamAgentChat(bubble, cursor);
+          const turn = { role: "assistant", text: text.trim() || "…" };
+          if (sources.length) turn.sources = sources;
+          chatHistory.push(turn);
+        } else {
+          const transcript = buildTranscript();
+          const reply = live
+            ? await streamLiveChat(transcript, bubble, cursor)
+            : await localChat(transcript, bubble, cursor);
+          chatHistory.push({ role: "assistant", text: reply.trim() || "…" });
+        }
+        if (statusEl.dataset.keep) delete statusEl.dataset.keep; else statusEl.textContent = "Ready.";
       } catch (e) {
-        bubble.textContent = "(error: " + (e && e.message || e) + ")";
-        statusEl.textContent = "Chat error.";
+        if (e && e.name === "AbortError") { statusEl.textContent = "Stopped."; if (!bubble.textContent.trim()) bubble.textContent = "…"; chatHistory.push({ role: "assistant", text: bubble.textContent.trim() || "…" }); }
+        else {
+          bubble.textContent = "(error: " + (e && e.message || e) + ")";
+          statusEl.textContent = "Chat error.";
+          chatHistory.pop();   // drop the unanswered user turn so a retry isn't doubled
+        }
       } finally {
-        cursor.remove(); setRunning(false); $("prompt").focus();
+        cursor.remove(); setRunning(false); persistCurrent(); $("prompt").focus();
       }
     }
 
@@ -519,6 +691,60 @@
         }
         step();
       });
+    }
+
+    // Live AI chat with memory + web search: POST the whole conversation and the
+    // saved memory to /chat, and read back newline-delimited JSON events.
+    async function streamAgentChat(bubble, cursor) {
+      liveAbort = new AbortController();
+      const messages = chatHistory.map((m) => ({ role: m.role, content: m.text }));
+      const res = await fetch(apiUrl("chat"), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          messages, memory,
+          web: !webBox.disabled && webBox.checked,
+          temperature: +$("temp").value,
+          maxTokens: Math.max(256, +$("tokens").value),
+        }),
+        signal: liveAbort.signal,
+      });
+      if (!res.ok || !res.body) {
+        let msg = "request failed (" + res.status + ")";
+        try { const j = await res.json(); if (j && j.error) msg = j.error; } catch {}
+        throw new Error(msg);
+      }
+      const reader = res.body.getReader(), dec = new TextDecoder();
+      let buf = "", text = "", sources = [], note = null, error = "";
+      const show = () => { bubble.textContent = text; bubble.appendChild(cursor); chatLog.scrollTop = chatLog.scrollHeight; };
+      const handle = (e) => {
+        if (e.t === "text") { text += e.v; show(); }
+        else if (e.t === "search") {
+          statusEl.textContent = "🔎 Searching the web: " + e.v;
+          if (!note) note = addNote(bubble, "");
+          note.textContent = "🔎 Searched: " + e.v;
+        }
+        else if (e.t === "sources") sources = sources.concat(e.v || []);
+        else if (e.t === "memory") {
+          if (remember(e.v)) { statusEl.textContent = "🧠 Remembered: " + e.v; statusEl.dataset.keep = "1"; }
+        }
+        else if (e.t === "error") error = e.v;
+      };
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+          if (!line) continue;
+          try { handle(JSON.parse(line)); } catch { /* partial / junk line */ }
+        }
+      }
+      liveAbort = null;
+      if (error && !text) throw new Error(error);
+      if (sources.length) addSources(bubble, sources);
+      return { text, sources };
     }
 
     async function streamLiveChat(transcript, bubble, cursor) {

@@ -24,6 +24,7 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join, extname } from "node:path";
+import agent from "./chat-agent.cjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = join(__dirname, "web");
@@ -80,6 +81,15 @@ function rateLimited(ip) {
   rec.n += 1;
   return rec.n > RATE_MAX;
 }
+
+// Web search for chat (open provider): "searxng" (SEARCH_URL of your own
+// instance, no key), "brave" or "tavily" (SEARCH_API_KEY). Unset = no search.
+const SEARCH = {
+  provider: (process.env.SEARCH_PROVIDER || "").toLowerCase(),
+  url: process.env.SEARCH_URL || "",
+  key: process.env.SEARCH_API_KEY || "",
+};
+const CHAT_MAX_TOKENS = Number(process.env.LLM_CHAT_MAX_TOKENS || 1024);
 
 // For the open model the persona normally lives in the Modelfile; set
 // LLM_SYSTEM to override it here (or to give a vLLM-served model one).
@@ -216,6 +226,29 @@ async function openReachable() {
 
 const liveAvailable = () => (PROVIDER === "anthropic" ? Promise.resolve(!!API_KEY) : openReachable());
 
+/* ---- /chat: multi-turn chat with memory + web search (open provider) ----
+   Streams newline-delimited JSON events; see chat-agent.cjs. */
+async function handleChat(input, req, res) {
+  res.writeHead(200, {
+    "content-type": "application/x-ndjson; charset=utf-8",
+    "cache-control": "no-cache",
+    "x-model": DISPLAY_NAME,
+    ...corsHeaders(req),
+  });
+  const emit = (e) => res.write(JSON.stringify(e) + "\n");
+  try {
+    await agent.runChat({
+      baseUrl: OPEN_BASE_URL, model: MODEL, apiKey: OPEN_API_KEY,
+      persona: process.env.LLM_SYSTEM || agent.DEFAULT_PERSONA,
+      search: SEARCH, maxTokens: CHAT_MAX_TOKENS,
+    }, input, emit);
+  } catch (err) {
+    emit({ t: "error", v: String(err.message || err) });
+    emit({ t: "done" });
+  }
+  res.end();
+}
+
 /* ---- static file serving so the page is same-origin (no CORS) ---- */
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -244,10 +277,13 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === "GET" && (req.url === "/health" || req.url.startsWith("/health?"))) {
     res.writeHead(200, { "content-type": "application/json", ...corsHeaders(req) });
-    res.end(JSON.stringify({ ok: true, live: await liveAvailable(), model: DISPLAY_NAME, provider: PROVIDER }));
+    res.end(JSON.stringify({
+      ok: true, live: await liveAvailable(), model: DISPLAY_NAME, provider: PROVIDER,
+      chat: PROVIDER === "open", search: PROVIDER === "open" && agent.searchConfigured(SEARCH),
+    }));
     return;
   }
-  if (req.method === "POST" && req.url === "/ai") {
+  if (req.method === "POST" && (req.url === "/ai" || (req.url === "/chat" && PROVIDER === "open"))) {
     const ip = (req.headers["x-forwarded-for"] || "").split(",")[0].trim() ||
       req.socket.remoteAddress || "unknown";
     if (rateLimited(ip)) {
@@ -256,11 +292,15 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     let body = "";
-    req.on("data", (c) => (body += c));
+    req.on("data", (c) => {
+      body += c;
+      if (body.length > 400_000) { res.writeHead(413).end("too large"); req.destroy(); }
+    });
     req.on("end", async () => {
       try {
         const input = JSON.parse(body || "{}");
-        if (PROVIDER === "anthropic") await streamClaude(input, req, res);
+        if (req.url === "/chat") await handleChat(input, req, res);
+        else if (PROVIDER === "anthropic") await streamClaude(input, req, res);
         else await streamOpen(input, req, res);
       } catch (err) {
         // If streaming already started we can only cut the connection; otherwise
@@ -287,6 +327,9 @@ server.listen(PORT, () => {
       : "→ no ANTHROPIC_API_KEY set: only the on-device model is available");
   } else {
     console.log(`→ Live AI: your open model "${MODEL}" at ${OPEN_BASE_URL} (shown as "${DISPLAY_NAME}")`);
+    console.log(agent.searchConfigured(SEARCH)
+      ? `→ chat web search: ${SEARCH.provider}`
+      : "→ chat web search off (set SEARCH_PROVIDER + SEARCH_URL or SEARCH_API_KEY)");
     openReachable().then((ok) => console.log(ok
       ? "→ model server reachable ✓"
       : `→ model server not reachable yet — start it (e.g. \`ollama serve\` + \`ollama create ${MODEL} -f Modelfile\`)`));
