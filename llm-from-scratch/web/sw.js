@@ -11,8 +11,8 @@
  *    engine URL carries a version so a page update never runs with a stale
  *    cached engine.
  * Bump CACHE to force a clean reinstall. */
-const CACHE = 'apexai-v5';
-const ASSETS = ['./', './index.html', './gpt.js?v=2', './manifest.json',
+const CACHE = 'apexai-v6';
+const ASSETS = ['./', './index.html', './gpt.js?v=2', './attach.js?v=1', './manifest.json',
                 './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {

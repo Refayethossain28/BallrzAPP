@@ -90,6 +90,9 @@ const SEARCH = {
   key: process.env.SEARCH_API_KEY || "",
 };
 const CHAT_MAX_TOKENS = Number(process.env.LLM_CHAT_MAX_TOKENS || 1024);
+// A vision model on the same server for chats with photos, e.g. "qwen2.5vl:7b"
+// (Ollama) or a vLLM --served-model-name. Unset = images are not understood.
+const VISION_MODEL = process.env.LLM_VISION_MODEL || "";
 
 // For the open model the persona normally lives in the Modelfile; set
 // LLM_SYSTEM to override it here (or to give a vLLM-served model one).
@@ -240,7 +243,7 @@ async function handleChat(input, req, res) {
     await agent.runChat({
       baseUrl: OPEN_BASE_URL, model: MODEL, apiKey: OPEN_API_KEY,
       persona: process.env.LLM_SYSTEM || agent.DEFAULT_PERSONA,
-      search: SEARCH, maxTokens: CHAT_MAX_TOKENS,
+      search: SEARCH, maxTokens: CHAT_MAX_TOKENS, visionModel: VISION_MODEL,
     }, input, emit);
   } catch (err) {
     emit({ t: "error", v: String(err.message || err) });
@@ -280,6 +283,7 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({
       ok: true, live: await liveAvailable(), model: DISPLAY_NAME, provider: PROVIDER,
       chat: PROVIDER === "open", search: PROVIDER === "open" && agent.searchConfigured(SEARCH),
+      vision: PROVIDER === "open" && !!VISION_MODEL, files: PROVIDER === "open",
     }));
     return;
   }
@@ -294,7 +298,8 @@ const server = http.createServer(async (req, res) => {
     let body = "";
     req.on("data", (c) => {
       body += c;
-      if (body.length > 400_000) { res.writeHead(413).end("too large"); req.destroy(); }
+      // Chat requests can carry photos (a few MB of base64); /ai never needs much.
+      if (body.length > (req.url === "/chat" ? 12_000_000 : 400_000)) { res.writeHead(413).end("too large"); req.destroy(); }
     });
     req.on("end", async () => {
       try {

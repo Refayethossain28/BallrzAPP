@@ -68,6 +68,31 @@ For the hosted function, keys go in Secret Manager, never in `.env`:
 `firebase functions:secrets:set SEARCH_API_KEY`. The function only asks for that
 secret when `SEARCH_PROVIDER` is `brave` or `tavily`.
 
+## Files and photos
+
+In a Live AI chat, tap **📎 Attach**. You can also drag files onto the page, or
+paste a photo into the message box.
+
+- **Documents** (PDF, Word .docx, text, Markdown, CSV, JSON, code): the text is
+  read in the browser, and the file never leaves the device. For each question,
+  ApexAI is sent the passages most relevant to it, up to about 12,000
+  characters, so it can work with long documents. Files belong to the chat:
+  follow-up questions keep using them, and they come back when you reopen the
+  chat (they're stored in the browser's IndexedDB). The PDF and Word readers
+  load from a CDN the first time you use them. Scanned PDFs have no text, so
+  send their pages as photos instead.
+- **Photos** need a **vision model** on your model server. Without one, ApexAI
+  replies that it can't see images. With Ollama:
+  ```bash
+  ollama pull qwen2.5vl:7b
+  LLM_VISION_MODEL=qwen2.5vl:7b LLM_BASE_URL=http://localhost:11434/v1 node server.mjs
+  ```
+  For the hosted page, set `LLM_VISION_MODEL` in `functions-side/.env`. Messages
+  with a photo go to the vision model and everything else goes to `apexai`.
+  Photos are shrunk to 1024 px before sending, and only small thumbnails are
+  saved in the chat history. If the vision model doesn't support tools, that
+  turn runs without web search or memory.
+
 ## 2. Configuration (`server.mjs` env vars)
 
 | var | default | what |
@@ -79,6 +104,7 @@ secret when `SEARCH_PROVIDER` is `brave` or `tavily`.
 | `LLM_API_KEY` | none | Bearer key, only for hosted open-model APIs |
 | `LLM_SYSTEM` | none | persona sent per request. Chat always sends one, so set this to customise chat's persona (the built-in default matches the Modelfile) |
 | `LLM_CHAT_MAX_TOKENS` | `1024` | cap on each chat reply |
+| `LLM_VISION_MODEL` | none | vision model on the same server, for chats with photos, e.g. `qwen2.5vl:7b` |
 | `SEARCH_PROVIDER` | none | `searxng`, `brave` or `tavily`, for chat web search |
 | `SEARCH_URL` / `SEARCH_API_KEY` | none | the SearXNG address / the Brave or Tavily key |
 | `LLM_MAX_TOKENS`, `LLM_RATE_MAX`, `LLM_RATE_WINDOW_MS`, `ALLOW_ORIGINS` | as before | abuse brakes, see DEPLOY.md |

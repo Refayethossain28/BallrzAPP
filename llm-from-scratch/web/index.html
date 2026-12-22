@@ -100,6 +100,21 @@
     .msg .sources { display: flex; flex-direction: column; gap: 2px; margin: 4px 2px 0; max-width: 88%; }
     .msg .sources a { font-size: 12px; color: #8ab4ff; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .msg .sources a:hover { text-decoration: underline; }
+    /* Attachments */
+    #attachRow { display: none; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+    body.chatmode #attachRow { display: flex; }
+    #fileInput { display: none; }
+    .att { display: inline-flex; align-items: center; gap: 6px; background: #10131c; border: 1px solid #2a3043;
+      border-radius: 9px; padding: 4px 6px 4px 8px; font-size: 12.5px; color: #c7cdda; max-width: 260px; }
+    .att.inchat { border-style: dashed; color: var(--muted); }
+    .att img { width: 34px; height: 34px; object-fit: cover; border-radius: 5px; margin-left: -4px; }
+    .att span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .att button { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0 3px; font-size: 13px; font-weight: 400; }
+    .att button:hover { color: #ff8a8a; }
+    .msg .atts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 88%; align-self: flex-end; }
+    .msg .atts img { width: 120px; height: 120px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
+    .msg .atts .file { font-size: 12px; color: #c7cdda; background: #10131c; border: 1px solid #2a3043; border-radius: 8px; padding: 5px 9px; }
+    body.dragover .card:first-of-type { outline: 2px dashed var(--amber); outline-offset: 4px; }
     /* Task modes (the niche generators) */
     .tasks { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
     body.chatmode .tasks { display: none; }
@@ -158,6 +173,12 @@
       <div class="tasks" id="tasks"></div>
       <label for="prompt" id="promptLabel">Prompt — give it a few words to continue</label>
       <textarea id="prompt">It was a</textarea>
+      <div id="attachRow">
+        <button id="attachBtn" class="smallbtn" type="button" disabled title="Turn on ⚡ Live AI to attach files.">📎 Attach</button>
+        <input id="fileInput" type="file" multiple
+          accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.docx,.txt,.md,.csv,.tsv,.json,.xml,.html,.htm,.log,.yaml,.yml,.js,.ts,.py,.sql" />
+        <div id="pending" style="display:contents"></div>
+      </div>
       <div class="chips" id="chips"></div>
       <div class="row">
         <div class="ctrl">
@@ -245,6 +266,7 @@
 
   <!--INLINE_MODEL-->
   <script src="gpt.js?v=2"></script>
+  <script src="attach.js?v=1"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     // Yield to the browser between slices of work WITHOUT setTimeout's 4 ms
@@ -337,7 +359,7 @@
     // ── Live AI: probe a proxy (same-origin when run locally, or a
     //    hosted URL you paste in), enable the toggle if it's reachable + keyed ──
     const liveBox = $("live"), liveWrap = $("liveWrap"), proxyBtn = $("proxyBtn");
-    let liveModel = "Live AI", liveAbort = null, liveChat = false, liveSearch = false;
+    let liveModel = "Live AI", liveAbort = null, liveChat = false, liveSearch = false, liveVision = false, liveFiles = false;
     const setLiveName = () => { $("liveName").textContent = liveModel === "Live AI" ? "" : "(" + liveModel + ")"; };
     // Hosted default: the project's Firebase function, which forwards to your own
     // open model (LLM_BASE_URL in functions-side/.env).
@@ -367,8 +389,8 @@
         if (j) {
           apiBase = base;
           if (j.model) liveModel = j.model;
-          liveChat = !!j.chat; liveSearch = !!j.search;
-          setLiveName(); updateWebToggle();
+          liveChat = !!j.chat; liveSearch = !!j.search; liveVision = !!j.vision; liveFiles = !!j.files;
+          setLiveName(); updateWebToggle(); updateAttach();
           liveBox.disabled = false;
           liveWrap.classList.remove("disabled");
           liveWrap.title = `Route the prompt to ${liveModel} instead of the on-device model.`;
@@ -378,7 +400,7 @@
         }
       }
       liveBox.checked = false; document.body.classList.remove("live");
-      liveChat = false; liveSearch = false; updateWebToggle();
+      liveChat = false; liveSearch = false; liveVision = false; liveFiles = false; updateWebToggle(); updateAttach();
       goBtn.textContent = "Generate";
       proxyBtn.textContent = proxyBase ? "fix proxy" : "connect Live AI proxy";
       proxyBtn.style.display = "";
@@ -400,7 +422,7 @@
 
     liveBox.addEventListener("change", () => {
       document.body.classList.toggle("live", liveBox.checked);
-      updateWebToggle();
+      updateWebToggle(); updateAttach();
       updateGoLabel();
     });
 
@@ -470,7 +492,8 @@
         c = { id: currentChatId || newId(), title: "", messages: [], updated: 0 };
         currentChatId = c.id; chats.unshift(c);
       }
-      c.messages = chatHistory.slice();
+      // Full-size photos aren't saved (localStorage is small): thumbnails are.
+      c.messages = chatHistory.map(({ images, ...m }) => m);
       c.updated = Date.now();
       if (!c.title) { const first = chatHistory.find((m) => m.role === "user"); c.title = first ? first.text.slice(0, 48) : "Chat"; }
       chats = [c, ...chats.filter((x) => x.id !== c.id)];
@@ -499,8 +522,11 @@
       if (!chatHistory.length) {
         chatLog.innerHTML = '<div class="empty">Say hello. With ⚡ Live AI on this is a real assistant that remembers you and can search the web; off, your from-scratch model plays along.</div>';
       }
-      chatHistory.forEach((m) => { const b = addBubble(m.role, m.text); if (m.sources) addSources(b, m.sources); });
+      chatHistory.forEach((m) => { const b = addBubble(m.role, m.text, m); if (m.sources) addSources(b, m.sources); });
       renderChatPick();
+      chatDocs = []; pending = []; renderPending();
+      const want = currentChatId;
+      if (want) AttachLib.docStore.get(want).then((docs) => { if (currentChatId === want) { chatDocs = docs; renderPending(); } });
     }
     $("chatPick").addEventListener("change", (e) => openChat(e.target.value));
     $("newChat").addEventListener("click", () => { openChat(""); $("prompt").focus(); });
@@ -545,6 +571,98 @@
         (liveSearch ? "Turn on ⚡ Live AI to use web search." : "Web search needs Live AI with a search provider configured on the server.");
     }
 
+    /* ── Attachments: files + photos (see attach.js) ── */
+    let pending = [];    // waiting to be sent: {kind:"image", dataUrl, thumb, name} | {kind:"doc", name, text}
+    let chatDocs = [];   // documents in the open chat: {name, text}; kept per chat in IndexedDB
+    const attachBtn = $("attachBtn"), fileInput = $("fileInput");
+    const canAttach = () => liveBox.checked && !liveBox.disabled && liveChat && liveFiles;
+    function updateAttach() {
+      const on = canAttach();
+      attachBtn.disabled = !on;
+      attachBtn.title = on
+        ? (liveVision ? "Attach files or photos (or drop / paste them here)." : "Attach files (PDF, Word, text, CSV…). Photos need a vision model on the server.")
+        : "Turn on ⚡ Live AI to attach files.";
+    }
+    attachBtn.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", () => { addFiles([...fileInput.files]); fileInput.value = ""; });
+
+    async function addFiles(files) {
+      if (!canAttach()) { statusEl.textContent = "Turn on ⚡ Live AI and 💬 Chat to attach files."; return; }
+      for (const f of files) {
+        const kind = AttachLib.kindOf(f);
+        try {
+          if (kind === "image") {
+            if (!liveVision) { statusEl.textContent = "Photos need a vision model on the server (LLM_VISION_MODEL)."; continue; }
+            if (pending.filter((p) => p.kind === "image").length >= 4) { statusEl.textContent = "Up to 4 photos per message."; continue; }
+            statusEl.textContent = "Preparing " + f.name + "…";
+            pending.push({ kind: "image", ...(await AttachLib.prepareImage(f)) });
+          } else if (kind) {
+            statusEl.textContent = "Reading " + f.name + "…";
+            const text = await AttachLib.extractText(f, (i, n) => { statusEl.textContent = "Reading " + f.name + "… page " + i + " of " + n; });
+            pending.push({ kind: "doc", name: f.name, text });
+          } else {
+            statusEl.textContent = "Can't read " + f.name + ". Try PDF, Word, text, CSV or a photo.";
+            continue;
+          }
+          statusEl.textContent = "Attached " + f.name + ".";
+        } catch (e) {
+          statusEl.textContent = "Couldn't attach " + f.name + ": " + (e && e.message || e);
+        }
+        renderPending();
+      }
+    }
+
+    function attChip(label, opts) {
+      const el = document.createElement("span");
+      el.className = "att" + (opts.inchat ? " inchat" : "");
+      if (opts.thumb) { const i = document.createElement("img"); i.src = opts.thumb; i.alt = ""; el.appendChild(i); }
+      const t = document.createElement("span"); t.textContent = label; t.title = opts.title || label; el.appendChild(t);
+      const x = document.createElement("button"); x.type = "button"; x.textContent = "✕"; x.title = opts.removeTitle || "Remove";
+      x.addEventListener("click", opts.onRemove); el.appendChild(x);
+      return el;
+    }
+    function renderPending() {
+      const box = $("pending"); box.innerHTML = "";
+      chatDocs.forEach((d, i) => box.appendChild(attChip("📄 " + d.name, {
+        inchat: true, title: d.name + " is part of this chat (" + d.text.length.toLocaleString() + " characters). ApexAI reads the relevant parts for each question.",
+        removeTitle: "Remove from this chat",
+        onRemove: () => { chatDocs.splice(i, 1); if (currentChatId) AttachLib.docStore.put(currentChatId, chatDocs); renderPending(); },
+      })));
+      pending.forEach((p, i) => box.appendChild(attChip(p.kind === "image" ? p.name : "📄 " + p.name, {
+        thumb: p.kind === "image" ? p.thumb : null,
+        onRemove: () => { pending.splice(i, 1); renderPending(); },
+      })));
+    }
+
+    // Drag-and-drop anywhere on the page, and paste photos into the message box.
+    let dragDepth = 0;
+    window.addEventListener("dragenter", (e) => { if (chatBox.checked && e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { dragDepth++; document.body.classList.add("dragover"); } });
+    window.addEventListener("dragleave", () => { if (dragDepth && --dragDepth === 0) document.body.classList.remove("dragover"); });
+    window.addEventListener("dragover", (e) => { if (chatBox.checked) e.preventDefault(); });
+    window.addEventListener("drop", (e) => {
+      dragDepth = 0; document.body.classList.remove("dragover");
+      if (!chatBox.checked || !e.dataTransfer || !e.dataTransfer.files.length) return;
+      e.preventDefault(); addFiles([...e.dataTransfer.files]);
+    });
+    $("prompt").addEventListener("paste", (e) => {
+      if (!chatBox.checked) return;
+      const files = [...(e.clipboardData && e.clipboardData.files || [])];
+      if (files.length) { e.preventDefault(); addFiles(files); }
+    });
+
+    function addAttachments(bubble, turn) {
+      if (!turn || (!(turn.thumbs && turn.thumbs.length) && !(turn.files && turn.files.length))) return;
+      const box = document.createElement("div"); box.className = "atts";
+      (turn.thumbs || []).forEach((src) => {
+        if (!/^data:image\//.test(src)) return;
+        const i = document.createElement("img"); i.src = src; i.alt = "attached photo"; box.appendChild(i);
+      });
+      (turn.files || []).forEach((name) => {
+        const f = document.createElement("span"); f.className = "file"; f.textContent = "📄 " + name; box.appendChild(f);
+      });
+      bubble.parentNode.insertBefore(box, bubble);
+    }
+
     function addSources(bubble, sources) {
       const box = document.createElement("div"); box.className = "sources";
       sources.forEach((src) => {
@@ -563,7 +681,7 @@
       return n;
     }
 
-    renderMemory(); renderChatPick(); updateWebToggle();
+    renderMemory(); renderChatPick(); updateWebToggle(); updateAttach();
     const CHAT_PREAMBLE =
       "The following is a conversation between a User and a helpful, friendly AI Assistant.\n\n";
 
@@ -591,7 +709,7 @@
       else goBtn.textContent = live ? `Ask ${liveModel}` : "Generate";
     }
 
-    function addBubble(role, text) {
+    function addBubble(role, text, turn) {
       const empty = chatLog.querySelector(".empty");
       if (empty) empty.remove();
       const msg = document.createElement("div");
@@ -603,6 +721,8 @@
       bubble.className = "bubble";
       bubble.textContent = text;
       msg.appendChild(who); msg.appendChild(bubble);
+      if (!String(text || "").trim() && role === "user") bubble.style.display = "none";
+      addAttachments(bubble, turn);
       chatLog.appendChild(msg);
       chatLog.scrollTop = chatLog.scrollHeight;
       return bubble;
@@ -625,11 +745,20 @@
 
     async function runChat() {
       const msg = $("prompt").value.trim();
-      if (!msg) return;
       const live = liveBox.checked && !liveBox.disabled;
+      const sendAtts = live && liveChat ? pending : [];
+      if (!msg && !sendAtts.length) return;
       if (!live && !model) return;
-      chatHistory.push({ role: "user", text: msg });
-      addBubble("user", msg);
+      const turn = { role: "user", text: msg };
+      const imgs = sendAtts.filter((p) => p.kind === "image"), docs = sendAtts.filter((p) => p.kind === "doc");
+      if (imgs.length) { turn.images = imgs.map((p) => p.dataUrl); turn.thumbs = imgs.map((p) => p.thumb); }
+      if (docs.length) {
+        turn.files = docs.map((d) => d.name);
+        docs.forEach((d) => { chatDocs = chatDocs.filter((x) => x.name !== d.name); chatDocs.push({ name: d.name, text: d.text }); });
+      }
+      pending = []; renderPending();
+      chatHistory.push(turn);
+      addBubble("user", msg, turn);
       $("prompt").value = "";
       const bubble = addBubble("bot", "");
       const cursor = document.createElement("span");
@@ -659,7 +788,9 @@
           chatHistory.pop();   // drop the unanswered user turn so a retry isn't doubled
         }
       } finally {
-        cursor.remove(); setRunning(false); persistCurrent(); $("prompt").focus();
+        cursor.remove(); setRunning(false); persistCurrent();
+        if (currentChatId && chatDocs.length) AttachLib.docStore.put(currentChatId, chatDocs);
+        renderPending(); $("prompt").focus();
       }
     }
 
@@ -697,12 +828,19 @@
     // saved memory to /chat, and read back newline-delimited JSON events.
     async function streamAgentChat(bubble, cursor) {
       liveAbort = new AbortController();
-      const messages = chatHistory.map((m) => ({ role: m.role, content: m.text }));
+      // Only the most recent photos are sent (the server would drop older ones anyway).
+      let lastImg = -1;
+      chatHistory.forEach((m, i) => { if (m.images) lastImg = i; });
+      const messages = chatHistory.map((m, i) => (i === lastImg ? { role: m.role, content: m.text, images: m.images } : { role: m.role, content: m.text }));
+      // Send the parts of this chat's documents that matter for the question
+      // (the latest message, plus the one before for follow-ups like "and the second one?").
+      const asks = chatHistory.filter((m) => m.role === "user").slice(-2).map((m) => m.text).join("\n");
+      const documents = chatDocs.length ? AttachLib.selectExcerpts(chatDocs, asks) : [];
       const res = await fetch(apiUrl("chat"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          messages, memory,
+          messages, memory, documents,
           web: !webBox.disabled && webBox.checked,
           temperature: +$("temp").value,
           maxTokens: Math.max(256, +$("tokens").value),

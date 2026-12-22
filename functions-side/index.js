@@ -443,6 +443,7 @@ exports.babelAI = onCall(
  *   LLM_MODEL         apexai                       (model id on that server)
  *   LLM_DISPLAY_NAME  ApexAI                       (name the app shows)
  *   LLM_SYSTEM        optional system prompt (for servers without a Modelfile)
+ *   LLM_VISION_MODEL  a vision model on the same server, for chats with photos
  * Unset or unreachable, health reports live:false and the app falls back to
  * the on-device model — nothing breaks.
  *
@@ -469,6 +470,7 @@ const LLM_SYSTEM = process.env.LLM_SYSTEM || '';
 const LLM_MAX_TOKENS = Number(process.env.LLM_MAX_TOKENS || 512);
 const LLM_CHAT_MAX_TOKENS = Number(process.env.LLM_CHAT_MAX_TOKENS || 1024);
 const chatAgent = require('./chat-agent.cjs');
+const LLM_VISION_MODEL = String(process.env.LLM_VISION_MODEL || '').trim();
 const SEARCH_PROVIDER = String(process.env.SEARCH_PROVIDER || '').trim().toLowerCase();
 const SEARCH_URL = String(process.env.SEARCH_URL || '').trim();
 const SEARCH_KEYED = SEARCH_PROVIDER === 'brave' || SEARCH_PROVIDER === 'tavily';
@@ -526,6 +528,7 @@ exports.llmLive = onRequest(
       res.status(200).send(JSON.stringify({
         ok: true, live: await llmReachable(), model: LLM_DISPLAY_NAME, provider: 'open',
         chat: true, search: chatAgent.searchConfigured(llmSearchConfig()),
+        vision: !!LLM_VISION_MODEL, files: true,
       }));
       return;
     }
@@ -543,7 +546,7 @@ exports.llmLive = onRequest(
         await chatAgent.runChat({
           baseUrl: LLM_BASE_URL, model: LLM_MODEL,
           persona: LLM_SYSTEM || chatAgent.DEFAULT_PERSONA,
-          search: llmSearchConfig(), maxTokens: LLM_CHAT_MAX_TOKENS,
+          search: llmSearchConfig(), maxTokens: LLM_CHAT_MAX_TOKENS, visionModel: LLM_VISION_MODEL,
         }, p, emit);
       } catch (err) {
         logger.error('llmLive chat', err.message);
