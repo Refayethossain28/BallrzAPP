@@ -184,6 +184,29 @@ try {
   const digest = await call("/api/digest");
   ok(digest.text.includes("$") && digest.text.includes("Fixr"), `owner digest written (${digest.engine})`);
 
+  // Passenger quote = passenger booking, for airports with and without a flight.
+  const post = (p, b) => call(p, { method: "POST", body: JSON.stringify(b) });
+  for (const [dropoff, flight, vehicle, airport] of [
+    ["JFK Airport", "", "Any", true], ["LaGuardia", "", "SUV", true], ["432 Park Ave", "DL472", "Sedan", true],
+    ["Miami Beach", "", "Any", false], ["12 Airport Road", "", "Sedan", false],
+  ]) {
+    const trip = { pickup: "The Peninsula", dropoff, flight, vehicle, client_name: "Quote Test" };
+    const before = (await call("/api/requests")).length;
+    const shown = (await post("/api/client/quote", trip)).quote;
+    ok((await call("/api/requests")).length === before, `quote for ${dropoff} creates nothing`);
+    const booked = (await post("/api/client/request", trip)).request;
+    ok(shown.total === booked.quote_amount && (booked.type === "airport") === airport,
+       `quoted fare is the booked fare: ${dropoff} $${shown.total} (${booked.type})`);
+  }
+
+  // Guest text is escaped before the frontends put it in innerHTML.
+  const esc = new Function((await (await fetch(base + "/esc.js")).text()) + "; return esc;")();
+  ok(esc(`<img src=x onerror="a('b')">&`) === "&lt;img src=x onerror=&quot;a(&#39;b&#39;)&quot;&gt;&amp;" && esc(null) === "",
+     `esc() neutralizes markup`);
+  for (const page of ["app", "driver", "client"]) {
+    ok((await (await fetch(`${base}/${page}/`)).text()).includes('src="/esc.js"'), `/${page}/ loads esc.js`);
+  }
+
   // Operator auth: locks the console APIs when OPERATOR_KEY is set.
   process.env.OPERATOR_KEY = "test-key-123";
   const locked = await fetch(base + "/api/requests");
@@ -194,6 +217,10 @@ try {
   ok(driverStill.status === 200, `driver app unaffected by console lock`);
   const passengerStill = await fetch(base + `/api/client/request/${phoneBooking.request.id}`);
   ok(passengerStill.status === 200, `passenger tracking unaffected by console lock`);
+  const quoteStill = await fetch(base + "/api/client/quote", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pickup: "A", dropoff: "B" }),
+  });
+  ok(quoteStill.status === 200, `passenger quote unaffected by console lock`);
   delete process.env.OPERATOR_KEY;
 
   const health = await call("/api/health");

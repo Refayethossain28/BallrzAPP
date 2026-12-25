@@ -171,6 +171,12 @@ export async function writeDigest(data) {
 
 const AIRPORTS = ["JFK", "LGA", "EWR", "LAX", "SFO", "ORD", "MIA", "BOS", "DCA", "IAD", "ATL", "TEB", "VNY"];
 
+// Does a typed address name an airport? Whole-word match, so "Miami Beach" or
+// "Boston Common" don't count, nor does a street such as "12 Airport Road".
+const AIRPORT_RE = new RegExp(
+  `\\b(${AIRPORTS.join("|")}|laguardia|la guardia|o'hare|teterboro|airport(?! (road|rd|street|st|avenue|ave|boulevard|blvd|way|drive|dr)\\b))\\b`, "i");
+export const isAirport = (place) => AIRPORT_RE.test(String(place || ""));
+
 export function heuristicParse(raw) {
   const t = raw.toLowerCase();
   const airport = AIRPORTS.find((a) => raw.toUpperCase().includes(a));

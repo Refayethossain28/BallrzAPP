@@ -75,11 +75,11 @@ async function boot() {
     $("modal-bg").style.display = "grid";
     try {
       const d = await api("/api/digest");
-      $("m-body").innerHTML = `<div class="draftbox" style="display:block">${d.text}</div>
+      $("m-body").innerHTML = `<div class="draftbox" style="display:block">${esc(d.text)}</div>
         <div class="actions"><button class="btn-ghost" onclick="navigator.clipboard.writeText(this.parentElement.previousElementSibling.textContent)">📋 Copy</button>
         <button class="btn-ghost" onclick="document.getElementById('modal-bg').style.display='none'">Close</button></div>
         <div class="note">${d.engine === "llm" ? "Written by Claude from today's numbers." : "Template summary — set ANTHROPIC_API_KEY for the AI-written version."}</div>`;
-    } catch (err) { $("m-body").innerHTML = `<div class="note">${err.message}</div>`; }
+    } catch (err) { $("m-body").innerHTML = `<div class="note">${esc(err.message)}</div>`; }
   };
   $("vendor-add").onclick = async (e) => {
     e.preventDefault();
@@ -117,27 +117,27 @@ function renderDraft() {
   const { parsed: p, quote } = draft;
   $("intake-type").textContent = p.type + (p._engine ? " · " + p._engine : "");
   $("intake-type").className = "typetag t-" + p.type;
-  const row = (k, v) => v ? `<div class="field"><span>${k}</span><b>${v}</b></div>` : "";
+  const row = (k, v, extra = "") => v ? `<div class="field"><span>${k}</span><b>${esc(v)}${extra}</b></div>` : "";
   $("fields").innerHTML =
     row("Client", p.client) +
     (p.type === "concierge"
       ? row("Venue", p.venue || "—") + row("Party size", p.pax) + row("When", p.datetime)
       : row("When", p.datetime) +
         row("Route", [p.pickup, p.dropoff].filter(Boolean).join("  →  ") || "—") +
-        row("Vehicle", p.vehicle + (p._vehicle_auto ? ' <span class="star">· auto from prefs</span>' : "")) + row("Passengers", p.pax) +
+        row("Vehicle", p.vehicle, p._vehicle_auto ? ' <span class="star">· auto from prefs</span>' : "") + row("Passengers", p.pax) +
         (p.flight ? row("Flight (auto-tracked)", p.flight) : "") +
         (p.hours ? row("Hours", p.hours) : ""));
   // Client memory: recognize repeat clients at parse time.
   const cp = draft.client_profile;
   if (cp) {
-    $("fields").innerHTML += `<div class="knownbox">★ <b>${cp.name}</b> — trip #${(cp.trips || 0) + 1}` +
+    $("fields").innerHTML += `<div class="knownbox">★ <b>${esc(cp.name)}</b> — trip #${(cp.trips || 0) + 1}` +
       (cp.spend ? ` · $${Number(cp.spend).toLocaleString()} lifetime` : "") +
-      (cp.preferences ? `<br>Prefs: ${cp.preferences}` : "") + `</div>`;
+      (cp.preferences ? `<br>Prefs: ${esc(cp.preferences)}` : "") + `</div>`;
   }
   const q = $("quote");
   q.style.display = "block";
   q.innerHTML = quote
-    ? quote.lines.map((l) => `<div class="line"><span>${l[0]}</span><span>$${l[1]}</span></div>`).join("") +
+    ? quote.lines.map((l) => `<div class="line"><span>${esc(l[0])}</span><span>$${l[1]}</span></div>`).join("") +
       `<div class="total"><span>Instant quote</span><span>$${quote.total}</span></div>`
     : `<div class="line"><span>Concierge — service fee set on confirm</span></div><div class="total"><span>Type</span><span>Concierge</span></div>`;
   $("parsed").style.display = "block";
@@ -176,9 +176,9 @@ function render() {
 
   // Client memory list.
   $("clients").innerHTML = clients.length ? clients.map((c) => `
-    <div class="clientrow"><div class="av">${initials(c.name)}</div>
-      <div class="meta"><b>${c.name}</b>
-        <span class="prefs" data-cid="${c.id}" title="Click to edit preferences">${c.preferences || "add preferences…"}</span>
+    <div class="clientrow"><div class="av">${esc(initials(c.name))}</div>
+      <div class="meta"><b>${esc(c.name)}</b>
+        <span class="prefs" data-cid="${c.id}" title="Click to edit preferences">${esc(c.preferences || "add preferences…")}</span>
       </div>
       <span class="star">★ ${c.trips || 0} trip${c.trips === 1 ? "" : "s"}${c.spend ? ` · $${Number(c.spend).toLocaleString()}` : ""}</span>
     </div>`).join("")
@@ -192,9 +192,9 @@ function render() {
   });
 
   $("drivers").innerHTML = drivers.map((d) => `
-    <div class="driver"><div class="av">${initials(d.name)}</div>
-      <div class="meta"><b>${d.name}</b>
-        <span>${d.vehicle || ""} ·
+    <div class="driver"><div class="av">${esc(initials(d.name))}</div>
+      <div class="meta"><b>${esc(d.name)}</b>
+        <span>${esc(d.vehicle)} ·
           ${d.stripe_account_id ? '<span style="color:var(--green)">payouts ✓</span>'
             : `<a href="#" data-onboard="${d.id}">set up payouts</a>`}
           · <a href="/driver/?d=${d.id}" target="_blank">driver app ↗</a></span>
@@ -209,15 +209,15 @@ function render() {
 
   // Vendor rolodex.
   $("vendors").innerHTML = vendors.length ? vendors.map((v) => `
-    <div class="vrow"><div><b>${v.name}</b><div class="vmeta">${[v.contact, v.notes].filter(Boolean).join(" · ")}</div></div>
-    ${v.category ? `<span class="vcat">${v.category}</span>` : ""}</div>`).join("")
+    <div class="vrow"><div><b>${esc(v.name)}</b><div class="vmeta">${esc([v.contact, v.notes].filter(Boolean).join(" · "))}</div></div>
+    ${v.category ? `<span class="vcat">${esc(v.category)}</span>` : ""}</div>`).join("")
     : '<div class="note">Your black book — restaurants, charters, box seats. Tap + add.</div>';
 
   // Outbound client notifications feed.
   $("notifications").innerHTML = notifications.length ? notifications.slice(0, 12).map((n) => `
-    <div class="nrow"><span class="nb">${n.body}</span>
+    <div class="nrow"><span class="nb">${esc(n.body)}</span>
       <div class="nm"><span class="${n.status === "sent" ? "sent" : "logged"}">${n.status === "sent" ? "✓ SMS sent" : "logged"}</span>
-      ${n.recipient ? " · " + n.recipient : ""} · ${fmt(n.created_at)}</div></div>`).join("")
+      ${n.recipient ? " · " + esc(n.recipient) : ""} · ${fmt(n.created_at)}</div></div>`).join("")
     : '<div class="note">Client texts appear here as trips progress (real SMS when TWILIO_* is set).</div>';
 
   renderMap();
@@ -236,11 +236,11 @@ function reqCard(r) {
   const slaCls = mins == null ? "ok" : mins > 30 ? "ok" : mins > 12 ? "warn" : "late";
   const driver = drivers.find((d) => d.id === r.assigned_resource_id);
   return `<div class="req ${r.type === "concierge" ? "concierge" : ""}" data-id="${r.id}">
-    <div class="top"><span class="who">${r.client_name}</span><span class="typetag t-${r.type}">${r.type}</span></div>
-    <div class="rt">${sub}</div>
+    <div class="top"><span class="who">${esc(r.client_name)}</span><span class="typetag t-${esc(r.type)}">${esc(r.type)}</span></div>
+    <div class="rt">${esc(sub)}</div>
     <div class="top" style="margin:6px 0 0">
       <span class="amt">${r.quote_amount ? "$" + r.quote_amount : "—"}</span>
-      <span class="sla"><span class="dot ${slaCls}"></span>${driver ? driver.name.split(" ")[0] : mins == null ? "—" : "pickup in " + mins + "m"}</span>
+      <span class="sla"><span class="dot ${slaCls}"></span>${driver ? esc(driver.name.split(" ")[0]) : mins == null ? "—" : "pickup in " + mins + "m"}</span>
     </div></div>`;
 }
 
@@ -249,7 +249,7 @@ function openReq(id) {
   const p = r.parsed_payload || {};
   const avail = drivers.filter((d) => d.status === "available");
   $("m-title").textContent = `${r.client_name} · ${r.type}`;
-  const f = (k, v) => v ? `<div class="field"><span>${k}</span><b>${v}</b></div>` : "";
+  const f = (k, v) => v ? `<div class="field"><span>${k}</span><b>${esc(v)}</b></div>` : "";
   $("m-body").innerHTML = `
     ${f("Stage", STAGE_LABEL[r.status])}${f("When", p.datetime)}
     ${r.type !== "concierge" ? f("Route", [p.pickup, p.dropoff].filter(Boolean).join(" → ") || p.dropoff) + f("Vehicle", p.vehicle) : f("Venue", p.venue)}
@@ -257,7 +257,7 @@ function openReq(id) {
     ${f("Quote", r.quote_amount ? "$" + r.quote_amount : "set fee")}
     ${clientBadge(r)}
     <div class="field"><span>Original message</span></div>
-    <div class="raw">“${r.raw_inbound_text || ""}”</div>
+    <div class="raw">“${esc(r.raw_inbound_text)}”</div>
     <button class="btn-ghost" data-act="draftmsg" style="margin-top:12px;width:100%">✉ Draft client message</button>
     <div class="draftbox" id="draftbox"></div>
     ${!r.quote_amount && r.status !== "completed"
@@ -267,7 +267,7 @@ function openReq(id) {
            <button class="btn-gold" style="flex:0 0 auto;width:auto;margin:0" data-act="fee">Set</button></div></div>` : ""}
     ${(r.status === "confirmed" || r.status === "quoted") && avail.length
       ? `<div style="margin-top:14px"><span style="color:var(--muted);font-size:12px">Assign resource</span>
-         <select id="assignSel">${avail.map((d) => `<option value="${d.id}">${d.name} — ${d.vehicle}</option>`).join("")}</select></div>` : ""}
+         <select id="assignSel">${avail.map((d) => `<option value="${d.id}">${esc(d.name)} — ${esc(d.vehicle)}</option>`).join("")}</select></div>` : ""}
     <div class="actions">
       ${r.status === "quoted" ? `<button class="btn-gold" data-act="confirm">Mark client confirmed</button>` : ""}
       ${r.status === "confirmed" && avail.length ? `<button class="btn-gold" data-act="assign">Assign &amp; dispatch</button>` : ""}
@@ -281,12 +281,12 @@ function openReq(id) {
 
   // Live flight status for airport pickups.
   if (r.type === "airport" && p.flight) {
-    api(`/api/flight/${p.flight}`).then((s) => {
+    api(`/api/flight/${encodeURIComponent(p.flight)}`).then((s) => {
       const el = document.getElementById("flightline");
       if (!el) return;
       const late = s.delayMinutes > 0;
-      el.innerHTML = `<b>${s.flight}</b> · <span style="color:${late ? "var(--amber)" : "var(--green)"}">${s.status}</span>`
-        + (s.gate ? ` · gate ${s.gate}` : "")
+      el.innerHTML = `<b>${esc(s.flight)}</b> · <span style="color:${late ? "var(--amber)" : "var(--green)"}">${esc(s.status)}</span>`
+        + (s.gate ? ` · gate ${esc(s.gate)}` : "")
         + (late ? ` · +${s.delayMinutes}m, pickup auto-adjusted` : "")
         + ` <span style="color:var(--muted)">(${s.source})</span>`;
     }).catch(() => {});
@@ -296,9 +296,9 @@ function openReq(id) {
 function clientBadge(r) {
   const c = r.client_id ? clients.find((x) => x.id === r.client_id) : null;
   if (!c) return "";
-  return `<div class="knownbox">★ <b>${c.name}</b> — ${c.trips || 0} trip${c.trips === 1 ? "" : "s"}` +
+  return `<div class="knownbox">★ <b>${esc(c.name)}</b> — ${c.trips || 0} trip${c.trips === 1 ? "" : "s"}` +
     (c.spend ? ` · $${Number(c.spend).toLocaleString()} lifetime` : "") +
-    (c.preferences ? `<br>Prefs: ${c.preferences}` : "") + `</div>`;
+    (c.preferences ? `<br>Prefs: ${esc(c.preferences)}` : "") + `</div>`;
 }
 
 async function act(a, id) {
@@ -347,7 +347,7 @@ function renderAudit() {
   for (const r of requests) for (const e of (r.audit_log || [])) all.push({ who: r.client_name, ...e });
   all.sort((a, b) => (a.t < b.t ? 1 : -1));
   $("audit").innerHTML = all.slice(0, 40).map((e) =>
-    `<div class="e"><time>${fmt(e.t)}</time><div class="a"><em>${e.who}</em> · ${e.action}</div></div>`).join("")
+    `<div class="e"><time>${fmt(e.t)}</time><div class="a"><em>${esc(e.who)}</em> · ${esc(e.action)}</div></div>`).join("")
     || '<div class="note">No activity yet — parse a sample on the left.</div>';
 }
 
@@ -375,7 +375,7 @@ function renderMap() {
   for (const d of located) {
     const pos = [d.last_lat, d.last_lng];
     if (markers[d.id]) markers[d.id].setLatLng(pos);
-    else markers[d.id] = L.marker(pos).addTo(map).bindPopup(d.name);
+    else markers[d.id] = L.marker(pos).addTo(map).bindPopup(esc(d.name));
   }
   if (located.length) map.setView([located[0].last_lat, located[0].last_lng], 12);
 }

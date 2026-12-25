@@ -17,7 +17,7 @@ async function load() {
     renderTrips(trips);
     const status = await api(`/api/drivers/${DRIVER_ID}/connect/status`);
     $("onboard").style.display = status.connected ? "none" : "block";
-  } catch (e) { $("trips").innerHTML = `<div class="empty">${e.message}</div>`; }
+  } catch (e) { $("trips").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 
 function renderTrips(trips) {
@@ -34,13 +34,13 @@ function tripCard(t) {
   const p = t.parsed_payload || {};
   const route = t.type === "concierge" ? (p.venue || "Concierge")
     : [p.pickup, p.dropoff].filter(Boolean).join(" → ") || p.dropoff || "Point to point";
-  const r = (k, v) => v ? `<div class="row"><span>${k}</span><b>${v}</b></div>` : "";
+  const r = (k, v) => v ? `<div class="row"><span>${k}</span><b>${esc(v)}</b></div>` : "";
   return `<div class="trip ${t.type === "airport" ? "airport" : ""}" data-id="${t.id}">
-    <div class="top"><span class="who">${t.client_name}</span>
+    <div class="top"><span class="who">${esc(t.client_name)}</span>
       <span class="pill ${t.status}">${t.status === "in_progress" ? "EN ROUTE" : "ASSIGNED"}</span></div>
-    <div class="badge">${t.type}</div>
+    <div class="badge">${esc(t.type)}</div>
     ${r("Pickup", p.datetime)}${r("Route", route)}${r("Vehicle", p.vehicle)}${r("Pax", p.pax)}
-    ${p.flight ? `<div class="flight" id="fl-${t.id}">✈ ${p.flight} · checking…</div>` : ""}
+    ${p.flight ? `<div class="flight" id="fl-${t.id}">✈ ${esc(p.flight)} · checking…</div>` : ""}
     <div class="row"><span>Fare</span><b class="pay">${t.quote_amount ? "$" + t.quote_amount : "—"}</b></div>
     <div class="actions">
       ${t.status === "assigned" ? `<button class="btn" data-act="enroute">Start trip (en route)</button>` : ""}
@@ -51,11 +51,11 @@ function tripCard(t) {
 
 async function loadFlight(t) {
   try {
-    const s = await api(`/api/flight/${t.parsed_payload.flight}`);
+    const s = await api(`/api/flight/${encodeURIComponent(t.parsed_payload.flight)}`);
     const el = $(`fl-${t.id}`); if (!el) return;
     const late = s.delayMinutes > 0;
-    el.innerHTML = `✈ ${s.flight} · <b style="color:${late ? "var(--amber)" : "var(--green)"}">${s.status}</b>`
-      + (s.gate ? ` · gate ${s.gate}` : "") + (late ? ` · +${s.delayMinutes}m` : "");
+    el.innerHTML = `✈ ${esc(s.flight)} · <b style="color:${late ? "var(--amber)" : "var(--green)"}">${esc(s.status)}</b>`
+      + (s.gate ? ` · gate ${esc(s.gate)}` : "") + (late ? ` · +${s.delayMinutes}m` : "");
   } catch {}
 }
 

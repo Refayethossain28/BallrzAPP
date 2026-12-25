@@ -7,7 +7,7 @@ import express from "express";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import * as store from "./db.js";
-import { parseInbound, draftMessage, writeDigest, intakeMode } from "./parse.js";
+import { parseInbound, isAirport, draftMessage, writeDigest, intakeMode } from "./parse.js";
 import { sendSMS, eventMessage, notifyMode } from "./notify.js";
 import { quoteFor } from "./quote.js";
 import { captureAndSettle, paymentsMode } from "./payments.js";
@@ -275,13 +275,11 @@ app.get("/api/drivers/:id/connect/status", wrap(async (req, res) => {
 }));
 
 /* ---------- client / passenger app ---------- */
-// A passenger books directly; the request lands on the same dispatch board as
-// any other (source 'client'). Same `request` primitive, created by the guest.
-app.post("/api/client/request", wrap(async (req, res) => {
-  const b = req.body || {};
-  if (!b.pickup || !b.dropoff) return res.status(400).json({ error: "pickup and dropoff required" });
-  const type = b.flight ? "airport" : "transfer";
-  const parsed = {
+// Guest form -> request payload. Quote and booking both go through here, so the
+// fare a passenger sees is always the fare that gets booked.
+function parsedFromClientForm(b) {
+  const type = b.flight || isAirport(b.pickup) || isAirport(b.dropoff) ? "airport" : "transfer";
+  return {
     type, client: b.client_name || "Guest",
     datetime: b.when || "ASAP", pickup: b.pickup, dropoff: b.dropoff,
     flight: (b.flight || "").toUpperCase(), pax: Number(b.pax) || 1,
@@ -289,6 +287,21 @@ app.post("/api/client/request", wrap(async (req, res) => {
     phone: (b.phone || "").trim(),
     raw: `Client booking: ${b.pickup} → ${b.dropoff}${b.when ? " · " + b.when : ""}`,
   };
+}
+
+// Fare preview for the passenger app. Public (no operator key), creates nothing.
+app.post("/api/client/quote", wrap(async (req, res) => {
+  const b = req.body || {};
+  if (!b.pickup || !b.dropoff) return res.status(400).json({ error: "pickup and dropoff required" });
+  res.json({ quote: quoteFor(parsedFromClientForm(b)) });
+}));
+
+// A passenger books directly; the request lands on the same dispatch board as
+// any other (source 'client'). Same `request` primitive, created by the guest.
+app.post("/api/client/request", wrap(async (req, res) => {
+  const b = req.body || {};
+  if (!b.pickup || !b.dropoff) return res.status(400).json({ error: "pickup and dropoff required" });
+  const parsed = parsedFromClientForm(b);
   const quote = quoteFor(parsed);
   const request = await createFromParsed(parsed, "client", quote);
   res.status(201).json({ request, quote });

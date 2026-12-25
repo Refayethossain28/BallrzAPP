@@ -22,19 +22,23 @@ $("quote-btn").onclick = async () => {
   $("err").textContent = "";
   const f = form();
   if (!f.pickup || !f.dropoff) return ($("err").textContent = "Enter pickup and drop-off.");
-  // Preview the quote by creating nothing yet — ask the parse/quote via a throwaway parse.
+  // Same request body and server-side pricing as the booking, so the fare shown
+  // is the fare booked. Creates nothing.
   try {
-    const { parsed, quote } = await api("/api/parse", {
-      method: "POST",
-      body: JSON.stringify({ text: `${f.vehicle} from ${f.pickup} to ${f.dropoff} ${f.when} ${f.flight ? "flight " + f.flight : ""} ${f.pax} passengers` }),
-    });
+    const { quote } = await api("/api/client/quote", { method: "POST", body: JSON.stringify(f) });
     const q = quote || { lines: [], total: 0 };
     $("quote").style.display = "block";
-    $("quote").innerHTML = q.lines.map((l) => `<div class="row"><span>${l[0]}</span><span>$${l[1]}</span></div>`).join("")
+    $("quote").innerHTML = q.lines.map((l) => `<div class="row"><span>${esc(l[0])}</span><span>$${l[1]}</span></div>`).join("")
       + `<div class="total"><span>Your fare</span><span>$${q.total}</span></div>`;
     $("book-btn").style.display = "block";
   } catch (e) { $("err").textContent = e.message; }
 };
+
+// Editing any trip detail makes the shown fare stale: require a fresh quote.
+$("ride-form").addEventListener("input", () => {
+  $("quote").style.display = "none";
+  $("book-btn").style.display = "none";
+});
 
 $("book-btn").onclick = async () => {
   $("err").textContent = "";
@@ -99,8 +103,8 @@ async function refreshTrack(id) {
     const d = $("t-driver");
     if (t.driver) {
       d.style.display = "flex";
-      d.innerHTML = `<div class="av">${t.driver.name.split(" ").map((x) => x[0]).join("")}</div>
-        <div><b>${t.driver.name}</b><div style="color:var(--muted);font-size:13px">${t.driver.vehicle || ""}${t.driver.sharing_location ? " · live location" + agoLabel(t.driver.location_at) : ""}</div></div>`;
+      d.innerHTML = `<div class="av">${esc(t.driver.name.split(" ").map((x) => x[0]).join(""))}</div>
+        <div><b>${esc(t.driver.name)}</b><div style="color:var(--muted);font-size:13px">${esc(t.driver.vehicle)}${t.driver.sharing_location ? " · live location" + agoLabel(t.driver.location_at) : ""}</div></div>`;
     } else d.style.display = "none";
     if (t.status === "completed") clearInterval(pollTimer);
   } catch (e) { $("err").textContent = e.message; }
@@ -128,7 +132,7 @@ async function renderTrips() {
   const rows = await Promise.all(ids.map((id) => api(`/api/client/request/${id}`).catch(() => null)));
   $("trips").innerHTML = `<h3>Your trips</h3>` + rows.filter(Boolean).map((t) => {
     const label = t.type === "concierge" ? (t.request || t.venue || "Concierge") : `${t.pickup} → ${t.dropoff}`;
-    return `<div class="trip" data-id="${t.id}"><span>${label}</span><span>${LABEL[t.status] || t.status}</span></div>`;
+    return `<div class="trip" data-id="${t.id}"><span>${esc(label)}</span><span>${LABEL[t.status] || t.status}</span></div>`;
   }).join("");
   $("trips").querySelectorAll("[data-id]").forEach((el) => (el.onclick = () => openTracking(el.dataset.id)));
 }
