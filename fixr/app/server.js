@@ -16,6 +16,9 @@ import { createOnboardingLink, accountStatus } from "./connect.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const app = express();
+// Hosts like Cloud Run and Render terminate HTTPS one proxy in front of us;
+// trust it so generated links are https://.
+app.set("trust proxy", 1);
 app.use(express.json());
 app.use(express.static(join(here, "public")));
 

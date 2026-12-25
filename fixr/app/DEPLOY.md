@@ -24,6 +24,18 @@ Postgres is fine for a design-partner demo; upgrade the DB plan for production.)
 > Once this branch is merged to your default branch, a **Deploy to Render** button
 > also works: `https://render.com/deploy?repo=https://github.com/Refayethossain28/BallrzAPP`
 
+## Google Cloud Run + Neon
+
+1. Create a free Postgres project at **neon.com** in AWS US East (N. Virginia)
+   and copy its connection string.
+2. In **Google Cloud Shell**, with this repo cloned:
+   `gcloud config set project YOUR_PROJECT_ID && bash fixr/app/deploy-cloudrun.sh`
+
+The script stores the connection string and a generated operator key in Secret
+Manager, then deploys. Re-run it to ship updates. Keep max instances at 1: live
+updates are in memory. An open Fixr page holds a live connection, so the instance
+is billed while any page is open.
+
 ## Option B — Railway
 
 1. **railway.app → New Project → Deploy from GitHub**, pick this repo.
@@ -45,8 +57,7 @@ docker run -p 3000:3000 -v fixr-data:/data \
 ```
 
 For **Fly.io**: `fly launch --dockerfile Dockerfile` (say yes to a volume), then
-`fly deploy`. For **Cloud Run**: `gcloud run deploy --source .` (note: Cloud Run's
-filesystem is ephemeral — point `FIXR_DB` at a mounted volume or move to Postgres).
+`fly deploy`. For **Cloud Run**, use the script above.
 
 ## Scaling to Postgres (multi-instance)
 

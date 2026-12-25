@@ -5,6 +5,9 @@ import pg from "pg";
 import { randomUUID } from "node:crypto";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+// Serverless Postgres (Neon) closes idle connections. Without a listener that
+// error would crash the process; the pool reconnects on the next query.
+pool.on("error", (e) => console.warn("[db] idle connection dropped:", e.message));
 const now = () => new Date().toISOString();
 const q = (text, params) => pool.query(text, params);
 
