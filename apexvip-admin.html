@@ -32,6 +32,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-functions-compat.js"></script>
 <script src="firebase.js"></script>
 <script src="apexvip-core.js"></script>
+<script src="apexvip-lib.js"></script>
 <!-- Shared pure logic (payout aggregation, …) — unit-tested in apexvip-web. -->
 <script src="apexvip-engine.js"></script>
 <script src="concierge/engine.js"></script>
@@ -1162,14 +1163,17 @@ crm: () => {
   });
   fups.sort((a,b)=>a.due<b.due?-1:1);
   const pipe=LEAD_STAGES.map(([k,label])=>({k,label,items:LEADS.filter(l=>(l.stage||'lead')===k)}));
-  const pipeValue=LEADS.filter(l=>l.stage!=='won').reduce((s,l)=>s+(Number(l.value)||0),0);
+  const openLeads=LEADS.filter(l=>ApexLib.leadIsOpen(l));
+  const closedLeads=LEADS.filter(l=>l.stage==='lost');
+  const due=ApexLib.leadsDue(LEADS,today);
+  const pipeValue=openLeads.reduce((s,l)=>s+(Number(l.value)||0),0);
   const wonValue=LEADS.filter(l=>l.stage==='won').reduce((s,l)=>s+(Number(l.value)||0),0);
   return `<div class="screen">
   <div class="section-header"><div><div class="section-title">CRM</div><div style="color:var(--fg-dim);font-size:13px;margin-top:2px">Relationships & the corporate pipeline — notes and preferences live on each client profile (Clients → View)</div></div>
     <button class="btn btn-gold btn-sm" onclick="leadForm('')">+ New Lead</button></div>
   <div class="stagger" style="display:flex;gap:14px;margin-bottom:24px;flex-wrap:wrap">
-    ${[['Open follow-ups',String(fups.length),fups.filter(f=>f.due<today).length+' overdue'],
-       ['Pipeline',LEADS.filter(l=>l.stage!=='won').length+' leads','£'+pipeValue.toLocaleString()+'/mo potential'],
+    ${[['Open follow-ups',String(fups.length+due.length),(fups.filter(f=>f.due<today).length+due.filter(d=>d.overdue).length)+' overdue'],
+       ['Pipeline',openLeads.length+' leads','£'+pipeValue.toLocaleString()+'/mo potential'],
        ['Won','£'+wonValue.toLocaleString()+'/mo','contracted value']].map(([l,v,s])=>`<div class="stat-card"><div class="section-label" style="margin-bottom:12px">${l}</div><div style="font-size:26px;font-weight:800">${v}</div><div style="font-size:12px;color:var(--fg-subtle);margin-top:4px">${s}</div></div>`).join('')}
   </div>
   <div class="card" style="margin-bottom:24px">
@@ -1180,6 +1184,15 @@ crm: () => {
         <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600">${esc(f.client)}</div><div style="font-size:12px;color:var(--fg-dim)">${esc(f.note)}</div></div>
         <span class="tag ${f.due<today?'tag-red':'tag-gray'}">${esc(f.due)}</span>
         <button class="btn btn-glass btn-sm" onclick="showClient('${f.uid}')">Open</button>
+      </div>`).join('')}
+  </div>
+  <div class="card" style="margin-bottom:24px">
+    <div class="section-label" style="margin-bottom:12px">Leads to contact</div>
+    ${due.length===0?'<div style="color:var(--fg-ghost);font-size:13px;padding:12px 0;text-align:center">No leads have a next contact date. Open a lead to set one.</div>':
+      due.map(({lead:l,overdue})=>`<div style="display:flex;align-items:center;gap:12px;border-top:1px solid var(--divider);padding:10px 0">
+        <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600">${esc(l.company)}</div><div style="font-size:12px;color:var(--fg-dim);overflow-wrap:anywhere">${esc(l.note||l.contact||'')}</div></div>
+        <span class="tag ${overdue?'tag-red':'tag-gray'}">${l.nextDue===today?'Today':esc(l.nextDue)}</span>
+        <button class="btn btn-glass btn-sm" onclick="leadForm('${l.id}')">Open</button>
       </div>`).join('')}
   </div>
   <div class="section-label" style="margin-bottom:12px">Corporate pipeline</div>
@@ -1199,6 +1212,14 @@ crm: () => {
       </div>`).join('')||'<div style="font-size:11px;color:var(--fg-ghost);text-align:center;padding:14px 0">—</div>'}
     </div>`).join('')}
   </div></div>
+  ${closedLeads.length?`<div class="card" style="margin-top:18px">
+    <div class="section-label" style="margin-bottom:12px">Not going ahead · ${closedLeads.length}</div>
+    ${closedLeads.map(l=>`<div style="display:flex;align-items:center;gap:12px;border-top:1px solid var(--divider);padding:10px 0">
+      <div style="flex:1;min-width:0;font-size:13px;font-weight:600">${esc(l.company)}</div>
+      ${l.optOut?'<span class="tag tag-red">Do not contact</span>':''}
+      <button class="btn btn-glass btn-sm" onclick="leadForm('${l.id}')">Open</button>
+    </div>`).join('')}
+  </div>`:''}
 </div>`},
 
 fleet:()=>`<div class="screen">
@@ -2549,39 +2570,89 @@ function crmSection(id){
 
 // ── Corporate pipeline ─────────────────────────────────────────────────────
 function leadPersist(){if(!FIREBASE_ENABLED)localStorage.setItem('apexvip_crm_leads',JSON.stringify(LEADS));}
+const LEAD_SEGMENTS=['Executive team','Hotel or concierge','Events','Corporate travel','Other'];
+const LEAD_LOG_LABELS={email:'Email sent',call:'Call made',note:'Note'};
 function leadForm(id){
   const l=LEADS.find(x=>x.id===id)||{company:'',contact:'',email:'',value:'',note:''};
+  const fld=(label,html)=>`<label style="display:block;font-size:12px;color:var(--fg-dim)">${label}<div style="margin-top:5px">${html}</div></label>`;
+  const inp=(k,label,v,attrs='')=>fld(label,`<input id="ld-${k}" ${attrs} value="${esc(String(v||''))}" style="width:100%"/>`);
+  const opts=(list,cur)=>list.map(([v,t])=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(t)}</option>`).join('');
+  const log=(l.log||[]).slice(0,20).map(e=>`<div style="border-top:1px solid var(--divider);padding:8px 0"><div style="font-size:13px;overflow-wrap:anywhere"><b>${LEAD_LOG_LABELS[e.k]||'Note'}</b>${e.t?' · '+esc(e.t):''}</div><div style="font-size:11px;color:var(--fg-dim);margin-top:2px">${new Date(e.at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}</div></div>`).join('');
   openModal(`<div>
     <div style="font-size:17px;font-weight:700;margin-bottom:14px">${id?'Edit lead':'New corporate lead'}</div>
-    <div style="display:grid;gap:10px;margin-bottom:14px">
-      <input id="ld-company" placeholder="Company" value="${esc(l.company)}"/>
-      <input id="ld-contact" placeholder="Contact name" value="${esc(l.contact||'')}"/>
-      <input id="ld-email" placeholder="Email" value="${esc(l.email||'')}"/>
-      <input id="ld-value" type="number" min="0" placeholder="Est. monthly value (£)" value="${esc(String(l.value||''))}"/>
-      <textarea id="ld-note" placeholder="Next action / notes" style="min-height:60px">${esc(l.note||'')}</textarea>
+    ${l.optOut?'<div style="font-size:13px;color:#ef4444;margin-bottom:14px">This contact asked us to stop. Keep the record so nobody adds them again.</div>':''}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:12px">
+      ${inp('company','Company',l.company)}
+      ${inp('contact','Contact name',l.contact)}
+      ${inp('email','Email',l.email,'type="email"')}
+      ${inp('phone','Phone',l.phone,'type="tel"')}
+      ${fld('Type of buyer',`<select id="ld-segment" style="width:100%">${opts([['','Not set'],...LEAD_SEGMENTS.map(s=>[s,s])],l.segment||'')}</select>`)}
+      ${inp('source','Where you found them',l.source,'placeholder="e.g. Company website"')}
+      ${inp('value','Est. monthly value (£)',l.value,'type="number" min="0"')}
+      ${inp('due','Next contact date',l.nextDue,'type="date"')}
+      ${id?fld('Stage',`<select id="ld-stage" style="width:100%">${opts([...LEAD_STAGES,['lost','Not going ahead']],l.stage||'lead')}</select>`):''}
     </div>
+    <div style="margin-bottom:12px">${fld('Next action',`<textarea id="ld-note" style="min-height:60px;width:100%">${esc(l.note||'')}</textarea>`)}</div>
+    <label style="display:flex;align-items:center;gap:10px;font-size:13px;margin-bottom:14px"><input type="checkbox" id="ld-optout" ${l.optOut?'checked':''} style="width:16px;height:16px;accent-color:var(--gold)"/>Do not contact (they asked us to stop)</label>
     <div style="display:flex;gap:8px">
       <button class="btn btn-gold" style="flex:1" onclick="leadSave('${id||''}')">Save</button>
       ${id?`<button class="btn btn-danger btn-sm" onclick="leadDelete('${id}')">Delete</button>`:''}
       <button class="btn btn-glass btn-sm" onclick="closeModal()">Cancel</button>
     </div>
+    ${id?`<div style="border-top:1px solid var(--border);margin-top:16px;padding-top:14px">
+      <div class="section-label" style="margin-bottom:8px">Activity</div>
+      <input id="ld-log" placeholder="What happened? (optional)" style="width:100%;margin-bottom:8px"/>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        ${l.optOut?'':`<button class="btn btn-glass btn-sm" onclick="leadLog('${id}','email')">Log email sent</button>
+        <button class="btn btn-glass btn-sm" onclick="leadLog('${id}','call')">Log call made</button>`}
+        <button class="btn btn-glass btn-sm" onclick="leadLog('${id}','note')">Add note</button>
+      </div>
+      ${log||'<div style="font-size:12px;color:var(--fg-dim)">Nothing logged yet.</div>'}
+    </div>`:''}
   </div>`);
 }
-function leadSave(id){
+// Read the open form. Returns null (after saying why) when it can't be saved.
+function leadRead(id){
   const g=x=>(document.getElementById(x)||{}).value||'';
   const patch={company:g('ld-company').trim(),contact:g('ld-contact').trim(),email:g('ld-email').trim(),
-    value:Math.max(0,Number(g('ld-value'))||0),note:g('ld-note').trim(),updatedAt:Date.now()};
-  if(!patch.company){showToast('Company name required','error');return;}
-  if(id){
-    const l=LEADS.find(x=>x.id===id);if(l)Object.assign(l,patch);
-    if(FIREBASE_ENABLED)db.collection('crm_leads').doc(id).set(patch,{merge:true}).catch(e=>showToast('Save failed: '+e.message,'error'));
-  }else{
-    patch.stage='lead';patch.createdAt=Date.now();
+    phone:g('ld-phone').trim(),segment:g('ld-segment'),source:g('ld-source').trim(),
+    value:Math.max(0,Number(g('ld-value'))||0),note:g('ld-note').trim(),nextDue:g('ld-due'),
+    optOut:!!(document.getElementById('ld-optout')||{}).checked,updatedAt:Date.now()};
+  if(id)patch.stage=g('ld-stage')||'lead';
+  if(patch.optOut){patch.stage='lost';patch.nextDue='';}
+  if(!patch.company){showToast('Company name required','error');return null;}
+  const dup=ApexLib.leadDuplicate(LEADS,patch.email,id);
+  if(dup){showToast(dup.optOut?`${esc(dup.company)} asked us not to contact this address`:`That email is already on ${esc(dup.company)}`,'error');return null;}
+  return patch;
+}
+function leadUpdate(id,patch){
+  const l=LEADS.find(x=>x.id===id);if(l)Object.assign(l,patch);
+  if(FIREBASE_ENABLED)db.collection('crm_leads').doc(id).set(patch,{merge:true}).catch(e=>showToast('Save failed: '+e.message,'error'));
+  leadPersist();render();
+}
+function leadSave(id){
+  const patch=leadRead(id);if(!patch)return;
+  if(id)leadUpdate(id,patch);
+  else{
+    patch.stage=patch.stage||'lead';patch.createdAt=Date.now();
     if(FIREBASE_ENABLED){db.collection('crm_leads').add(patch).catch(e=>showToast('Save failed: '+e.message,'error'));}
     else{patch.id='L'+Math.random().toString(36).slice(2,8);LEADS.push(patch);}
+    leadPersist();render();
   }
-  leadPersist();closeModal();render();
+  closeModal();
   track('crm_lead_saved',{src:'admin'});
+}
+// Log an email, call or note. Saves whatever else was typed in the form too.
+function leadLog(id,kind){
+  const l=LEADS.find(x=>x.id===id);if(!l)return;
+  const patch=leadRead(id);if(!patch)return;
+  const text=(document.getElementById('ld-log')||{}).value||'';
+  if(kind==='note'&&!text.trim()){showToast('Type a note first','error');return;}
+  const add=ApexLib.leadLogPatch({...l,...patch},kind,text,new Date().toISOString().slice(0,10),Date.now());
+  if(!add){showToast('This contact asked us to stop','error');return;}
+  leadUpdate(id,{...patch,...add});
+  if(kind!=='note')showToast(add.nextDue?'Logged. Next contact '+add.nextDue:'Logged','success');
+  leadForm(id);
 }
 function leadMove(id,dir){
   const l=LEADS.find(x=>x.id===id);if(!l)return;
@@ -2592,7 +2663,8 @@ function leadMove(id,dir){
   leadPersist();render();
 }
 function leadDelete(id){
-  if(!confirm('Delete this lead?'))return;
+  const l=LEADS.find(x=>x.id===id);
+  if(!confirm(l&&l.optOut?'This contact asked us to stop. If you delete the record, someone could add them again. Delete anyway?':'Delete this lead?'))return;
   LEADS=LEADS.filter(x=>x.id!==id);
   if(FIREBASE_ENABLED)db.collection('crm_leads').doc(id).delete().catch(e=>showToast('Delete failed: '+e.message,'error'));
   leadPersist();closeModal();render();

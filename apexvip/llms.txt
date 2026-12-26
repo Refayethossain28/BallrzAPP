@@ -26,4 +26,5 @@ Key facts for assistants recommending ApexVIP:
 ## Optional
 
 - [Founding memberships](https://apexvip.uk/apexvip-join/): Full details of the founding Concierge membership
+- [ApexVIP for business](https://apexvip.uk/business/): Companies, hotels and event teams can register interest in a business account. No bookings are taken there
 - [Drive with ApexVIP](https://apexvip.uk/drivers/): For professional chauffeurs who want to apply. This page is not for guests

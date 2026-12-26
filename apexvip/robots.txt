@@ -13,6 +13,7 @@ Allow: /
 User-agent: *
 Allow: /$
 Allow: /drivers/
+Allow: /business/
 Allow: /apexvip-join/
 Allow: /llms.txt
 Allow: /sitemap.xml
