@@ -55,5 +55,66 @@
     };
   }
 
-  return { version: '1.0.0', hotelRateKey, seed01, estimateHotelRate };
+  // ── Sales leads (admin console CRM) ──────────────────────────────────────
+  // Dates are 'YYYY-MM-DD' strings; `today` is always passed in.
+
+  // Days to wait after the 1st, 2nd and 3rd outreach. After the 4th there is
+  // no next one: the sequence is finished (docs/apexvip-business-sales-kit.md).
+  const LEAD_CADENCE = [3, 4, 7];
+
+  function leadOutreachCount(lead) {
+    return ((lead && lead.log) || []).filter((e) => e.k === 'email' || e.k === 'call').length;
+  }
+
+  // Next date to get in touch after `count` outreaches, moved off weekends.
+  // '' when the sequence is finished.
+  function leadNextDue(count, today) {
+    const wait = LEAD_CADENCE[count - 1];
+    if (!wait) return '';
+    const d = new Date(today + 'T12:00:00Z');
+    d.setUTCDate(d.getUTCDate() + wait);
+    while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() + 1);
+    return d.toISOString().slice(0, 10);
+  }
+
+  // Still being worked: not won, not lost, hasn't asked us to stop.
+  function leadIsOpen(lead) {
+    return !lead.optOut && lead.stage !== 'won' && lead.stage !== 'lost';
+  }
+
+  // Open leads with a next date, soonest first.
+  function leadsDue(leads, today) {
+    return leads.filter((l) => leadIsOpen(l) && l.nextDue)
+      .map((l) => ({ lead: l, overdue: l.nextDue < today }))
+      .sort((a, b) => (a.lead.nextDue < b.lead.nextDue ? -1 : a.lead.nextDue > b.lead.nextDue ? 1 : 0));
+  }
+
+  // Record an email, call or note. Returns the fields to save, or null when
+  // the lead has asked not to be contacted and this would be outreach.
+  function leadLogPatch(lead, kind, text, today, at) {
+    const outreach = kind === 'email' || kind === 'call';
+    if (outreach && lead.optOut) return null;
+    const log = [{ k: kind, t: String(text || '').trim(), at }, ...(lead.log || [])];
+    const patch = { log };
+    if (outreach) {
+      const early = !lead.stage || lead.stage === 'lead' || lead.stage === 'contacted';
+      if (early) {
+        patch.stage = 'contacted';
+        patch.nextDue = leadNextDue(leadOutreachCount({ log }), today);
+      }
+    }
+    return patch;
+  }
+
+  // Another lead with the same email, so an opted-out contact isn't re-added.
+  function leadDuplicate(leads, email, exceptId) {
+    const e = String(email || '').trim().toLowerCase();
+    if (!e) return null;
+    return leads.find((l) => l.id !== exceptId && String(l.email || '').trim().toLowerCase() === e) || null;
+  }
+
+  return {
+    version: '1.1.0', hotelRateKey, seed01, estimateHotelRate,
+    leadOutreachCount, leadNextDue, leadIsOpen, leadsDue, leadLogPatch, leadDuplicate,
+  };
 });

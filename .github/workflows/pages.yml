@@ -205,7 +205,7 @@ jobs:
           tagged=0
           while IFS= read -r f; do
             case "$f" in
-              _site/index.html|_site/drivers/index.html|_site/apexvip-join/index.html) continue ;;
+              _site/index.html|_site/drivers/index.html|_site/apexvip-join/index.html|_site/business/index.html) continue ;;
             esac
             if grep -qiE '<meta[^>]+name="?robots' "$f"; then continue; fi
             if grep -qiE '<head([[:space:]]|>)' "$f"; then
@@ -217,7 +217,7 @@ jobs:
           done < <(find _site -type f -name '*.html')
           echo "noindex added to $tagged pages"
           # The ApexVIP pages themselves must stay indexable.
-          for f in _site/index.html _site/drivers/index.html _site/apexvip-join/index.html; do
+          for f in _site/index.html _site/drivers/index.html _site/apexvip-join/index.html _site/business/index.html; do
             if grep -qi 'content="noindex' "$f"; then echo "::error::$f is noindex"; exit 1; fi
           done
 
