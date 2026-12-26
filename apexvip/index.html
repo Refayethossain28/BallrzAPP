@@ -48,7 +48,7 @@
 /* ── Design tokens — shared with the ApexVIP apps ─────────────────── */
 :root{
   --bg:#050403;--bg-2:#0a0806;--fg:#f5f0e8;
-  --fg-2:rgba(245,240,232,.70);--fg-3:rgba(245,240,232,.45);
+  --fg-2:rgba(245,240,232,.70);--fg-3:rgba(245,240,232,.55);
   --fg-4:rgba(245,240,232,.26);--fg-5:rgba(245,240,232,.13);
   --gold:#D4AF6E;--gold-b:#b8902a;--gold-hi:#ecd9ae;
   --gold-2:rgba(212,175,110,.24);--gold-3:rgba(212,175,110,.10);
@@ -94,16 +94,12 @@ html.fx #main > section::after{
 .final::after,#reserve::after{content:none!important}
 body{
   background:var(--bg);color:var(--fg);font-family:var(--sans);
-  font-size:16px;line-height:1.6;font-weight:300;letter-spacing:-.011em;
+  font-size:16px;line-height:1.6;font-weight:400;letter-spacing:-.011em;
   -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
   overflow-x:hidden;
 }
-/* Film grain — surfaces feel material, not flat */
-body::after{
-  content:'';position:fixed;inset:0;z-index:80;pointer-events:none;opacity:.03;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.72' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
-  background-size:240px;
-}
+/* Line icons — one weight, one colour (currentColor), drawn from the sprite */
+.i{width:1em;height:1em;display:block;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 ::selection{background:var(--gold-2);color:var(--fg)}
 img{max-width:100%;display:block}
 a{color:inherit;text-decoration:none}
@@ -112,6 +108,8 @@ a{color:inherit;text-decoration:none}
 .skip:focus{left:0}
 
 h1,h2,h3,.serif{font-family:var(--serif);font-weight:400;letter-spacing:.005em}
+h1,h2,h3,h4{text-wrap:balance}
+p,li,dd{text-wrap:pretty}
 .kicker{
   font-family:var(--sans);font-size:11px;font-weight:500;letter-spacing:.34em;
   text-transform:uppercase;color:var(--gold);margin-bottom:18px;
@@ -132,7 +130,7 @@ section{padding:clamp(84px,11vw,150px) var(--pad);position:relative}
 .wrap{max-width:1200px;margin:0 auto}
 
 /* ── Scroll reveal (hidden state only when JS is running) ──────────── */
-html.js .rv{opacity:0;transform:translateY(26px);transition:opacity .9s var(--ease),transform .9s var(--ease)}
+html.js .rv{opacity:0;transform:translateY(26px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
 html.js .rv.in{opacity:1;transform:none}
 .rv-d1{transition-delay:.08s}.rv-d2{transition-delay:.16s}.rv-d3{transition-delay:.24s}.rv-d4{transition-delay:.32s}
 
@@ -159,8 +157,8 @@ nav.scrolled{
 .nav-links{position:relative;display:flex;gap:34px;align-items:center;font-size:13px;font-weight:400;color:var(--fg-2)}
 .nav-links a{position:relative;padding:4px 0;transition:color .3s}
 .nav-links a:hover{color:var(--fg)}
-.nav-links a::after{content:'';position:absolute;left:0;bottom:0;width:0;height:1px;background:var(--gold);transition:width .35s var(--ease)}
-.nav-links a:hover::after{width:100%}
+.nav-links a::after{content:'';position:absolute;left:0;bottom:0;width:100%;height:1px;background:var(--gold);transform:scaleX(0);transform-origin:left;transition:transform .35s var(--ease)}
+.nav-links a:hover::after{transform:scaleX(1)}
 /* The gliding hairline — one light that travels beneath the links */
 html.js .nav-links a::after{display:none}
 .nav-links .sled{position:absolute;bottom:0;left:0;width:40px;height:1px;background:linear-gradient(90deg,transparent 5%,var(--gold) 50%,transparent 95%);opacity:0;transform-origin:left;transition:transform .5s var(--ease),opacity .3s;pointer-events:none}
@@ -180,7 +178,9 @@ html.js .nav-links a::after{display:none}
 /* Cold-forged surface — a fine brushing across the gold */
 .btn-gold{position:relative;overflow:hidden}
 .btn-gold::before{content:'';position:absolute;inset:0;pointer-events:none;opacity:.45;mix-blend-mode:overlay;background:repeating-linear-gradient(115deg,rgba(255,255,255,.06) 0 1px,transparent 1px 3px,rgba(0,0,0,.05) 3px 4px,transparent 4px 6px)}
-.btn-gold:active{transform:translateY(0) scale(.985);filter:brightness(.94)}
+/* Press — a firm, quick give under the finger (fast in, never lingers) */
+.btn:active{transform:scale(.97);transition-duration:.12s}
+.btn-gold:active{filter:brightness(.94)}
 html.fx .magnetic:active{transition-duration:.15s}
 .btn-ghost{border-color:var(--border);color:var(--fg)}
 .btn-ghost:hover{border-color:var(--gold-2);background:var(--gold-3);transform:translateY(-2px)}
@@ -226,7 +226,7 @@ html.fx .hero-media::before{
 .hero-inner{max-width:1200px;margin:0 auto;width:100%}
 .hero .kicker{animation:fadeUp 1s var(--ease) .15s both}
 .hero h1{
-  font-size:clamp(46px,7.4vw,104px);line-height:1.0;letter-spacing:-.005em;
+  font-size:clamp(46px,7.4vw,96px);line-height:1.0;letter-spacing:-.005em;
   max-width:14ch;animation:fadeUp 1.1s var(--ease) .3s both;
   text-shadow:0 2px 28px rgba(5,4,3,.55);
 }
@@ -249,11 +249,11 @@ html.fx .hero-media::before{
   width:1px;height:56px;overflow:hidden;opacity:.7;
 }
 .scroll-cue::after{
-  content:'';position:absolute;left:0;top:-56px;width:1px;height:56px;
+  content:'';position:absolute;left:0;top:0;width:1px;height:56px;
   background:linear-gradient(180deg,transparent,var(--gold));
   animation:cue 2.2s var(--ease) infinite;
 }
-@keyframes cue{0%{top:-56px}55%,100%{top:56px}}
+@keyframes cue{0%{transform:translateY(-100%)}55%,100%{transform:translateY(100%)}}
 html.fx .hero .btn-gold{animation:breathe 3.6s ease-in-out infinite}
 @keyframes breathe{0%,100%{box-shadow:0 6px 26px rgba(212,175,110,.28)}50%{box-shadow:0 8px 42px rgba(212,175,110,.5)}}
 @keyframes fadeUp{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
@@ -376,7 +376,7 @@ html.js .msg{opacity:0;transform:translateY(12px)}
   font-style:normal;font-size:11px;letter-spacing:.1em;color:var(--gold);
   border:1px solid var(--gold-2);border-radius:6px;padding:3px 8px;background:var(--gold-3);
 }
-.city .flag{position:absolute;top:26px;right:28px;font-size:20px;opacity:.85}
+.city .flag{position:absolute;top:26px;right:28px;font-size:22px;color:var(--gold);opacity:.9}
 
 /* ── Membership ────────────────────────────────────────────────────── */
 .tiers{margin-top:64px;display:grid;grid-template-columns:repeat(3,1fr);gap:24px;align-items:stretch}
@@ -401,7 +401,7 @@ html.js .msg{opacity:0;transform:translateY(12px)}
   padding:6px 18px;border-radius:100px;white-space:nowrap;
 }
 .tier h3{font-size:26px;letter-spacing:.04em}
-.tier .price{margin:18px 0 6px;font-family:var(--serif);font-size:54px;line-height:1;color:var(--fg)}
+.tier .price{margin:18px 0 6px;font-family:var(--serif);font-size:54px;line-height:1;color:var(--fg);white-space:nowrap}
 .tier .price sup{font-size:22px;vertical-align:super;color:var(--fg-2)}
 .tier .price small{font-family:var(--sans);font-size:13px;color:var(--fg-3);font-weight:300;letter-spacing:0}
 /* Printed prices — digits rise from a masked baseline as the tiers arrive */
@@ -485,7 +485,7 @@ footer.site ul{list-style:none;display:grid;gap:10px}
 footer.site a:hover{color:var(--gold)}
 .foot-brand{max-width:280px}
 .foot-brand .brand{margin-bottom:14px}
-.legal{max-width:1200px;margin:52px auto 0;padding-top:26px;border-top:1px solid var(--border-2);display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;color:var(--fg-4);font-size:12px}
+.legal{max-width:1200px;margin:52px auto 0;padding-top:26px;border-top:1px solid var(--border-2);display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;color:var(--fg-3);font-size:12px}
 
 /* ═══════════ ULTRA-MODERN LAYER ═══════════ */
 /* Scoped aurora glow (lives inside feature sections, no global stacking risk) */
@@ -714,7 +714,7 @@ footer.site a:hover{color:var(--gold)}
   caret-color:var(--gold);
 }
 .enquiry input:focus,.enquiry select:focus{outline:none;border-color:var(--gold-2)}
-.enquiry input::placeholder{color:var(--fg-4)}
+.enquiry input::placeholder{color:var(--fg-3)}
 .enquiry button.btn{width:100%;margin-top:4px}
 .enquiry .fine{margin-top:16px;color:var(--fg-3);font-size:12.5px;text-align:center}
 .enquiry .fine a{color:var(--gold)}
@@ -793,9 +793,9 @@ html.fx .tilt:hover::after{opacity:1}
 .sheen::before{
   content:'';position:absolute;top:-30%;bottom:-30%;left:-90%;width:55%;z-index:1;pointer-events:none;
   background:linear-gradient(105deg,transparent 0%,rgba(255,248,235,.055) 42%,rgba(255,248,235,.14) 50%,rgba(255,248,235,.055) 58%,transparent 100%);
-  transform:skewX(-18deg);transition:left 0s;
+  transform:translateX(0) skewX(-18deg);transition:transform 0s;
 }
-.sheen:hover::before{left:150%;transition:left 1.1s var(--ease)}
+.sheen:hover::before{transform:translateX(436%) skewX(-18deg);transition:transform 1.1s var(--ease)}
 
 /* Liquid-gold border — a light travels the rim of the flagship cards */
 .rimlight{position:relative}
@@ -813,12 +813,11 @@ html.fx .rimlight.lit::before{opacity:.9}
 /* ── Light theme ───────────────────────────────────────────────────── */
 html.light body{
   --bg:#f6f3ee;--bg-2:#edeae2;--fg:#0c0b09;
-  --fg-2:rgba(12,11,9,.66);--fg-3:rgba(12,11,9,.46);
+  --fg-2:rgba(12,11,9,.66);--fg-3:rgba(12,11,9,.60);
   --fg-4:rgba(12,11,9,.28);--fg-5:rgba(12,11,9,.14);
   --surface:rgba(0,0,0,.045);--surface-2:rgba(0,0,0,.075);
   --border:rgba(0,0,0,.10);--border-2:rgba(0,0,0,.065);
 }
-html.light body::after{opacity:.015}
 html.light nav.scrolled{background:rgba(246,243,238,.86)}
 html.light #mmenu{background:rgba(246,243,238,.97)}
 html.light .glass{background:linear-gradient(160deg,rgba(0,0,0,.05),rgba(0,0,0,.015));border-color:rgba(0,0,0,.09)}
@@ -842,7 +841,7 @@ html.light .final{--bg:#050403}
 /* Nav floats over the dark hero until it scrolls: keep its text cream there */
 html.light nav:not(.scrolled){--fg:#f5f0e8;--fg-2:rgba(245,240,232,.70);--border:rgba(255,248,235,.10);color:var(--fg)}
 html.light .hero,html.light .voices,html.light .final,html.light .device{
-  --fg:#f5f0e8;--fg-2:rgba(245,240,232,.70);--fg-3:rgba(245,240,232,.45);--fg-4:rgba(245,240,232,.26);
+  --fg:#f5f0e8;--fg-2:rgba(245,240,232,.70);--fg-3:rgba(245,240,232,.55);--fg-4:rgba(245,240,232,.26);
   --surface:rgba(255,248,235,.045);--surface-2:rgba(255,248,235,.085);
   --border:rgba(255,248,235,.10);--border-2:rgba(255,248,235,.06);
   color:var(--fg);
@@ -852,7 +851,7 @@ html.light .device .glass{background:linear-gradient(160deg,rgba(255,248,235,.07
 .theme-toggle{
   width:38px;height:38px;border-radius:50%;border:1px solid var(--border);
   display:grid;place-items:center;color:var(--gold);cursor:pointer;background:none;
-  font-size:15px;line-height:1;transition:border-color .3s,background .3s,transform .3s;flex:none;
+  font-size:16px;line-height:1;transition:border-color .3s,background .3s,transform .3s;flex:none;
 }
 .theme-toggle:hover{border-color:var(--gold-2);background:var(--gold-3);transform:translateY(-1px)}
 
@@ -887,6 +886,14 @@ html.light .device .glass{background:linear-gradient(160deg,rgba(255,248,235,.07
   .mobile-cta{display:flex}
   body{padding-bottom:74px}
 }
+/* Touch screens: a tap leaves :hover stuck on, so nothing lifts or slides
+   there. The lift is a pointer courtesy only. */
+@media (hover:none){
+  .btn-gold:hover,.btn-ghost:hover,.theme-toggle:hover,.car:hover,.city:hover,.tier:hover,
+  .app-card:hover,.bento .cell:hover,.beyond .b:hover,.faq-item summary:hover{transform:none}
+  .svc:hover .more::after,.app-card:hover .go::after{transform:none}
+  .sheen:hover::before{transform:translateX(0) skewX(-18deg);transition:none}
+}
 @media (prefers-reduced-motion:reduce){
   .marquee .track{animation:none}
   .glow b{animation:none}
@@ -904,6 +911,22 @@ html.light .device .glass{background:linear-gradient(160deg,rgba(255,248,235,.07
 </script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3c.7 5 2.3 7.3 9 9-6.7 1.7-8.3 4-9 9-.7-5-2.3-7.3-9-9 6.7-1.7 8.3-4 9-9z"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3.5 12.6V4.5a1 1 0 0 1 1-1h8.1l8 8-9.1 9.1z"/><circle cx="8.5" cy="8.5" r="1.4"/></symbol>
+  <symbol id="i-plane" viewBox="0 0 24 24"><path d="M12 2.8c.9 0 1.5.9 1.5 2.2v4.6l7 4.1v1.8l-7-2.1v4.1l2.2 1.7v1.5L12 20l-3.7.7v-1.5l2.2-1.7v-4.1l-7 2.1v-1.8l7-4.1V5c0-1.3.6-2.2 1.5-2.2z"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9l-4.5 3.5v-3.5H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 9.5h18M6.5 15h4"/></symbol>
+  <symbol id="i-bell-desk" viewBox="0 0 24 24"><path d="M5.5 17.5a6.5 6.5 0 0 1 13 0M12 11V8.5M10.5 8.5h3M3.5 17.5h17M5 20.5h14"/></symbol>
+  <symbol id="i-gem" viewBox="0 0 24 24"><path d="M6.5 4h11L21 9l-9 11L3 9z"/><path d="M3 9h18M9.5 4 12 9l2.5-5M12 9v11"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.9 5.5 3.9 9s-1.3 6.5-3.9 9c-2.6-2.5-3.9-5.5-3.9-9S9.4 5.5 12 3z"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+</svg>
 <a class="skip" href="#main">Skip to content</a>
 <div id="progress" aria-hidden="true"><b></b></div>
 <div id="aura" aria-hidden="true"></div>
@@ -924,7 +947,7 @@ html.light .device .glass{background:linear-gradient(160deg,rgba(255,248,235,.07
     <i class="sled" aria-hidden="true"></i>
   </div>
   <div class="nav-cta">
-    <button class="theme-toggle" id="themeBtn" aria-label="Switch to light mode" title="Light / dark">☀︎</button>
+    <button class="theme-toggle" id="themeBtn" aria-label="Switch to light mode" title="Light / dark"><svg class="i"><use href="#i-sun"/></svg></button>
     <a class="btn btn-ghost btn-sm" href="#membership">Concierge</a>
     <a class="btn btn-gold btn-sm magnetic" href="#reserve">Reserve</a>
     <button class="burger" id="burger" aria-label="Open menu" aria-expanded="false">
@@ -1026,15 +1049,15 @@ html.light .device .glass{background:linear-gradient(160deg,rgba(255,248,235,.07
     <h2 class="section-title rv">One app. <em>The whole service.</em></h2>
     <p class="section-sub rv rv-d1">Book a car, track it, message your chauffeur, settle without lifting a finger, and reach a concierge for everything else — all from one place, on any device.</p>
     <div class="bento">
-      <div class="cell feature glass tilt sheen rv"><div class="ico">✦</div><div class="big">Just say it.<br/><em>It's booked.</em></div><p>ApexAI turns a sentence — “S-Class to LHR T5 when BA284 lands” — into a confirmed ride at a fixed fare. It reads airports, flight numbers, times and multi-stop routes, day or night.</p></div>
-      <div class="cell glass rv rv-d1"><div class="ico">◎</div><h3>Live tracking</h3><p>Watch your chauffeur approach in real time — and share a live link so whoever's meeting you can too.</p></div>
-      <div class="cell glass rv rv-d2"><div class="ico">◈</div><h3>Fixed fares</h3><p>Quoted before you ride, inclusive of VAT. No surge, no meter, no surprises.</p></div>
-      <div class="cell glass rv"><div class="ico">✈</div><h3>Airport-ready</h3><p>Flight tracking, meet &amp; greet, and 60 minutes' complimentary wait after you land.</p></div>
-      <div class="cell glass rv rv-d1"><div class="ico">💬</div><h3>In-app chat</h3><p>Message your chauffeur directly — no numbers exchanged, no missed calls.</p></div>
-      <div class="cell feature glass cw2 tilt sheen rv rv-d2"><div class="ico">💳</div><div class="big">Step out. <em>It's paid.</em></div><p>Settle automatically with Apple Pay, Google Pay, a saved card or ApexCoin — or pay on a corporate account. A receipt lands in your trips, points on every pound.</p></div>
-      <div class="cell feature glass cw2 tilt sheen rv"><div class="ico">🎩</div><div class="big">A concierge for <em>everything else.</em></div><p>Eight desks beyond the car — travel, dining, events, shopping, home, wellness and gifting. Ask in one thread; three priced options come back.</p></div>
-      <div class="cell glass rv rv-d1"><div class="ico">◆</div><h3>Points &amp; status</h3><p>Earn on every journey and climb the status tiers as you ride.</p></div>
-      <div class="cell glass cw2 rv rv-d2"><div class="ico">◍</div><h3>Live in London, Dubai next</h3><p>One account for every journey across London — with Dubai coming soon. Your profile, preferences and payment travel with you — one account, every city.</p></div>
+      <div class="cell feature glass tilt sheen rv"><div class="ico"><svg class="i"><use href="#i-spark"/></svg></div><div class="big">Just say it.<br/><em>It's booked.</em></div><p>ApexAI turns a sentence — “S-Class to LHR T5 when BA284 lands” — into a confirmed ride at a fixed fare. It reads airports, flight numbers, times and multi-stop routes, day or night.</p></div>
+      <div class="cell glass rv rv-d1"><div class="ico"><svg class="i"><use href="#i-pin"/></svg></div><h3>Live tracking</h3><p>Watch your chauffeur approach in real time — and share a live link so whoever's meeting you can too.</p></div>
+      <div class="cell glass rv rv-d2"><div class="ico"><svg class="i"><use href="#i-tag"/></svg></div><h3>Fixed fares</h3><p>Quoted before you ride, inclusive of VAT. No surge, no meter, no surprises.</p></div>
+      <div class="cell glass rv"><div class="ico"><svg class="i"><use href="#i-plane"/></svg></div><h3>Airport-ready</h3><p>Flight tracking, meet &amp; greet, and 60 minutes' complimentary wait after you land.</p></div>
+      <div class="cell glass rv rv-d1"><div class="ico"><svg class="i"><use href="#i-chat"/></svg></div><h3>In-app chat</h3><p>Message your chauffeur directly — no numbers exchanged, no missed calls.</p></div>
+      <div class="cell feature glass cw2 tilt sheen rv rv-d2"><div class="ico"><svg class="i"><use href="#i-card"/></svg></div><div class="big">Step out. <em>It's paid.</em></div><p>Settle automatically with Apple Pay, Google Pay, a saved card or ApexCoin — or pay on a corporate account. A receipt lands in your trips, points on every pound.</p></div>
+      <div class="cell glass rv rv-d2"><div class="ico"><svg class="i"><use href="#i-gem"/></svg></div><h3>Points &amp; status</h3><p>Earn on every journey and climb the status tiers as you ride.</p></div>
+      <div class="cell feature glass cw2 tilt sheen rv"><div class="ico"><svg class="i"><use href="#i-bell-desk"/></svg></div><div class="big">A concierge for <em>everything else.</em></div><p>Eight desks beyond the car — travel, dining, events, shopping, home, wellness and gifting. Ask in one thread; three priced options come back.</p></div>
+      <div class="cell glass cw2 rv rv-d2"><div class="ico"><svg class="i"><use href="#i-globe"/></svg></div><h3>Live in London, Dubai next</h3><p>One account for every journey across London — with Dubai coming soon. Your profile, preferences and payment travel with you — one account, every city.</p></div>
     </div>
   </div>
 </section>
@@ -1048,8 +1071,8 @@ html.light .device .glass{background:linear-gradient(160deg,rgba(255,248,235,.07
     <p class="section-sub rv rv-d1">No manual, no learning curve. Here's exactly how ApexVIP will work, screen by screen — the app launches soon.</p>
 
     <div class="install">
-      <div class="plat glass rv"><div class="g">✦</div><div><h4>The app · Coming soon</h4><p>ApexVIP is in final polish with our founding members. It will install straight from the browser on iPhone and Android — no app store required.</p></div></div>
-      <div class="plat glass rv rv-d1"><div class="g">🔔</div><div><h4>Be first in line</h4><p><a href="#reserve" style="color:var(--gold)">Reserve your place</a> and your invitation arrives the day the app opens its doors.</p></div></div>
+      <div class="plat glass rv"><div class="g"><svg class="i"><use href="#i-phone"/></svg></div><div><h4>The app · Coming soon</h4><p>ApexVIP is in final polish with our founding members. It will install straight from the browser on iPhone and Android — no app store required.</p></div></div>
+      <div class="plat glass rv rv-d1"><div class="g"><svg class="i"><use href="#i-bell"/></svg></div><div><h4>Be first in line</h4><p><a href="#reserve" style="color:var(--gold)">Reserve your place</a> and your invitation arrives the day the app opens its doors.</p></div></div>
     </div>
 
     <div class="hscroll" id="appScroll">
@@ -1196,9 +1219,9 @@ html.light .device .glass{background:linear-gradient(160deg,rgba(255,248,235,.07
     <h2 class="section-title rv">London today.<br/><em>Dubai next.</em></h2>
     <p class="section-sub rv rv-d1">ApexVIP is live across London and every one of its airports. Dubai is coming soon — reserve now to be among the first when it opens.</p>
     <div class="city-grid">
-      <article class="city rv"><span class="flag">🇬🇧</span><h3>London <small>Now serving</small></h3><p>Every commercial terminal and the private fields — Heathrow, Gatwick, City, Luton, Stansted, plus Farnborough, Biggin Hill, RAF Northolt and Harrods Aviation.</p><div class="codes"><i>LHR</i><i>LGW</i><i>STN</i><i>LCY</i><i>LTN</i><i>FAB</i><i>BQH</i></div></article>
-      <article class="city rv rv-d1" style="opacity:.74"><span class="flag">🇦🇪</span><h3>Dubai <small>Coming soon</small></h3><p>The next city on the map. DXB, DWC and both VIP terminals — reserve early to ride from launch day.</p><div class="codes"><i>DXB</i><i>DWC</i><i>VIP</i></div></article>
-      <a class="city rv rv-d2" href="#reserve"><span class="flag">🌍</span><h3>Your city?</h3><p>We're expanding fast. Tell us where you need ApexVIP next and we'll bring the same standard to your kerb.</p><div class="codes"><i style="border-style:dashed">Register interest →</i></div></a>
+      <article class="city rv"><span class="flag" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><h3>London <small>Now serving</small></h3><p>Every commercial terminal and the private fields — Heathrow, Gatwick, City, Luton, Stansted, plus Farnborough, Biggin Hill, RAF Northolt and Harrods Aviation.</p><div class="codes"><i>LHR</i><i>LGW</i><i>STN</i><i>LCY</i><i>LTN</i><i>FAB</i><i>BQH</i></div></article>
+      <article class="city rv rv-d1" style="opacity:.74"><span class="flag" aria-hidden="true"><svg class="i"><use href="#i-pin"/></svg></span><h3>Dubai <small>Coming soon</small></h3><p>The next city on the map. DXB, DWC and both VIP terminals — reserve early to ride from launch day.</p><div class="codes"><i>DXB</i><i>DWC</i><i>VIP</i></div></article>
+      <a class="city rv rv-d2" href="#reserve"><span class="flag" aria-hidden="true"><svg class="i"><use href="#i-plus"/></svg></span><h3>Your city?</h3><p>We're expanding fast. Tell us where you need ApexVIP next and we'll bring the same standard to your kerb.</p><div class="codes"><i style="border-style:dashed">Register interest →</i></div></a>
     </div>
   </div>
 </section>
@@ -1464,7 +1487,7 @@ html.light .device .glass{background:linear-gradient(160deg,rgba(255,248,235,.07
   const themeMeta = document.querySelector('meta[name="theme-color"]');
   const paintTheme = () => {
     const light = document.documentElement.classList.contains('light');
-    if (themeBtn) { themeBtn.textContent = light ? '☾' : '☀︎'; themeBtn.setAttribute('aria-label', light ? 'Switch to dark mode' : 'Switch to light mode'); }
+    if (themeBtn) { themeBtn.innerHTML = '<svg class="i"><use href="#i-' + (light ? 'moon' : 'sun') + '"/></svg>'; themeBtn.setAttribute('aria-label', light ? 'Switch to dark mode' : 'Switch to light mode'); }
     if (themeMeta) themeMeta.setAttribute('content', light ? '#f6f3ee' : '#050403');
   };
   if (themeBtn) themeBtn.addEventListener('click', () => {
