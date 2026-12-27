@@ -15,7 +15,7 @@ const _q = new URL(import.meta.url).search;
 const { createFX, REFLECT_LAYER } = await import('./fx.js'+_q);
 const { buildStreet, hasStreet } = await import('./street.js'+_q);
 
-const BUILD = 'BUILD R101 — cinematic street';
+const BUILD = 'BUILD R102 — cinematic street';
 
 // ----------------------------------------------------------------------------
 //  Data (carried over from the previous version)
@@ -2603,6 +2603,7 @@ function startReplay(){
     if (window.GameMusic && window.GameMusic.stop) window.GameMusic.stop();
     stopRaceMusic();
     const pool=Object.keys(SOUNDTRACKS).filter(k=>SOUNDTRACKS[k].loop);
+    if (!pool.length){ synthMusic(); return; }
     const st=SOUNDTRACKS[pool[(Math.random()*pool.length)|0]];
     const loop=new Audio(st.loop); loop.loop=true; loop.volume=0.7;
     loop.play().catch(()=>{}); _raceAudio={intro:null, loop};
@@ -3857,6 +3858,7 @@ function startRace(){
 // ---- race soundtrack: the chosen soundtrack (intro once -> loop) ----
 let _raceAudio = { intro:null, loop:null };
 function appleActive(){ const st=SOUNDTRACKS[G.soundtrack]; return !!(st && st.apple && window.AppleMusic && window.AppleMusic.authorized); }
+function synthMusic(){ try{ if (window.GameMusic && window.__audioStarted){ window.GameMusic.start(); window.GameMusic.setMode('race'); } }catch(e){} }
 function startRaceMusic(){
   stopRaceMusic();
   if (window.GameMusic && window.GameMusic.stop){ try{ window.GameMusic.stop(); }catch(e){} }   // silence procedural menu music
@@ -3868,6 +3870,7 @@ function startRaceMusic(){
   }
   // the Apple card without a connected account falls back to the arcade theme
   const st = sel.apple ? SOUNDTRACKS.daytona : sel;
+  if (!st.loop){ synthMusic(); return; }
   try {
     const loop = new Audio(st.loop); loop.loop=true; loop.volume=0.75;
     if (st.intro){                       // intro once -> loop
@@ -4101,12 +4104,21 @@ function showEndScreen(win){
 //  Menu flow: title -> vehicle -> circuit -> soundtrack -> race
 // ----------------------------------------------------------------------------
 const SOUNDTRACKS = {
-  daytona: { name:'KING OF SPEED', icon:'🏁', desc:'The real Daytona USA arcade theme', loop:'./audio/king-of-speed.m4a' },
-  heat:    { name:'NEW DAWN FADES', icon:'🌘', desc:'Joy Division — your purchased copy', loop:'./audio/new-dawn-fades.m4a' },
-  buckrogers:{ name:'BUCK ROGERS', icon:'🚀', desc:'Feeder — your purchased copy', loop:'./audio/buck-rogers.m4a' },
-  topgun:  { name:'TOP GUN', icon:'✈️', desc:'Danger Zone — your purchased copy', loop:'./audio/danger-zone.m4a' },
+  daytona: { name:'KING OF SPEED', icon:'🏁', desc:'The arcade theme', own:true },
+  heat:    { name:'NEW DAWN FADES', icon:'🌘', desc:'Joy Division', own:true },
+  buckrogers:{ name:'BUCK ROGERS', icon:'🚀', desc:'Feeder', own:true },
+  topgun:  { name:'TOP GUN', icon:'✈️', desc:'Danger Zone', own:true },
   applemusic:{ name:'APPLE MUSIC', icon:'🍎', desc:'Stream from your library', apple:true },
 };
+// The songs are the player's own files: never shipped with the game, picked once per
+// device and kept in IndexedDB. Without one, the built-in synth music plays.
+const _songDB=()=>new Promise((ok,no)=>{ const r=indexedDB.open('apexgp',1); r.onupgradeneeded=()=>r.result.createObjectStore('songs'); r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error); });
+async function loadSongs(){ try{ const st=(await _songDB()).transaction('songs').objectStore('songs');
+  for (const k in SOUNDTRACKS) if (SOUNDTRACKS[k].own){ const r=st.get(k); r.onsuccess=()=>{ if (r.result) SOUNDTRACKS[k].loop=URL.createObjectURL(r.result); }; } }catch(e){} }
+function pickSong(k, done){ const i=document.createElement('input'); i.type='file'; i.accept='audio/*,.m4a,.mp3';
+  i.onchange=async()=>{ const f=i.files&&i.files[0]; if (!f) return; SOUNDTRACKS[k].loop=URL.createObjectURL(f); done();
+    try{ (await _songDB()).transaction('songs','readwrite').objectStore('songs').put(f,k); }catch(e){} }; i.click(); }
+loadSongs();
 let selApplePlaylist=null, selApplePlaylistName='';
 const VEH_ICON = ['🏎️','🏁','⚡','🛞','🗡️','🚐','🚘'];
 const CIR_ICON = ['🗽','🎡','🌆','🏜️','🎩','🍛'];
@@ -4241,7 +4253,7 @@ function showCircuitSelect(){
 
 function showSoundtrackSelect(){
   const keys=Object.keys(SOUNDTRACKS);
-  const items = keys.map(k=>({icon:SOUNDTRACKS[k].icon, name:SOUNDTRACKS[k].name, desc:SOUNDTRACKS[k].desc}));
+  const items = keys.map(k=>({icon:SOUNDTRACKS[k].icon, name:SOUNDTRACKS[k].name, desc:SOUNDTRACKS[k].desc+(SOUNDTRACKS[k].own?(SOUNDTRACKS[k].loop?' — ready':' — tap to add your file'):'')}));
   const selIdx = keys.indexOf(selSnd);
   const todIdx = TOD_ITEMS.findIndex(t=>t.key===selTod);
   const wxIdx  = WX_ITEMS.findIndex(t=>t.key===selWx);
@@ -4255,7 +4267,7 @@ function showSoundtrackSelect(){
       <button class="btn ghost" id="backBtn">◀ BACK</button>
       <button class="btn" id="goBtn">GREEN FLAG ▶</button>
     </div></div>`);
-  wireCards('data-snd', i=>{ selSnd=keys[i]; if (SOUNDTRACKS[selSnd].apple) showAppleMusic(); else showSoundtrackSelect(); });
+  wireCards('data-snd', i=>{ selSnd=keys[i]; if (SOUNDTRACKS[selSnd].apple) showAppleMusic(); else { showSoundtrackSelect(); if (!SOUNDTRACKS[selSnd].loop) pickSong(selSnd, ()=>{ if (document.querySelector('[data-snd]')) showSoundtrackSelect(); }); } });
   wireCards('data-tod', i=>{ selTod=TOD_ITEMS[i].key; showSoundtrackSelect(); });
   wireCards('data-wx',  i=>{ selWx=WX_ITEMS[i].key; showSoundtrackSelect(); });
   document.getElementById('backBtn').onclick = G.champ ? showVehicleSelect : showCircuitSelect;
