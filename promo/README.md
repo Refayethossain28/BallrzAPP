@@ -16,3 +16,9 @@ Landscape and square are centre-crops of the vertical master (real footage edge-
 
 ## TikTok / Reels cut
 `apexvip-tiktok.mp4` — 9:16 at TikTok-native **1080×1920**, scored, branding re-composited crisply at full res and kept clear of TikTok's caption/action-icon safe zones. ~23s.
+
+## V-Class audience cuts
+`social/apexvip-vclass-business.mp4` (26s, companies → apexvip.uk/business) and
+`social/apexvip-vclass-family.mp4` (28s, high-net-worth families → founding list).
+Both 1080×1920 with captions and an original synthesised score. Source and
+one-command rebuild: `social/vclass-src/build.sh`.

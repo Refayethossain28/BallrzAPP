@@ -1,0 +1,121 @@
+<!doctype html><meta charset="utf-8"><title>ApexVIP V-Class promo</title><link rel="stylesheet" href="fonts.css">
+<style>
+*{box-sizing:border-box;margin:0}body{background:#000;overflow:hidden}
+#s{position:relative;width:1080px;height:1920px;overflow:hidden;background:#050403;color:#f5f0e8;font-family:Inter,sans-serif}
+.sc{position:absolute;inset:0;overflow:hidden;visibility:hidden}
+.abs{position:absolute}.full{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cap{position:absolute;left:84px;right:84px;font-family:'Cormorant Garamond',serif;font-weight:500;font-size:112px;line-height:1.04;letter-spacing:-.012em;text-shadow:0 2px 40px rgba(0,0,0,.55),0 0 6px rgba(0,0,0,.25)}
+.cap span{display:inline-block;white-space:pre}.cap .g{color:#ecd9ae;font-style:italic}
+.sub{position:absolute;left:88px;right:88px;font-size:36px;line-height:1.45;font-weight:500;color:#f0e8da;text-shadow:0 1px 18px rgba(0,0,0,.7)}
+.rig{position:absolute;left:0;top:0;width:1594px;height:1196px;transform-origin:0 0}
+.rig>*{position:absolute;inset:0;width:1594px;height:1196px}
+.vig{position:absolute;inset:0;pointer-events:none}
+.rc{position:absolute;width:430px;padding:38px 34px 44px;background:#efe9dd;color:#2a2620;font-size:26px;box-shadow:0 30px 70px rgba(0,0,0,.6);line-height:1.5}
+.rc b{display:block;font-size:30px;font-weight:600;margin-bottom:14px}.rc p{display:flex;justify-content:space-between}.rc p.t{border-top:2px dashed #9d9484;margin-top:16px;padding-top:14px;font-weight:600;font-size:36px}
+.st{position:absolute;left:64px;width:952px;top:800px;background:#100d09;border:1px solid rgba(212,175,110,.38);border-radius:22px;padding:46px 50px 40px;box-shadow:0 40px 120px #000}
+.st h3{font:500 54px 'Cormorant Garamond';display:flex;justify-content:space-between;align-items:baseline}.st h3 i{font:400 26px Inter;color:#b9ad99}
+.st .r{display:grid;grid-template-columns:1fr 110px 240px;font-size:34px;padding:25px 0;border-top:1px solid rgba(255,248,235,.13);font-variant-numeric:tabular-nums}.st .r>*:nth-child(n+2){text-align:right}
+.st .h{font-size:26px;color:#b9ad99;border:0;padding:26px 0 16px}.st .tot{color:#ecd9ae;font-weight:600;font-size:40px}
+.wm{font-family:'Cormorant Garamond';font-weight:500;font-size:150px;letter-spacing:.03em;text-align:center;left:0;right:0}.wm em{color:#D4AF6E;font-style:normal}
+.btn{left:50%;transform:translateX(-50%);white-space:nowrap;background:#D4AF6E;color:#15100a;font-weight:600;font-size:40px;padding:30px 54px;border-radius:99px}
+</style>
+<div id="s"></div>
+<script>const CNT={van:101,jet:98};
+const S=document.getElementById('s'),q=new URLSearchParams(location.search).get('ad')||'business';
+const cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,t)=>a+(b-a)*t,p=(t,a,b)=>cl((t-a)/(b-a));
+const out=x=>1-Math.pow(1-x,4),io=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+const rnd=n=>{const x=Math.sin(n*127.1+11.7)*43758.5453;return x-Math.floor(x)};
+const el=(h,par)=>{const d=document.createElement('div');d.innerHTML=h.trim();const e=d.firstChild;par.appendChild(e);return e};
+const scenes=[];
+function scene(a,b,build,fade=0){const e=el('<div class="sc"></div>',S);const up=build(e);scenes.push({a,b,e,up,fade})}
+// caption: "word *gold*|line two"
+function cap(par,txt,top,at,end,o={}){const c=el(`<div class="cap" style="top:${top}px;${o.css||''}"></div>`,par);let ws=[];
+ txt.split('|').forEach(l=>{const d=el('<div></div>',c);let g=false;l.split(' ').forEach(w=>{let s=w.startsWith('*');if(s)g=true;let e=w.endsWith('*');const k=el(`<span class="${g?'g':''}">${w.replace(/\*/g,'')}&nbsp;</span>`,d);if(e)g=false;ws.push(k)})});
+ const st=o.step||.13;return t=>{const x=end?1-p(t,end-.25,end):1;ws.forEach((w,i)=>{const k=out(p(t,at+i*st,at+i*st+.6));w.style.opacity=k*x;w.style.transform=`translateY(${(1-k)*34}px)`;w.style.filter=k<1?`blur(${(1-k)*8}px)`:''})}}
+function sub(par,txt,top,at,css='',end){const c=el(`<div class="sub" style="top:${top}px;${css}">${txt}</div>`,par);return t=>{c.style.opacity=out(p(t,at,at+.7))*(end?1-p(t,end-.25,end):1)}}
+const all=f=>t=>f.forEach(x=>x(t));
+function clip(par,dir,n,shade){const i=imgs[dir].map(()=>0);const im=el('<img class="full">',par);el(`<div class="vig" style="background:${shade}"></div>`,par);
+ return(t,speed=30,z=0)=>{im.src=imgs[dir][Math.min(n-1,Math.floor(t*speed))].src;im.style.transform=`scale(${1.02+z})`}}
+const imgs={};
+const M='linear-gradient(#0000,#000 30%,#000 76%,#0000 98%)';
+// lit car rig. cam(t)->[scale,x,y] of car; ig = ignition time (null = lit)
+function car(par,cam,o={}){const m=o.nomask?'':`-webkit-mask-image:${M}`;
+ const bg=el(`<div class="rig"><img src="v.webp" style="${m}"></div>`,par),bgi=bg.firstChild;
+ const r=el('<div class="rig"></div>',par);
+ const base=el('<img src="car.webp">',r),lamp=el('<img src="car.webp" style="-webkit-mask-image:radial-gradient(260px 190px at 712px 668px,#000 20%,#0000),radial-gradient(150px 190px at 158px 668px,#000 20%,#0000)">',r),
+ hot=el('<img src="car.webp" style="filter:brightness(2.5) contrast(1.12)">',r);
+ const fx=el('<div style="mix-blend-mode:screen;background:radial-gradient(330px 240px at 668px 694px,#fff8e6cc,#ffe6b044 32%,#0000 72%),radial-gradient(210px 220px at 156px 692px,#fff8e6bb,#ffe6b03a 34%,#0000 72%),radial-gradient(1000px 8px at 668px 694px,#ffeec8dd,#0000),radial-gradient(520px 6px at 156px 692px,#ffeec8bb,#0000)"></div>',r);
+ return t=>{const[s,x,y,bs]=cam(t);r.style.transform=`translate(${x}px,${y}px) scale(${s})`;
+  // background scales less than the car about the tyre contact line => depth
+  const B=s*(bs||1),ax=800,ay=1020;bg.style.transform=`translate(${x+ax*(s-B)}px,${y+ay*(s-B)}px) scale(${B})`;
+  const ig=o.ig==null?1:p(t,o.ig,o.ig+.12)*(t<o.ig+.2&&t>o.ig+.12?.45:1),L=o.ig==null?1:io(p(t,o.ig+.35,o.ig+2.2));
+  const d=o.dim??1;bgi.style.filter=`brightness(${lerp(.1,.92,L)*d})`;base.style.filter=`brightness(${lerp(.17,1.08,L)*d})`;
+  lamp.style.opacity=ig*d;fx.style.opacity=ig*(o.ig==null?.42:lerp(1,.45,p(t,o.ig+.2,o.ig+2)))*d;
+  const k=o.sweep?p(t,...o.sweep):0,c=lerp(-25,125,io(k));hot.style.webkitMaskImage=`linear-gradient(112deg,#0000 ${c-13}%,#000 ${c}%,#0000 ${c+13}%)`;hot.style.opacity=o.sweep&&k>0&&k<1?.75:0}}
+// moving close-up of the V-Class glass with city lights passing
+function rolling(par,T){const bg=el('<div class="abs" style="inset:0;background:linear-gradient(#0a0d14,#14110f 55%,#070605)"></div>',par);
+ const N=26,b=[];for(let i=0;i<N;i++){const z=.4+rnd(i)*1.2,w=60*z+30,c=['#ffb867','#ffd9a0','#ff8d4a','#cfe0ff','#f5c06a'][i%5];b.push([el(`<div class="abs" style="width:${w}px;height:${w}px;border-radius:50%;background:${c};filter:blur(${7*z}px);opacity:${.28+.35*rnd(i+50)};top:${120+rnd(i+90)*760}px"></div>`,bg),z,rnd(i+30)*1700])}
+ const r=el('<div class="rig"></div>',par);const im=el('<img src="roll.webp" style="filter:brightness(1.12)">',r);
+ const g=el('<div style="mix-blend-mode:screen;-webkit-mask:url(car.webp) 0 0/1594px 1196px"></div>',r),st=[];
+ for(let i=0;i<9;i++){const c=i%3?'#ffcf94':'#cddcff';st.push([el(`<div class="abs" style="width:${90+90*rnd(i)}px;height:560px;top:240px;transform:skewX(-24deg);background:linear-gradient(90deg,#0000,${c},#0000);filter:blur(12px);-webkit-mask-image:linear-gradient(#000 0,#000 42%,#0004 52%,#0003 80%,#0000)"></div>`,g),i])}
+ return t=>{const s=lerp(1.5,1.62,t/T),x=lerp(-1190,-1330,t/T)+Math.sin(t*7)*.8,y=lerp(440,415,t/T)+Math.sin(t*11)*1.1;r.style.transform=`translate(${x}px,${y}px) scale(${s})`;
+  b.forEach(([e,z,o])=>{e.style.left=((o+t*330*z)%1700)-300+'px'});
+  st.forEach(([e,i])=>{const X=((i*260+t*620)%2340)+300;e.style.left=X+'px';e.style.opacity=.34*cl((X-500)/300)*cl((1700-X)/200)})}}
+function seats(par,T0,step){ // plan view, UK right-hand drive, front at top
+ const seat=(x,y,rear,id)=>{const f=rear?-1:1;return `<g id="${id}" transform="translate(${x},${y}) scale(1,${f})"><rect x="-52" y="-46" width="104" height="88" rx="20"/><rect x="-56" y="34" width="112" height="34" rx="16"/><rect x="-28" y="60" width="56" height="20" rx="10"/></g>`};
+ const s=el(`<svg class="abs" style="left:240px;top:560px" width="600" height="1040" viewBox="0 0 600 1040" fill="none" stroke="#D4AF6E" stroke-width="3">
+ <path class="o" pathLength="1" d="M300 14C410 14 486 36 506 110L522 230V930C522 990 494 1018 440 1022H160C106 1018 78 990 78 930V230L94 110C114 36 190 14 300 14Z"/>
+ <path class="o" pathLength="1" d="M112 214C180 172 420 172 488 214L466 288C400 262 200 262 134 288Z"/><path class="o" pathLength="1" d="M138 960C200 976 400 976 462 960"/>
+ <path class="o" pathLength="1" d="M78 262L34 274V304L80 300M522 262L566 274V304L520 300"/>
+ <g class="d" stroke="#8b8171">${seat(405,400,0,'dr')}<ellipse cx="405" cy="322" rx="46" ry="13"/></g>
+ ${seat(195,400,0,'p0')}${seat(170,600,1,'p1')}${seat(300,600,1,'p2')}${seat(430,600,1,'p3')}${seat(170,850,0,'p4')}${seat(300,850,0,'p5')}${seat(430,850,0,'p6')}</svg>`,par);
+ const O=[...s.querySelectorAll('.o')],P=[...Array(7)].map((_,i)=>s.querySelector('#p'+i)),D=s.querySelector('.d');
+ O.forEach(e=>e.setAttribute('stroke-dasharray','1 1'));
+ return t=>{O.forEach((e,i)=>e.setAttribute('stroke-dashoffset',1-io(p(t,i*.1,1.1+i*.1))));D.style.opacity=p(t,.5,1);
+  P.forEach((e,i)=>{const a=T0+i*step,k=out(p(t,a,a+.45));e.style.opacity=lerp(p(t,.5,1)*.35,1,k);e.setAttribute('fill',`rgba(212,175,110,${k*.92})`)});s.style.transform=`translateY(${lerp(24,-10,t/5)}px)`}}
+function endcard(par,o){const c=car(par,t=>[lerp(.70,.72,t/6),lerp(-25,-43,t/6),975,.985],{dim:.8});el('<div class="vig" style="background:linear-gradient(#050403 48%,#05040300 64%,#05040300)"></div>',par);
+ const w=el('<div class="abs wm" style="top:520px">Apex<em>VIP</em></div>',par),b=el(`<div class="abs btn" style="top:815px">${o.btn}</div>`,par);
+ const u=sub(par,o.url,705,1.3,'text-align:center;font-size:46px;color:#ecd9ae;font-weight:500'),n=sub(par,o.note,955,1.7,'text-align:center;font-size:32px;color:#e3dac9');
+ const h=cap(par,o.head,o.top||270,.1,null,{css:'text-align:center;font-size:'+(o.fs||104)+'px'});
+ return t=>{c(t);h(t);u(t);n(t);const k=out(p(t,.7,1.6));w.style.opacity=k;w.style.letterSpacing=lerp(.12,.03,k)+'em';const j=out(p(t,1.5,2.1));b.style.opacity=j;b.style.transform=`translateX(-50%) translateY(${(1-j)*30}px)`}}
+const TOPS='linear-gradient(#050403cc,#05040366 34%,#05040300 52%,#05040355)';
+const ADS={
+business(){
+ scene(0,2.4,e=>{const c=clip(e,'jet',CNT.jet,TOPS),k=cap(e,'Your client|flies at *6am.*',300,-1.4);return t=>{c(t,36,t*.012);k(t)}});
+ scene(2.4,4.8,e=>{const c=clip(e,'van',CNT.van,TOPS),k=cap(e,'Who’s *driving* them?',300,.05);return t=>{c(t,40,t*.012);k(t)}});
+ scene(4.8,7.2,e=>{el('<div class="abs" style="inset:0;background:radial-gradient(900px 900px at 50% 62%,#3a2c1c,#0c0907 75%)"></div>',e);
+  const D=[['Airport taxi','£92.40'],['Ride app','£31.75'],['Parking','£18.50'],['Ride app','£27.10'],['Taxi, no receipt','?'],['Ride app','£44.20']];
+  const R=D.map((d,i)=>el(`<div class="rc"><b>${d[0]}</b><p><span>Client</span><span>?</span></p><p><span>Cost code</span><span>?</span></p><p class="t"><span>Total</span><span>${d[1]}</span></p></div>`,e));
+  const k=cap(e,'And who’s chasing|the *receipts?*',300,.05);
+  return t=>{R.forEach((r,i)=>{const a=.05+i*.3,j=out(p(t,a,a+.55));const x=[90,540,300,60,570,330][i],y=[900,820,1010,1240,1190,1130][i],ro=[-9,7,-3,6,-8,3][i];r.style.opacity=p(t,a,a+.08);r.style.transform=`translate(${x}px,${lerp(y-500,y,j)}px) rotate(${lerp(ro*3,ro,j)}deg) scale(${lerp(1.5,1,j)})`});k(t)}});
+ scene(7.2,12,e=>{const c=car(e,t=>[lerp(.70,.735,out(t/4.8)),lerp(-25,-60,out(t/4.8)),lerp(840,815,out(t/4.8)),lerp(1,.965,t/4.8)],{ig:.3,sweep:[2.4,4.3]});
+  const k=cap(e,'Put it all on|*one account.*',300,1.2),u=sub(e,'ApexVIP for business · Mercedes-Benz V-Class',560,2.4);return all([c,k,u])});
+ scene(12,16.8,e=>{const c=car(e,t=>[1.15,lerp(-250,-330,t/4.8),740,.98],{dim:.22});
+  const rows=[['BOARD',6,1110],['CLIENT-VISITS',4,780],['ROADSHOW-Q1',2,900]];
+  const s=el(`<div class="st"><h3>Monthly statement<i>Example figures</i></h3><div class="r h"><span>Cost code</span><span>Trips</span><span>Total inc. VAT</span></div>${rows.map(r=>`<div class="r x"><span>${r[0]}</span><span>${r[1]}</span><span>£${r[2].toLocaleString('en-GB')}.00</span></div>`).join('')}<div class="r tot"><span>Total</span><span>12</span><span class="v"></span></div></div>`,e),X=[...s.querySelectorAll('.x')],V=s.querySelector('.v');
+  const a=cap(e,'Every trip carries|your *cost code.*',300,.05,2.4),b=cap(e,'Every month ends in|*one statement.*',300,2.4,null,{css:'font-size:108px'});
+  return t=>{c(t);a(t);b(t);const k=out(p(t,.1,.9));s.style.opacity=k;s.style.transform=`perspective(1800px) rotateX(${(1-k)*22}deg) translateY(${(1-k)*160-t*5}px)`;
+   X.forEach((r,i)=>{const j=out(p(t,.6+i*.6,1.1+i*.6));r.style.opacity=j;r.style.transform=`translateX(${(1-j)*-30}px)`});V.parentNode.style.opacity=p(t,2.3,2.6);V.textContent='£'+Math.round(2790*io(p(t,2.4,3.3))).toLocaleString('en-GB')+'.00'}});
+ scene(16.8,19.2,e=>{const r=rolling(e,2.4);el(`<div class="vig" style="background:${TOPS}"></div>`,e);const k=cap(e,'Up to *seven guests*|in one car.',300,.05);return t=>{r(t);k(t)}});
+ scene(19.2,21.6,e=>{const c=car(e,t=>[lerp(1.72,1.82,t/2.4),lerp(-610,-700,t/2.4),lerp(-30,-90,t/2.4),1],{nomask:1,sweep:[.2,2.2]});el(`<div class="vig" style="background:${TOPS}"></div>`,e);const k=cap(e,'See the fare|*before* you confirm.',300,.05);return all([c,k])});
+ scene(21.6,26.4,e=>endcard(e,{head:'Company travel,|*accounted for.*',btn:'Register your company',url:'apexvip.uk/business',note:'Registering companies now. Bookings open at launch.'}));
+ return 26.4},
+family(){
+ scene(0,3.334,e=>{const c=clip(e,'van',CNT.van,TOPS),k=cap(e,'Three generations.|*One car.*',300,-1.6,null,{step:.3});return t=>{c(t,31,t*.01);k(t)}});
+ scene(3.334,6.667,e=>{const c=car(e,t=>[lerp(.70,.735,out(t/3.4)),lerp(-25,-60,out(t/3.4)),lerp(835,815,t/3.4),lerp(1,.97,t/3.4)],{ig:-.25,sweep:[1.1,3.2]});const k=cap(e,'The Mercedes|*V-Class.*',300,.2,null,{step:.2}),u=sub(e,'Chauffeur-driven, across London',560,1.2);return all([c,k,u])});
+ scene(6.667,13.334,e=>{el('<div class="abs" style="inset:0;background:radial-gradient(800px 1000px at 50% 58%,#251b10,#070504 78%)"></div>',e);const s=seats(e,.834,.2778),a=cap(e,'Up to *seven* of you.',300,.1,3.0),b=cap(e,'Sitting *face to face.*',300,3.0,5.0,{css:'font-size:104px'}),c=cap(e,'Child seat? *Just ask.*',300,5.0,null,{css:'font-size:104px'});return all([s,a,b,c])});
+ scene(13.334,16.667,e=>{const c=clip(e,'jet',CNT.jet,TOPS),k=cap(e,'Front door to|*private terminal.*',300,.05,null),u=sub(e,'Farnborough · Biggin Hill<br>RAF Northolt · Harrods Aviation',560,1.0);return t=>{c(t,31,t*.01);k(t);u(t)}});
+ scene(16.667,20,e=>{const r=rolling(e,3.334);el(`<div class="vig" style="background:${TOPS}"></div>`,e);const k=cap(e,'For one journey,|or *the whole day.*',300,.05,null,{step:.17});return all([r,k])});
+ scene(20,23.334,e=>{const i=el('<img class="abs" src="bell.jpg" style="height:1920px;left:-730px;top:0;transform-origin:50% 60%">',e);el(`<div class="vig" style="background:linear-gradient(#050403e0,#050403a0 32%,#05040300 52%,#05040355)"></div>`,e);const k=cap(e,'And one concierge|for *everything else.*',300,.05,null,{step:.17});return t=>{i.style.transform=`scale(${lerp(1.0,1.06,t/3.334)})`;k(t)}});
+ scene(23.334,28.334,e=>endcard(e,{head:'*Arrive together.*',top:350,fs:128,btn:'Join the founding list',url:'apexvip.uk',note:'Bookings open when the app launches.'}));
+ return 28.334}};
+(async()=>{const load=s=>new Promise(r=>{const i=new Image();i.onload=()=>i.decode().then(()=>r(i));i.src=s});
+ const seq=(d,n)=>Promise.all([...Array(n)].map((_,i)=>load(`${d}/${String(i+1).padStart(3,'0')}.jpg`)));
+ imgs.van=await seq('van',CNT.van);imgs.jet=await seq('jet',CNT.jet);await Promise.all(['v.webp','car.webp','roll.webp','bell.jpg'].map(load));
+ window.DUR=ADS[q]();
+ const n=document.createElement('canvas');n.width=n.height=512;const x=n.getContext('2d'),d=x.createImageData(512,512);let sd=7;for(let i=0;i<d.data.length;i+=4){sd=(sd*16807)%2147483647;const v=sd%255;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255}x.putImageData(d,0,0);
+ const G=el(`<div class="abs" style="inset:0;background:url(${n.toDataURL()});opacity:.055;mix-blend-mode:overlay"></div>`,S),B=el('<div class="abs" style="inset:0;background:#050403"></div>',S);
+ window.seek=async t=>{const f=Math.round(t*30);scenes.forEach(s=>{const on=t>=s.a-1e-4&&t<s.b-1e-4;s.e.style.visibility=on?'visible':'hidden';if(on)s.up(t-s.a)});G.style.backgroundPosition=`${rnd(f)*512|0}px ${rnd(f+9)*512|0}px`;B.style.opacity=p(t,DUR-.5,DUR-.03);
+  await Promise.all([...document.querySelectorAll('.sc')].filter(e=>e.style.visibility=='visible').flatMap(e=>[...e.querySelectorAll('img')]).map(i=>i.decode().catch(()=>{})))};
+ await document.fonts.ready;await Promise.all([...document.fonts].map(f=>f.load()));await seek(0);window.READY=1})();
+</script>
