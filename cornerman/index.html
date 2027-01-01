@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#dde4e6">
+<meta name="description" content="A boxing coach that watches through your phone's camera, calls the combos and fixes your form.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cornerman">
+<title>Cornerman: boxing coach at home</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  @font-face{font-family:'Shoulders'; src:url(display-900.woff2) format('woff2'); font-weight:900; font-display:swap}
+  :root{
+    --canvas:#dde4e6; --mat:#eef2f3; --white:#fff; --rope:#b9c5c9; --ink:#14212c; --ink2:#4d5d68;
+    --lead:#1b4fa8; --rear:#c2242d; --tape:#ffd23e; --night:#0f1a23;
+    --disp:'Shoulders','Avenir Next Condensed','Arial Narrow',Impact,sans-serif;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0; background:var(--canvas); color:var(--ink); font:16px/1.45 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
+  button{font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:left}
+  :focus-visible{outline:3px solid var(--lead); outline-offset:2px}
+  h1,h2,h3,p,ul,ol{margin:0; padding:0} ul,ol{list-style:none}
+  h1{font:900 46px/.95 var(--disp); letter-spacing:-.005em; text-wrap:balance}
+  h2{font:900 26px/1 var(--disp)} h3{font-size:17px; font-weight:650; line-height:1.25}
+  .muted{color:var(--ink2)} .small{font-size:14px}
+  #app{max-width:560px; margin:0 auto; padding:calc(20px + env(safe-area-inset-top)) 20px calc(104px + env(safe-area-inset-bottom))}
+  section{margin-top:34px} section>h2{margin-bottom:12px}
+  .btn{display:block; width:100%; min-height:54px; padding:14px 20px; border-radius:8px; background:var(--ink); color:#fff; font-weight:650; font-size:17px; text-align:center}
+  .btn:active{transform:translateY(1px)} .btn.alt{background:transparent; color:var(--ink); box-shadow:inset 0 0 0 2px var(--ink)}
+  .btn.link{background:none; color:var(--lead); min-height:44px; padding:10px} .btn+.btn{margin-top:10px}
+  .btn[disabled]{opacity:.45}
+  .panel{background:var(--mat); border-radius:10px; padding:18px}
+  .row{display:flex; align-items:center; gap:14px} .grow{flex:1; min-width:0}
+
+  nav{position:fixed; z-index:5; left:0; right:0; bottom:0; background:var(--ink); padding-bottom:env(safe-area-inset-bottom)}
+  nav div{max-width:560px; margin:auto; display:flex}
+  nav button{flex:1; min-height:60px; text-align:center; color:#a9b8c1; font-weight:600; font-size:15px; border-top:4px solid transparent}
+  nav button[aria-current=page]{color:#fff; border-top-color:var(--rear)}
+
+  /* punches: blue = lead hand, red = rear hand, everywhere in the app */
+  .combo{display:flex; flex-wrap:wrap; gap:6px}
+  .p{display:inline-grid; place-items:center; min-width:40px; height:40px; padding:0 9px; border-radius:20px; color:#fff; font:900 24px/1 var(--disp); background:var(--lead); transition:opacity .15s}
+  .p.rear{background:var(--rear)} .p.def{background:var(--white); color:var(--ink); box-shadow:inset 0 0 0 2px var(--ink); font-size:18px}
+  .p.hit{opacity:.28}
+
+  .plan li{position:relative; display:flex; align-items:center; gap:14px; border-bottom:2px solid var(--rope)}
+  .plan button{display:flex; width:100%; gap:14px; align-items:center; padding:15px 0; min-height:64px}
+  .tick{flex:none; width:28px; height:28px; border-radius:50%; box-shadow:inset 0 0 0 2px var(--ink2); display:grid; place-items:center; color:#fff; font-size:16px}
+  .done .tick{background:var(--ink); box-shadow:none} .done h3{color:var(--ink2); font-weight:500}
+  .next h3{font-weight:800} .next .tick{box-shadow:inset 0 0 0 4px var(--rear)}
+
+  .modes{display:grid; gap:10px} .mode{display:flex; align-items:center; gap:14px; background:var(--mat); border-radius:10px; padding:10px 16px 10px 8px; width:100%}
+  .mode canvas{width:84px; height:96px; flex:none}
+  .lessons{display:grid; grid-template-columns:repeat(2,1fr); gap:10px}
+  .lesson{background:var(--mat); border-radius:10px; padding:6px 14px 14px; display:flex; flex-direction:column} .lesson canvas{width:100%; height:150px}
+
+  .seg{display:flex; background:var(--mat); border-radius:8px; padding:4px; gap:4px} .seg button{flex:1; min-height:44px; padding:6px 4px; border-radius:6px; text-align:center; font-weight:600; font-size:15px; line-height:1.15}
+  .seg button[aria-pressed=true]{background:var(--ink); color:#fff}
+  .field{margin-top:20px} .field>p:first-child{font-weight:650; margin-bottom:8px}
+
+  .week{display:flex; gap:8px; height:130px; align-items:flex-end} .week div{flex:1; text-align:center; font-size:13px; color:var(--ink2)}
+  .week i{display:block; background:var(--lead); border-radius:4px 4px 0 0; margin:4px 0 6px}
+  .meter{height:10px; border-radius:5px; background:var(--rope); overflow:hidden; margin-top:5px} .meter i{display:block; height:100%; background:var(--ink)}
+  .fig{width:100%; height:min(46vh,380px); display:block}
+  .points li{padding:12px 0; border-bottom:2px solid var(--rope)}
+  .big{font:900 120px/.8 var(--disp)}
+  .stat b{display:block; font:900 32px/1 var(--disp)}
+
+  /* the live round */
+  #ring{position:fixed; inset:0; z-index:20; background:var(--night); color:#fff; display:none; flex-direction:column; user-select:none; -webkit-user-select:none}
+  #ring.on{display:flex} #ring :focus-visible{outline-color:var(--tape)}
+  #ring video{position:absolute; width:2px; height:2px; opacity:0; pointer-events:none}
+  #stage{position:absolute; inset:0; width:100%; height:100%}
+  .top,.bottom{position:relative; z-index:1; padding:16px 20px; width:100%; max-width:720px; margin:0 auto}
+  .top{padding-top:calc(14px + env(safe-area-inset-top)); display:flex; align-items:flex-start; justify-content:space-between; text-shadow:0 1px 10px rgba(15,26,35,.8)}
+  #clock{font:900 76px/.85 var(--disp); font-variant-numeric:tabular-nums} #phase{font-weight:650}
+  .ctl{display:flex; gap:8px} .ctl button{min-width:48px; height:48px; padding:0 14px; border-radius:24px; background:rgba(70,90,104,.85); font-weight:600; text-align:center; font-size:15px}
+  .bottom{margin-top:auto; padding-bottom:calc(22px + env(safe-area-inset-bottom)); background:linear-gradient(transparent,rgba(15,26,35,.88) 38%)}
+  #cue{display:inline-block; background:var(--tape); color:var(--ink); font-weight:750; font-size:20px; line-height:1.2; padding:9px 13px; border-radius:4px; margin-bottom:12px} #cue:empty{display:none}
+  #call{min-height:70px; display:flex; align-items:center} #call .p{min-width:62px; height:62px; border-radius:31px; font-size:38px} #call .p.def{font-size:24px} #call h2{font-size:44px}
+  #sub{color:#cdd8de; min-height:24px}
+  .track{height:44px; position:relative; margin-top:6px} .track input{position:absolute; inset:0; width:100%; margin:0; accent-color:var(--tape); height:44px; background:transparent}
+  #ticks{height:16px; width:100%; display:block}
+  .moments{display:flex; gap:8px; overflow-x:auto; padding:8px 0} .moments button{flex:none; background:var(--tape); color:var(--ink); font-weight:600; font-size:14px; border-radius:4px; padding:10px 12px; min-height:44px}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+  @media (max-height:640px){#clock{font-size:56px}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav aria-label="Main"><div id="tabs"></div></nav>
+<div id="ring" role="dialog" aria-modal="true" aria-label="Round">
+  <video id="cam" playsinline muted></video>
+  <canvas id="stage"></canvas>
+  <div class="top"><div><div id="clock"></div><div id="phase"></div></div><div class="ctl" id="ctl"></div></div>
+  <div class="bottom" id="bottom"><div id="cue" aria-live="polite"></div><div id="call"></div><div id="sub"></div></div>
+</div>
+<script src="engine.js"></script>
+<script>
+'use strict';
+var E = CornermanEngine;
+var VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0';
+var MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+var $ = function (id) { return document.getElementById(id); };
+var app = $('app'), ring = $('ring'), stage = $('stage'), cam = $('cam');
+var tz = function () { return new Date().getTimezoneOffset(); };
+
+/* ---------------- saved state: this device only */
+var KEY = 'cornerman-v1';
+var db = { ready: false, stance: 'orthodox', level: 1, voice: true, calls: 'names', record: true, sessions: [], learned: [], done: {} };
+try { var saved = JSON.parse(localStorage.getItem(KEY) || '{}'); for (var k in saved) db[k] = saved[k]; } catch (e) {}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
+
+/* replays hold video, so they live in IndexedDB; only the last five are kept */
+function idb(mode, run) {
+  return new Promise(function (ok, no) {
+    var r = indexedDB.open('cornerman', 1);
+    r.onupgradeneeded = function () { r.result.createObjectStore('replays', { keyPath: 'id' }); };
+    r.onerror = function () { no(r.error); };
+    r.onsuccess = function () {
+      var tx = r.result.transaction('replays', mode), out = run(tx.objectStore('replays'));
+      tx.oncomplete = function () { r.result.close(); ok(out && out.result); };
+      tx.onerror = tx.onabort = function () { r.result.close(); no(tx.error); };
+    };
+  });
+}
+function keepReplay(rec) {
+  return idb('readonly', function (s) { return s.getAllKeys(); }).then(function (keys) {
+    return idb('readwrite', function (s) { keys.sort(function (a, b) { return a - b; }).slice(0, Math.max(0, keys.length - 4)).forEach(function (id) { s.delete(id); }); s.put(rec); });
+  });
+}
+
+/* ---------------- sound */
+var ac = null;
+function unlock() { // phones only allow sound that starts from a tap
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {}
+  if (db.voice && window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(' '));
+}
+function tone(freq, at, dur, vol, type) {
+  if (!ac) return; var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
+  o.type = type || 'sine'; o.frequency.value = freq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur);
+}
+function bell(n) { for (var i = 0; i < n; i++) [820, 1230, 2190].forEach(function (f, j) { tone(f, i * 0.32, 1.3, 0.22 / (j + 1)); }); }
+function say(text, urgent) {
+  if (!db.voice || !window.speechSynthesis) return;
+  if (urgent) speechSynthesis.cancel(); else if (speechSynthesis.speaking) return;
+  var u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; u.rate = 1.12; speechSynthesis.speak(u);
+}
+function callText(moves) {
+  return db.calls === 'numbers' ? moves.map(function (m) { return E.MOVES[m].defence ? E.MOVES[m].say : m.replace('b', ' body'); }).join(', ') : E.sayCombo(moves);
+}
+
+/* ---------------- drawing */
+function chips(moves, hit) {
+  return '<span class="combo">' + moves.map(function (m, i) {
+    var v = E.MOVES[m], t = v.defence ? v.name : m.replace('b', ' body');
+    return '<span class="p ' + (v.defence ? 'def' : v.hand) + (i < (hit || 0) ? ' hit' : '') + '" title="' + v.name + '">' + t + '</span>';
+  }).join('') + '</span>';
+}
+function fit(c) {
+  var d = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(c.clientWidth * d), h = Math.round(c.clientHeight * d);
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } return c.getContext('2d');
+}
+var LEADC = '#1b4fa8', REARC = '#c2242d', TAPE = '#ffd23e';
+/** The demo boxer: solid limbs, far side first. */
+function drawBoxer(g, box, world, stance, view, dark) {
+  var yaw = stance === 'southpaw' ? -view : view, L = E.project(world, yaw, box.w / box.h), u = box.h;
+  var X = function (p) { return box.x + p.x * box.w; }, Y = function (p) { return box.y + p.y * box.h; };
+  var skin = dark ? '#dfe8ec' : '#14212c', far = dark ? '#9fb0ba' : '#4d5d68';
+  var line = function (ids, w, c) { g.strokeStyle = c; g.lineWidth = w * u; g.lineCap = g.lineJoin = 'round'; g.beginPath(); ids.forEach(function (i, n) { n ? g.lineTo(X(L[i]), Y(L[i])) : g.moveTo(X(L[i]), Y(L[i])); }); g.stroke(); };
+  g.fillStyle = dark ? 'rgba(255,255,255,.10)' : 'rgba(20,33,44,.12)';
+  g.beginPath(); g.ellipse(box.x + box.w / 2, box.y + 0.91 * box.h, 0.25 * u, 0.028 * u, 0, 0, 7); g.fill();
+  var limbs = [{ z: L[14].z + L[16].z, f: function (c) { arm(12, 14, 16, c); } }, { z: L[13].z + L[15].z, f: function (c) { arm(11, 13, 15, c); } },
+    { z: L[26].z + L[28].z, f: function (c) { line([24, 26, 28, 32], 0.052, c); } }, { z: L[25].z + L[27].z, f: function (c) { line([23, 25, 27, 31], 0.052, c); } }];
+  function arm(a, b, c, col) {
+    line([a, b, c], 0.042, col);
+    g.fillStyle = ((c === 15) === (stance === 'orthodox')) ? LEADC : REARC; g.strokeStyle = dark ? '#0f1a23' : '#eef2f3'; g.lineWidth = 0.008 * u;
+    g.beginPath(); g.arc(X(L[c]), Y(L[c]), 0.038 * u, 0, 7); g.fill(); g.stroke();
+  }
+  limbs.sort(function (a, b) { return b.z - a.z; });
+  limbs.slice(0, 2).forEach(function (l) { l.f(far); });
+  g.fillStyle = g.strokeStyle = skin; g.lineWidth = 0.05 * u; g.lineJoin = 'round'; g.beginPath();
+  [11, 12, 24, 23].forEach(function (i, n) { n ? g.lineTo(X(L[i]), Y(L[i])) : g.moveTo(X(L[i]), Y(L[i])); }); g.closePath(); g.fill(); g.stroke();
+  g.beginPath(); g.arc((X(L[7]) + X(L[8]) + X(L[0])) / 3, (Y(L[7]) + Y(L[8])) / 2 - 0.018 * u, 0.052 * u, 0, 7); g.fill();
+  limbs.slice(2).forEach(function (l) { l.f(skin); });
+}
+/** Your movement traced over the camera picture. `bad` turns the lines to tape yellow. */
+function drawTrace(g, box, img, stance, bad) {
+  var X = function (i) { return box.x + (1 - img[i].x) * box.w; }, Y = function (i) { return box.y + img[i].y * box.h; };
+  var lead = stance === 'southpaw' ? 12 : 11;
+  g.lineCap = 'round';
+  E.BONES.forEach(function (b) {
+    if (!img[b[0]] || !img[b[1]] || img[b[0]].visibility < 0.4 || img[b[1]].visibility < 0.4) return;
+    var armBone = b[0] >= 11 && b[1] <= 16 && b[1] - b[0] === 2, isLead = (b[0] % 2) === (lead % 2);
+    g.strokeStyle = bad ? TAPE : armBone ? (isLead ? '#5c93f2' : '#ff5a62') : '#fff'; g.lineWidth = Math.max(3, box.h * 0.007);
+    g.beginPath(); g.moveTo(X(b[0]), Y(b[0])); g.lineTo(X(b[1]), Y(b[1])); g.stroke();
+  });
+  [15, 16].forEach(function (i) { if (!img[i] || img[i].visibility < 0.4) return; g.fillStyle = (i % 2) === (lead % 2) ? LEADC : REARC; g.strokeStyle = '#fff'; g.beginPath(); g.arc(X(i), Y(i), box.h * 0.018, 0, 7); g.fill(); g.stroke(); });
+}
+function contain(W, H, w, h) { var s = Math.min(W / w, H / h); return { x: (W - w * s) / 2, y: (H - h * s) / 2, w: w * s, h: h * s }; }
+
+/* animated figures on the page currently showing */
+var figs = [], still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches === true;
+function figure(id, moves, view, live) { var c = $(id); if (c) figs.push({ c: c, moves: moves, view: view, live: live, drawn: false }); }
+function paintFigs(now) {
+  requestAnimationFrame(paintFigs);
+  if (ring.classList.contains('on')) return;
+  figs.forEach(function (f) {
+    var moving = f.live && !still; if (f.drawn && !moving) return;
+    var g = fit(f.c), loop = E.comboMs(f.moves, 420), t = moving ? (now * 0.72) % loop : E.KEYS[f.moves[0]].strike;
+    g.clearRect(0, 0, f.c.width, f.c.height);
+    drawBoxer(g, { x: 0, y: 0, w: f.c.width, h: f.c.height }, E.comboPose(f.moves, t, db.stance, 420).lm, db.stance, f.view, false); f.drawn = true;
+  });
+}
+
+/* ---------------- screens */
+var tab = 'today', TABS = { today: 'Today', train: 'Train', learn: 'Learn', log: 'Progress' };
+function show(html, after) { figs = []; app.innerHTML = html; window.scrollTo(0, 0); if (after) after(); }
+function go(t) { tab = t; $('tabs').innerHTML = db.ready ? Object.keys(TABS).map(function (k) { return '<button data-go="' + k + '"' + (k === t ? ' aria-current="page"' : '') + '>' + TABS[k] + '</button>'; }).join('') : ''; ({ today: today, train: train, learn: learn, log: log })[t](); }
+function seg(name, val, opts) { return '<div class="seg" role="group">' + opts.map(function (o) { return '<button data-set="' + name + '" data-val="' + o[0] + '" aria-pressed="' + (String(o[0]) === String(val)) + '">' + o[1] + '</button>'; }).join('') + '</div>'; }
+function mins(ms) { return Math.max(1, Math.round(ms / 60000)) + ' min'; }
+function info() { return E.summary(db.sessions, Date.now(), tz()); }
+function plan() {
+  var key = E.dayKey(Date.now(), tz());
+  // Fix today's plan on first look, so finishing a round doesn't reshuffle it underneath you.
+  if (!db.plan || db.plan.day !== key || db.plan.level !== db.level) { db.plan = E.dailyPlan({ now: Date.now(), tz: tz(), level: db.level, learned: db.learned, focus: info().focus }); db.plan.level = db.level; db.done = {}; save(); }
+  return db.plan;
+}
+function welcome() {
+  show('<canvas class="fig" id="f0"></canvas><h1>A coach in your corner</h1><p style="margin-top:12px">Prop your phone up, step back, and box. Cornerman watches through the camera, calls the combos, and tells you what to fix.</p>' +
+    '<div class="field"><p>Which foot do you put forward?</p>' + seg('stance', db.stance, [['orthodox', 'Left (orthodox)'], ['southpaw', 'Right (southpaw)']]) + '<p class="small muted" style="margin-top:8px">Right-handed people usually put the left foot forward.</p></div>' +
+    '<div class="field"><p>How much have you boxed?</p>' + seg('level', db.level, E.LEVELS.map(function (l, i) { return [i + 1, l]; })) + '</div>' +
+    '<p class="small muted field">Video is analysed and stored on this phone only. Stop if you feel pain or get dizzy, and check with a doctor first if you have a heart condition or injury.</p>' +
+    '<button class="btn field" data-act="ready">Get started</button>', function () { figure('f0', ['1', '2', '3'], 48, true); });
+}
+function today() {
+  if (!db.ready) return welcome();
+  var p = plan(), s = info(), left = p.steps.filter(function (x) { return !db.done[x.id]; }), next = left[0];
+  var day = new Date().toLocaleDateString('en-GB', { weekday: 'long' });
+  show('<div class="row"><h1 class="grow">' + (next ? day + '’s work' : 'Done for ' + day) + '</h1>' + (s.streak > 1 ? '<div class="stat" style="text-align:right"><b>' + s.streak + '</b><span class="small">days running</span></div>' : '') + '</div>' +
+    '<p class="muted" style="margin-top:10px">' + (next ? mins(left.reduce(function (a, x) { return a + x.ms; }, 0)) + ' to go' + (p.steps[2].focus ? '. Working on: ' + E.FAULTS[p.steps[2].focus].name.toLowerCase() + '.' : '.') : 'Rest up, or pick a round from Train.') + '</p>' +
+    '<section style="margin-top:20px"><ol class="plan">' + p.steps.map(function (x, i) {
+      var d = db.done[x.id]; return '<li class="' + (d ? 'done' : x === next ? 'next' : '') + '"><button data-step="' + i + '"><span class="tick">' + (d ? '✓' : '') + '</span><span class="grow"><h3>' + x.name + '</h3><span class="small muted">' + x.detail + ', ' + mins(x.ms) + '</span></span>' + (x.combos ? chips(x.combos[0]) : '') + (d ? '<span class="small muted">Done</span>' : '') + '</button></li>'; }).join('') + '</ol></section>' +
+    (next ? '<button class="btn" style="margin-top:22px" data-step="' + p.steps.indexOf(next) + '">Next: ' + next.name + '</button>' : '') +
+    (db.sessions.length ? '' : '<button class="btn link" data-act="demo">Watch a demo round first</button>'));
+}
+function train() {
+  var m = E.MODES, ids = Object.keys(m), pose = { callouts: ['2'], repeat: ['3'], beat: ['1'], defence: ['SL'], free: ['6'] };
+  show('<h1>Pick a round</h1><section style="margin-top:20px"><div class="modes">' + ids.map(function (k) { return '<button class="mode" data-mode="' + k + '"><canvas id="m-' + k + '"></canvas><span class="grow"><h2>' + m[k].name + '</h2><span class="small muted">' + m[k].line + '</span></span></button>'; }).join('') + '</div></section>' +
+    '<section><h2>The count</h2><p class="muted">Blue is your front hand, red is your back hand.</p><ul class="points">' + ['1', '2', '3', '4', '5', '6'].map(function (c) { return '<li class="row">' + chips([c]) + '<span class="grow">' + E.MOVES[c].name + '</span></li>'; }).join('') + '</ul></section>' +
+    '<button class="btn alt" style="margin-top:24px" data-act="demo">Watch a demo round</button>', function () { ids.forEach(function (k) { figure('m-' + k, pose[k], 48); }); });
+}
+var setup = { rounds: 3, min: 2, bpm: 90, source: 'camera' }, pending = null;
+function prep(cfg) {
+  pending = cfg; var fixed = cfg.fixed;
+  show('<button class="btn link" style="width:auto;padding-left:0" data-go="' + tab + '">Back</button><h1>' + cfg.title + '</h1><p class="muted" style="margin-top:8px">' + E.MODES[cfg.mode].line + '</p>' +
+    (cfg.combos ? '<div class="field" style="display:grid;gap:10px">' + cfg.combos.map(function (c) { return chips(c); }).join('') + '</div>' : '') +
+    (cfg.focus ? '<p class="panel field"><b>' + E.FAULTS[cfg.focus].name + '.</b> ' + E.FAULTS[cfg.focus].fix + '</p>' : '') +
+    (fixed ? '<p class="field">' + cfg.rounds + (cfg.rounds > 1 ? ' rounds' : ' round') + ' of ' + mins(cfg.roundMs) + '</p>' :
+      '<div class="field"><p>Rounds</p>' + seg('rounds', setup.rounds, [1, 2, 3, 4, 6].map(function (n) { return [n, n]; })) + '</div><div class="field"><p>Minutes each</p>' + seg('min', setup.min, [1, 2, 3].map(function (n) { return [n, n]; })) + '</div>') +
+    (cfg.mode === 'beat' ? '<div class="field"><p>Speed</p>' + seg('bpm', setup.bpm, [[70, 'Slow'], [90, 'Steady'], [110, 'Quick'], [130, 'Fast']]) + '</div>' : '') +
+    '<div class="field"><p>Coaching</p>' + seg('source', setup.source, [['camera', 'Watch my form'], ['none', 'Calls only, no camera']]) + '</div>' +
+    '<p class="small muted field">' + (setup.source === 'camera' ? 'Stand the phone upright at about waist height, two to three metres away, facing you. Good light helps.' : 'You get the bell, the clock and the calls. No form feedback or score.') + '</p>' +
+    '<button class="btn field" data-act="fight">' + (setup.source === 'camera' ? 'Set up camera' : 'Start') + '</button>');
+}
+function learn() {
+  show('<h1>Learn the craft</h1>' + E.COURSES.map(function (c) { return '<section><h2>' + c.name + '</h2><div class="lessons">' + c.lessons.map(function (l) { return '<button class="lesson" data-lesson="' + l.id + '"><canvas id="l-' + l.id + '"></canvas><h3>' + l.name + '</h3><span class="small muted">' + (db.learned.indexOf(l.id) >= 0 ? 'Learned' : l.try.length + ' drills') + '</span></button>'; }).join('') + '</div></section>'; }).join(''),
+    function () { E.COURSES.forEach(function (c) { c.lessons.forEach(function (l) { figure('l-' + l.id, [l.figure[l.figure.length > 2 ? 1 : 0]], 48); }); }); });
+}
+function lesson(id, step) {
+  var l = E.lessonById(id);
+  show('<button class="btn link" style="width:auto;padding-left:0" data-go="' + tab + '">Back</button><h1>' + l.name + '</h1><canvas class="fig" id="f0"></canvas><div class="seg" role="group"><button data-view="48" aria-pressed="true">From the side</button><button data-view="0" aria-pressed="false">From the front</button></div>' +
+    '<ol class="points" style="margin-top:14px">' + l.points.map(function (p) { return '<li>' + p + '</li>'; }).join('') + '</ol><section><h2>Practise</h2><div style="display:grid;gap:10px">' + l.try.map(function (c) { return chips(c); }).join('') + '</div></section>' +
+    '<button class="btn" style="margin-top:22px" data-practise="' + id + '">Practise for a round</button><button class="btn alt" data-learned="' + id + '">' + 'Mark as learned</button>', function () { figure('f0', l.figure, 48, true); });
+  lessonStep = step || null;
+}
+var lessonStep = null;
+function log() {
+  var s = info(), max = Math.max.apply(null, s.week.map(function (d) { return d.ms; }).concat([60000])), top = E.topFaults(s.faults, 3), sc = s.scores.slice(-12);
+  var total = s.week.reduce(function (a, d) { return a + d.ms; }, 0);
+  var dn = function (i) { return new Date(Date.now() - (6 - i) * E.DAY).toLocaleDateString('en-GB', { weekday: 'short' }); };
+  show('<h1>Progress</h1>' + (db.sessions.length ? '<section style="margin-top:20px"><div class="row stat"><div class="grow"><b>' + s.punches.toLocaleString() + '</b>punches</div><div class="grow"><b>' + Math.round(total / 60000) + '</b>min this week</div><div class="grow"><b>' + s.streak + '</b>day streak</div></div></section>' +
+      '<section><h2>This week</h2><div class="week">' + s.week.map(function (d, i) { return '<div>' + (d.ms ? Math.max(1, Math.round(d.ms / 60000)) : '') + '<i style="height:' + Math.round(84 * d.ms / max) + 'px"></i>' + dn(i) + '</div>'; }).join('') + '</div><p class="small muted">Minutes of rounds</p></section>' +
+      (sc.length > 1 ? '<section><h2>Form score</h2>' + spark(sc) + '</section>' : '') +
+      (top.length ? '<section><h2>Work on</h2><ul class="points">' + top.map(function (f) { return '<li><h3>' + E.FAULTS[f].name + '</h3><p class="small muted">' + E.FAULTS[f].fix + '</p><button class="btn link" style="width:auto;padding-left:0" data-fix="' + f + '">Drill this</button></li>'; }).join('') + '</ul></section>' : '') +
+      '<section><h2>Sessions</h2><ul class="plan">' + db.sessions.slice(-20).reverse().map(function (x) { return '<li><button data-session="' + x.ts + '"><span class="grow"><h3>' + x.title + '</h3><span class="small muted">' + new Date(x.ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + mins(x.ms) + (x.punches ? ', ' + x.punches + ' punches' : '') + '</span></span>' + (x.score === null ? '' : '<h2>' + x.score + '</h2>') + '</button></li>'; }).join('') + '</ul></section>'
+    : '<p class="muted" style="margin:12px 0 22px">Your scores, punches and replays show up here after your first round.</p><button class="btn" data-go="today">Go to today’s work</button>') +
+    '<section><h2>Settings</h2><div class="field"><p>Stance</p>' + seg('stance', db.stance, [['orthodox', 'Orthodox'], ['southpaw', 'Southpaw']]) + '</div><div class="field"><p>Experience</p>' + seg('level', db.level, E.LEVELS.map(function (l, i) { return [i + 1, l]; })) + '</div>' +
+    '<div class="field"><p>Coach’s voice</p>' + seg('voice', db.voice, [[true, 'On'], [false, 'Off']]) + '</div><div class="field"><p>Call punches by</p>' + seg('calls', db.calls, [['names', 'Name'], ['numbers', 'Number']]) + '</div>' +
+    '<div class="field"><p>Save video for replays</p>' + seg('record', db.record, [[true, 'On'], [false, 'Off']]) + '<p class="small muted" style="margin-top:8px">The last five sessions are kept on this phone. Nothing is uploaded.</p></div><button class="btn link" style="color:var(--rear);margin-top:16px" data-act="wipe">Delete all my data</button></section>');
+}
+function spark(a) {
+  var W = 320, H = 110, x = function (i) { return 12 + i * (W - 44) / (a.length - 1); }, y = function (v) { return 10 + (100 - v) * 0.9; }, n = a.length - 1;
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Form scores, latest ' + a[n].score + ' out of 100" style="width:100%"><path d="M12 10H308M12 55H308M12 100H308" stroke="#b9c5c9"/><polyline fill="none" stroke="#1b4fa8" stroke-width="3" stroke-linejoin="round" points="' + a.map(function (s, i) { return x(i) + ',' + y(s.score); }).join(' ') + '"/>' +
+    a.map(function (s, i) { return '<circle cx="' + x(i) + '" cy="' + y(s.score) + '" r="4" fill="#1b4fa8"><title>' + s.score + '</title></circle>'; }).join('') + '<text x="' + (x(n) + 8) + '" y="' + (y(a[n].score) + 5) + '" font-size="15" font-weight="700" fill="#14212c">' + a[n].score + '</text></svg><p class="small muted">Out of 100. Last ' + a.length + ' scored sessions.</p>';
+}
+var PART = { technique: 'Punch technique', guard: 'Guard held', stance: 'Stance', drill: 'Calls answered' };
+function result(s, fresh) {
+  var top = E.topFaults(s.faults || {}, 3), demo = s.source === 'demo', cs = Object.keys(s.counts || {}).sort();
+  show((fresh ? '' : '<button class="btn link" style="width:auto;padding-left:0" data-go="log">Back</button>') + '<h1>' + (demo ? 'How a scored round looks' : s.title) + '</h1>' + (demo ? '<p class="muted" style="margin-top:8px">This was the demo boxer, so it isn’t saved.</p>' : '') +
+    (s.score === null ? '<p style="margin-top:14px">' + (s.source === 'none' ? mins(s.ms) + ' of work logged. Turn the camera on next time to get a score and form notes.' : 'No punches were picked up, so there’s no score. Check that your whole body is in view and the room is well lit.') + '</p>' :
+      '<div class="row" style="margin-top:24px;align-items:flex-end"><div class="big">' + s.score + '</div><p class="grow muted">out of 100<br>' + s.punches + ' punches in ' + mins(s.ms) + '</p></div><section>' + s.parts.map(function (p) { return '<div style="margin-bottom:14px"><div class="row"><span class="grow">' + PART[p.id] + '</span><b>' + p.value + '</b></div><div class="meter"><i style="width:' + p.value + '%"></i></div></div>'; }).join('') + '</section>') +
+    (top.length ? '<section><h2>What to fix</h2><ul class="points">' + top.map(function (f) { return '<li><h3>' + E.FAULTS[f].name + ' <span class="muted" style="font-weight:400">' + s.faults[f] + (s.faults[f] === 1 ? ' time' : ' times') + '</span></h3><p class="small muted">' + E.FAULTS[f].fix + '</p></li>'; }).join('') + '</ul></section>' : '') +
+    (cs.length ? '<section><h2>Punches thrown</h2><ul class="points">' + cs.map(function (c) { return '<li class="row">' + chips([c]) + '<span class="grow">' + E.MOVES[c].name + '</span><b>' + s.counts[c] + '</b></li>'; }).join('') + '</ul></section>' : '') +
+    '<div style="margin-top:24px"><div id="rp"></div>' + (top.length && !demo ? '<button class="btn alt" data-fix="' + top[0] + '">Drill: ' + E.FAULTS[top[0]].name.toLowerCase() + '</button>' : '') + (fresh ? '<button class="btn ' + (demo ? '' : 'alt') + '" data-go="today">' + (demo ? 'Try it yourself' : 'Back to today') + '</button>' : '') + '</div>');
+  var ready = function (r) { if (r && $('rp')) { lastReplay = r; $('rp').innerHTML = '<button class="btn" data-act="replay">Watch the replay</button>'; $('rp').style.marginBottom = '10px'; } };
+  if (fresh && lastReplay) ready(lastReplay); else if (s.source === 'camera') idb('readonly', function (o) { return o.get(s.ts); }).then(ready).catch(function () {});
+}
+var lastReplay = null;
+
+/* ---------------- pose tracking (MediaPipe, runs on the device) */
+var pose = null, posing = null;
+function loadPose() {
+  if (pose) return Promise.resolve(pose); if (posing) return posing;
+  posing = import(VISION + '/vision_bundle.mjs').then(function (v) {
+    return v.FilesetResolver.forVisionTasks(VISION + '/wasm').then(function (files) {
+      var make = function (d) { return v.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: d }, runningMode: 'VIDEO', numPoses: 1 }); };
+      return make('GPU').catch(function () { return make('CPU'); });
+    });
+  }).then(function (p) { pose = p; return p; }, function (e) { posing = null; throw e; });
+  return posing;
+}
+
+/* ---------------- the round */
+var R = null, lock = null, raf = 0;
+function controls(list) { $('ctl').innerHTML = list.map(function (c) { return '<button data-act="' + c[0] + '">' + c[1] + '</button>'; }).join(''); }
+function text(id, v) { var n = $(id); if (n.textContent !== v) n.textContent = v; }
+function html(id, v) { if (R['h_' + id] !== v) { R['h_' + id] = v; $(id).innerHTML = v; } }
+function openRing() {
+  ring.classList.add('on'); document.body.style.overflow = 'hidden';
+  $('bottom').innerHTML = '<div id="cue" aria-live="polite"></div><div id="call"></div><div id="sub"></div>'; text('clock', ''); text('phase', '');
+  if (navigator.wakeLock && navigator.wakeLock.request) navigator.wakeLock.request('screen').then(function (l) { if (R || P) lock = l; else l.release(); }).catch(function () {});
+}
+function closeRing() {
+  ring.classList.remove('on'); document.body.style.overflow = ''; cancelAnimationFrame(raf);
+  if (lock) { lock.release(); lock = null; } if (window.speechSynthesis) speechSynthesis.cancel();
+}
+function start(cfg) {
+  lastReplay = null; lastVideo = -1;
+  R = { cfg: cfg, phase: 'setup', t: 0, last: performance.now(), round: 0, paused: false, okMs: 0, cueUntil: 0, all: { ms: 0, guardMs: 0, guardBad: 0, legMs: 0, legBad: 0, punches: [], defence: [], faults: {} }, drill: { hit: 0, total: 0 }, rounds: [], img: null, seed: 's' + Date.now() };
+  openRing(); controls([['quit', 'Cancel']]);
+  raf = requestAnimationFrame(tick);
+  if (cfg.source !== 'camera') return begin('count');
+  text('phase', 'Getting the camera ready');
+  var mine = R;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return camFail('This browser can’t use the camera here. It needs a secure (https) page.');
+  navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } }).then(function (st) {
+    if (R !== mine) { st.getTracks().forEach(function (t) { t.stop(); }); return; }
+    R.stream = st; cam.srcObject = st; cam.play().catch(function () {});
+    html('sub', 'Loading the coach. The first time takes a little longer.');
+    return loadPose().then(function () { if (R !== mine) return; mine.seeing = true; controls([['skipcheck', 'Start anyway'], ['quit', 'Cancel']]); }, function () { if (R === mine) camFail('The form coach couldn’t load. Check your connection and try again.'); });
+  }, function (e) { if (R === mine) camFail(e && e.name === 'NotAllowedError' ? 'Camera access is off. Allow it for this page in your browser’s settings, then try again.' : 'No camera was found.'); });
+}
+function camFail(msg) { R.failed = true; text('phase', ''); html('call', ''); html('sub', '<p style="font-size:18px;color:#fff;margin-bottom:16px">' + msg + '</p><button class="btn" style="background:#fff;color:#14212c" data-act="nocam">Carry on without the camera</button>'); }
+function stopStream() { if (R && R.stream) R.stream.getTracks().forEach(function (t) { t.stop(); }); cam.srcObject = null; }
+
+function begin(phase) {
+  var c = R.cfg; R.phase = phase; R.t = 0; R.cue = ''; html('cue', ''); html('call', ''); html('sub', '');
+  controls([['pause', 'Pause'], ['quit', 'End']]);
+  if (phase === 'count') { R.beep = 0; say(c.source === 'demo' ? 'Watch this' : 'Get ready', true); }
+  if (phase === 'work') {
+    R.round++; R.ended = false; bell(1); R.coach = E.createCoach(); R.i = 0; R.cur = null; R.beatN = -1; R.grade = '';
+    R.tracker = c.source === 'none' ? null : E.createTracker({ stance: db.stance });
+    var o = { level: db.level, ms: c.roundMs, seed: R.seed + R.round, combos: c.combos, bpm: c.bpm || setup.bpm, demo: c.mode === 'repeat' };
+    R.plan = c.mode === 'free' ? [] : c.mode === 'beat' ? E.beatPlan(o) : c.mode === 'defence' ? E.defencePlan(o) : E.calloutPlan(o);
+    R.bpm = o.bpm; R.log = { ms: 0, frames: [], events: [], blob: null, aspect: 0.6 };
+    if (c.source !== 'none') R.rounds.push(R.log);
+    if (c.source === 'camera' && db.record && window.MediaRecorder) record(R.log);
+  }
+  if (phase === 'rest') { bell(2); say('Rest. ' + restNote(), true); }
+}
+function restNote() { var f = E.topFaults(R.tracker ? R.tracker.stats.faults : {}, 1)[0]; return f ? 'Next round: ' + E.FAULTS[f].cue : 'Breathe.'; }
+function record(into) {
+  try {
+    var type = ['video/mp4', 'video/webm;codecs=vp8', 'video/webm'].filter(function (m) { return MediaRecorder.isTypeSupported(m); })[0];
+    var rec = new MediaRecorder(R.stream, { mimeType: type, videoBitsPerSecond: 1500000 }), parts = [];
+    rec.ondataavailable = function (e) { if (e.data.size) parts.push(e.data); };
+    into.stopped = new Promise(function (ok) { rec.onstop = function () { into.blob = new Blob(parts, { type: rec.mimeType }); ok(); }; });
+    rec.start(1000); R.rec = rec;
+  } catch (e) { R.rec = null; }
+}
+function endWork() {
+  var c = R.cfg; R.ended = true;
+  if (R.rec) { if (R.rec.state !== 'inactive') R.rec.stop(); R.rec = null; }
+  R.workMs = (R.workMs || 0) + R.t; R.log.ms = R.t;
+  if (R.tracker) {
+    if (R.cur) settle();
+    if (c.mode === 'beat') R.plan.forEach(function (b) { if (b.t < R.t - 400) { R.drill.total++; if (b.hit) R.drill.hit += b.hit.grade === 'on' ? (b.hit.right ? 1 : 0.7) : 0.5; } });
+    var s = R.tracker.stats, a = R.all;
+    ['ms', 'guardMs', 'guardBad', 'legMs', 'legBad'].forEach(function (k) { a[k] += s[k]; });
+    a.punches = a.punches.concat(s.punches); a.defence = a.defence.concat(s.defence); for (var f in s.faults) a.faults[f] = (a.faults[f] || 0) + s.faults[f];
+  }
+}
+function finish() {
+  if (R.phase === 'work' && !R.ended) endWork();
+  var r = R, c = r.cfg, ms = r.workMs || 0; stopStream(); closeRing(); R = null;
+  if (ms < 5000) return go(tab); // nothing worth keeping
+  var sc = E.roundScore(r.all, r.drill);
+  var s = { ts: Date.now(), title: c.title, mode: c.mode, source: c.source, ms: Math.round(ms), rounds: r.round, punches: r.all.punches.length, counts: E.countPunches(r.all.punches), faults: r.all.faults, score: sc.score, parts: sc.parts };
+  bell(3);
+  if (c.source !== 'demo') { db.sessions.push(s); db.sessions = db.sessions.slice(-400); var did = ms >= c.rounds * c.roundMs / 2; if (c.step && did) db.done[c.step] = 1; if (c.lesson && did && db.learned.indexOf(c.lesson) < 0) db.learned.push(c.lesson); save(); }
+  if (c.source === 'none') return result(s, true);
+  Promise.all(r.rounds.map(function (x) { return x.stopped; })).then(function () {
+    lastReplay = { id: s.ts, stance: db.stance, rounds: r.rounds.filter(function (x) { return x.frames.length; }).map(function (x) { return { ms: x.ms, frames: x.frames, events: x.events, blob: x.blob, aspect: x.aspect }; }) };
+    if (!lastReplay.rounds.length) lastReplay = null;
+    else if (c.source === 'camera') keepReplay(lastReplay).catch(function () {}); // storage full: the replay still works until you leave
+    result(s, true);
+  });
+}
+
+/* keep only what the replay needs: joints, 3 decimals */
+var KEEPJ = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 31, 32];
+function pack(img) { var o = []; KEEPJ.forEach(function (i) { o.push(Math.round(img[i].x * 1000), Math.round(img[i].y * 1000), img[i].visibility === undefined || img[i].visibility > 0.5 ? 1 : 0); }); return o; }
+function unpack(a) { var img = []; KEEPJ.forEach(function (i, n) { img[i] = { x: a[n * 3] / 1000, y: a[n * 3 + 1] / 1000, visibility: a[n * 3 + 2] }; }); return img; }
+
+function settle() { // close the current callout and count it
+  if (!R.cur) return; if (R.tracker && R.cur.m) { var r = R.cur.m.result(); R.drill.total += r.total; R.drill.hit += r.hit; } R.cur = null;
+}
+function happened(events) {
+  events.forEach(function (ev) {
+    R.log.events.push(ev.type === 'punch' ? { t: Math.round(ev.t), type: 'punch', code: ev.code, hand: ev.hand } : { t: Math.round(ev.t), type: ev.type, id: ev.id || ev.code });
+    if (ev.type === 'punch') { R.hitFlash = ev; }
+    if (ev.type !== 'fault') {
+      if (R.cfg.mode === 'beat' && ev.type === 'punch') { var b = E.judgeBeat(R.plan, ev.code, ev.t, R.cfg.source === 'camera' ? 110 : 0); R.grade = b ? { on: 'On the beat', early: 'Early', late: 'Late' }[b.hit.grade] : 'Off the beat'; }
+      else if (R.cur && R.t > R.cur.c.t + 300) R.cur.m.push(ev.code);
+    }
+    var cue = R.coach.consider(ev, R.t); if (!cue) return;
+    var line = cue === 'praise' ? E.pick(E.PRAISE, R.seed + Math.round(R.t)) : E.FAULTS[cue].cue;
+    R.cue = line; R.cueUntil = R.t + 2800; R.cueBad = cue !== 'praise';
+    // while a combo is being called, the yellow cue shows but the voice waits its turn
+    if (!R.cur || R.t > R.cur.c.goAt) say(line, false);
+  });
+}
+/** The demo boxer answers the calls, and lets the guard slip now and then so there is something to correct. */
+function demoPose() {
+  var t = R.t, c = R.cur && R.cur.c, lm = null;
+  if (R.phase === 'work' && c && t >= c.goAt) lm = E.comboPose(c.moves, t - c.goAt, db.stance, 150).lm;
+  if (!lm) lm = E.comboPose(['guard'], t % 1400, db.stance, 0).lm;
+  if (R.phase === 'work' && t % 15000 > 9000 && !(c && t >= c.goAt)) { var w = db.stance === 'southpaw' ? 15 : 16, k = Math.min(1, (t % 15000 - 9000) / 500); lm[w].y = lm[w].y + k * 0.30; lm[w - 2].y += k * 0.06; }
+  return lm;
+}
+var lastVideo = -1;
+function see(now) {
+  var c = R.cfg, world = null, img = null;
+  if (c.source === 'camera') {
+    if (!R.seeing || cam.readyState < 2 || cam.currentTime === lastVideo) return;
+    lastVideo = cam.currentTime;
+    var r; try { r = pose.detectForVideo(cam, now); } catch (e) { return; }
+    if (r.landmarks[0]) { img = r.landmarks[0]; world = r.worldLandmarks[0]; }
+    R.img = img;
+  } else if (c.source === 'demo') {
+    if (now - (R.seen || 0) < 30) return; R.seen = now; world = demoPose(); R.world = world; R.img = img = E.project(world, 0, 0.6);
+  } else return;
+  if (R.phase === 'work' && world) {
+    if (c.source === 'camera') R.log.aspect = cam.videoWidth / cam.videoHeight;
+    happened(R.tracker.push(R.t, world)); R.log.frames.push([Math.round(R.t), pack(img)]);
+  }
+}
+function tick(now) {
+  if (!R) return; raf = requestAnimationFrame(tick);
+  var dt = Math.min(250, now - R.last), c = R.cfg; R.last = now;
+  if (!R.paused) { R.t += dt; see(now); flow(dt); }
+  if (R) paint(now);
+}
+function flow(dt) {
+  var c = R.cfg, t = R.t;
+  if (R.phase === 'setup') {
+    if (R.failed || !R.seeing) return;
+    var f = E.framing(R.img); R.okMs = f.ok ? R.okMs + dt : 0; text('phase', 'Find your spot'); html('sub', ''); html('call', '<h2>' + f.tip + '</h2>');
+    if (R.tip !== f.tip && t - (R.tipAt || 0) > 3500) { R.tip = f.tip; R.tipAt = t; say(f.tip, true); }
+    if (R.okMs > 1500) begin('count'); return;
+  }
+  if (R.phase === 'count') {
+    var left = Math.ceil((3000 - t) / 1000); text('clock', String(Math.max(1, left))); text('phase', c.title);
+    if (R.beep !== left && left > 0) { R.beep = left; tone(660, 0, 0.12, 0.2); }
+    if (t > 3000) begin('work'); return;
+  }
+  if (R.phase === 'rest') {
+    text('clock', E.clock(c.restMs - t)); text('phase', 'Rest. Round ' + (R.round + 1) + ' of ' + c.rounds + ' next'); html('call', '<h2>' + restNote() + '</h2>');
+    if (t >= c.restMs) begin('work'); return;
+  }
+  // work
+  text('clock', E.clock(c.roundMs - t)); text('phase', c.rounds > 1 ? 'Round ' + R.round + ' of ' + c.rounds : c.title);
+  if (!R.ten && c.roundMs - t < 10000 && c.roundMs > 30000) { R.ten = R.round; tone(900, 0, 0.08, 0.25, 'square'); tone(900, 0.16, 0.08, 0.25, 'square'); }
+  if (t >= c.roundMs) { endWork(); R.ten = 0; if (R.round >= c.rounds) return finish(); return begin('rest'); }
+  html('cue', R.cue && t < R.cueUntil ? R.cue : '');
+  var n = R.tracker ? R.tracker.stats.punches.length : 0, last = R.hitFlash && R.tracker && R.tracker.stats.punches.length ? E.MOVES[R.hitFlash.code].name : '';
+  var tally = R.tracker ? n + (n === 1 ? ' punch' : ' punches') + (last ? '. Last: ' + last.toLowerCase() : '') : '';
+  if (c.mode === 'beat') {
+    var step = 60000 / R.bpm, beat = Math.floor(t / step);
+    if (beat !== R.beatN) { R.beatN = beat; tone(beat % 4 ? 420 : 620, 0, 0.07, 0.3, 'triangle'); }
+    while (R.i < R.plan.length && R.plan[R.i].t < t - step * 0.5) R.i++;
+    var b = R.plan[R.i]; if (b) { var bar = R.plan.filter(function (x) { return x.bar === b.bar; }), at = bar.filter(function (x) { return x.t < t - step * 0.5; }).length; html('call', chips(bar.map(function (x) { return x.code; }), at)); if (R.barSaid !== b.bar) { R.barSaid = b.bar; } }
+    html('sub', (R.grade ? R.grade + '. ' : '') + tally); return;
+  }
+  if (c.mode === 'free') { html('call', R.tracker ? '<h2>' + n + '</h2>' : '<h2>Keep moving</h2>'); html('sub', R.tracker ? 'punches' + (last ? '. Last: ' + last.toLowerCase() : '') : ''); return; }
+  if (R.cur && t > R.cur.c.end) settle();
+  if (!R.cur && R.i < R.plan.length && t >= R.plan[R.i].t) { var p = R.plan[R.i++]; R.cur = { c: p, m: E.createMatcher(p.moves) }; say(callText(p.moves), true); }
+  if (R.cur) {
+    var cc = R.cur.c, goNow = t >= cc.goAt, hit = R.cur.m.result().hit;
+    html('call', R.cur.m.done() ? '<h2>Landed</h2>' : chips(cc.moves, hit));
+    html('sub', c.mode === 'repeat' ? (goNow ? 'Your turn. ' + tally : 'Watch') : tally);
+    if (goNow && !R.cur.went) { R.cur.went = true; if (c.mode === 'repeat') tone(1046, 0, 0.18, 0.25); }
+  } else { html('call', '<h2>Hands up</h2>'); html('sub', tally); }
+}
+function paint(now) {
+  var g = fit(stage), W = stage.width, H = stage.height, c = R.cfg, bad = R.phase === 'work' && R.cueBad && R.t < R.cueUntil;
+  g.fillStyle = '#0f1a23'; g.fillRect(0, 0, W, H);
+  if (c.source === 'camera' && cam.videoWidth) {
+    var box = contain(W, H, cam.videoWidth, cam.videoHeight);
+    g.save(); g.translate(box.x + box.w, box.y); g.scale(-1, 1); g.drawImage(cam, 0, 0, box.w, box.h); g.restore();
+    if (R.img) drawTrace(g, box, R.img, db.stance, bad);
+  }
+  var cur = R.cur && R.cur.c, full = { x: 0, y: H * 0.14, w: W, h: H * 0.66 };
+  if (c.source === 'demo' && R.world) {
+    if (c.mode === 'repeat' && cur && R.t < cur.goAt) drawBoxer(g, full, E.comboPose(cur.moves, R.t - cur.t - 300, db.stance, 120).lm, db.stance, 48, true);
+    else { drawBoxer(g, full, R.world, db.stance, 30, true); if (bad) { g.strokeStyle = TAPE; g.lineWidth = H * 0.006; g.strokeRect(W * 0.03, full.y, W * 0.94, full.h); } }
+  } else if (c.source === 'none') {
+    var moves = cur ? cur.moves : ['guard'], t0 = cur ? (c.mode === 'repeat' ? cur.t + 300 : cur.goAt) : R.t - (R.t % 1400);
+    if (c.mode === 'beat' && R.phase === 'work' && R.plan[R.i]) { moves = [R.plan[R.i].code]; t0 = R.plan[R.i].t - E.KEYS[moves[0]].strike; }
+    drawBoxer(g, full, E.comboPose(moves, R.t - t0, db.stance, 120).lm, db.stance, 48, true);
+  } else if (c.mode === 'repeat' && cur && R.t < cur.goAt) { // the coach demonstrates in an inset, you stay in view
+    var iw = Math.min(W * 0.46, H * 0.3), ib = { x: W - iw - W * 0.04, y: H * 0.16, w: iw, h: iw * 1.25 };
+    g.fillStyle = 'rgba(15,26,35,.88)'; g.fillRect(ib.x, ib.y, ib.w, ib.h); drawBoxer(g, ib, E.comboPose(cur.moves, R.t - cur.t - 300, db.stance, 120).lm, db.stance, 48, true);
+  }
+  if (R.paused) { g.fillStyle = 'rgba(15,26,35,.6)'; g.fillRect(0, 0, W, H); }
+}
+function pause(on) {
+  if (!R || R.paused === on || R.phase === 'setup') return; R.paused = on; R.last = performance.now();
+  if (R.rec) try { on ? R.rec.pause() : R.rec.resume(); } catch (e) {}
+  if (on) { if (window.speechSynthesis) speechSynthesis.cancel(); text('phase', 'Paused'); }
+  controls([['pause', on ? 'Resume' : 'Pause'], ['quit', 'End']]);
+}
+document.addEventListener('visibilitychange', function () { if (document.hidden) { pause(true); guidedPause(true); } });
+
+/* ---------------- warm-up and stretch */
+var G = null;
+function startGuided(step) {
+  G = { step: step, i: -1, left: 0, last: performance.now(), paused: false }; openRing(); controls([['gpause', 'Pause'], ['gskip', 'Skip'], ['gquit', 'End']]); nextGuided(); raf = requestAnimationFrame(tickGuided);
+}
+function nextGuided() {
+  G.i++; var it = G.step.items[G.i];
+  if (!it) { var st = G.step; G = null; closeRing(); db.done[st.id] = 1; save(); bell(2); return go('today'); }
+  G.left = it.ms; $('call').innerHTML = '<h2>' + it.name + '</h2>'; $('sub').textContent = it.note; tone(700, 0, 0.3, 0.2); say(it.name + '. ' + it.note, true); text('phase', G.step.name + ', ' + (G.i + 1) + ' of ' + G.step.items.length);
+}
+function guidedPause(on) { if (!G) return; G.paused = on; controls([['gpause', on ? 'Resume' : 'Pause'], ['gskip', 'Skip'], ['gquit', 'End']]); }
+function tickGuided(now) {
+  if (!G) return; raf = requestAnimationFrame(tickGuided); var dt = Math.min(250, now - G.last); G.last = now; if (!G.paused) G.left -= dt;
+  text('clock', E.clock(G.left));
+  var g = fit(stage), W = stage.width, H = stage.height, k = Math.max(0, G.left / G.step.items[G.i].ms), r = Math.min(W, H) * 0.3;
+  g.fillStyle = '#0f1a23'; g.fillRect(0, 0, W, H); g.lineWidth = r * 0.13; g.lineCap = 'butt'; g.strokeStyle = '#233442'; g.beginPath(); g.arc(W / 2, H * 0.46, r, 0, 7); g.stroke();
+  g.strokeStyle = G.step.id === 'stretch' ? '#5c93f2' : '#ff5a62'; g.beginPath(); g.arc(W / 2, H * 0.46, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); g.stroke();
+  if (G.left <= 0) nextGuided();
+}
+
+/* ---------------- replay: the video with your movement drawn on it */
+var P = null;
+function replay(rep, n) {
+  if (P) closeReplay(); var r = rep.rounds[n || 0];
+  P = { rep: rep, r: r, t: 0, playing: true, rate: 1, trace: true, last: performance.now(), video: false }; openRing();
+  controls([['rclose', 'Close']]);
+  var faults = r.events.filter(function (e) { return e.type === 'fault'; });
+  $('bottom').innerHTML = '<div id="cue"></div>' + (rep.rounds.length > 1 ? '<div class="ctl" style="margin-bottom:6px">' + rep.rounds.map(function (_, i) { return '<button data-rround="' + i + '"' + (i === (n || 0) ? ' style="background:#fff;color:#14212c"' : '') + '>Round ' + (i + 1) + '</button>'; }).join('') + '</div>' : '') +
+    '<canvas id="ticks" aria-hidden="true"></canvas><div class="track"><input id="seek" type="range" min="0" max="' + Math.round(r.ms) + '" value="0" aria-label="Position in round"></div><div class="ctl"><button data-act="rplay" id="rplay">Pause</button><button data-act="rslow" id="rslow">Half speed</button><button data-act="rtrace" id="rtrace">Hide lines</button></div>' +
+    (faults.length ? '<div class="moments">' + faults.slice(0, 40).map(function (e) { return '<button data-seek="' + Math.max(0, e.t - 1000) + '">' + E.clock(e.t) + ' ' + E.FAULTS[e.id].name + '</button>'; }).join('') + '</div>' : '');
+  $('seek').oninput = function () { seek(+this.value); };
+  if (r.blob) { P.url = URL.createObjectURL(r.blob); cam.srcObject = null; cam.src = P.url; cam.onloadeddata = function () { if (P) { P.video = true; seek(P.t); if (P.playing) cam.play().catch(function () {}); } }; cam.load(); }
+  raf = requestAnimationFrame(tickReplay);
+}
+function seek(t) { P.t = t; if (P.video) cam.currentTime = t / 1000; }
+function closeReplay() { if (P.url) { cam.pause(); cam.onloadeddata = null; cam.removeAttribute('src'); cam.load(); URL.revokeObjectURL(P.url); } P = null; closeRing(); }
+function setPlay(on) { P.playing = on; if (on && P.t >= P.r.ms - 60) seek(0); if (P.video) on ? cam.play().catch(function () {}) : cam.pause(); text('rplay', on ? 'Pause' : 'Play'); }
+function tickReplay(now) {
+  if (!P) return; raf = requestAnimationFrame(tickReplay); var r = P.r, dt = Math.min(250, now - P.last); P.last = now;
+  if (P.video) { cam.playbackRate = P.rate; if (!cam.seeking) P.t = cam.currentTime * 1000; if (cam.ended && P.playing) setPlay(false); }
+  else if (P.playing && !r.blob) { P.t += dt * P.rate; if (P.t >= r.ms) { P.t = r.ms; setPlay(false); } }
+  var lo = 0, hi = r.frames.length - 1; while (lo < hi) { var m = (lo + hi + 1) >> 1; if (r.frames[m][0] <= P.t) lo = m; else hi = m - 1; }
+  var g = fit(stage), W = stage.width, H = stage.height, box = contain(W, H, r.aspect, 1), fault = r.events.filter(function (e) { return e.type === 'fault' && P.t >= e.t - 200 && P.t < e.t + 1600; })[0];
+  g.fillStyle = '#0f1a23'; g.fillRect(0, 0, W, H);
+  if (P.video) { g.save(); g.translate(box.x + box.w, box.y); g.scale(-1, 1); g.drawImage(cam, 0, 0, box.w, box.h); g.restore(); }
+  var f = r.frames[lo]; if (f && P.trace && Math.abs(f[0] - P.t) < 400) drawTrace(g, box, unpack(f[1]), P.rep.stance, !!fault);
+  var c = $('cue').textContent, want = fault ? E.FAULTS[fault.id].cue : ''; if (c !== want) $('cue').textContent = want;
+  text('clock', E.clock(P.t)); var hit = r.events.filter(function (e) { return e.type !== 'fault' && e.t <= P.t && P.t - e.t < 700; }).pop(); text('phase', hit ? E.MOVES[hit.code || hit.id].name : '');
+  if (document.activeElement !== $('seek') || P.playing) $('seek').value = P.t;
+  var k = $('ticks'), q = fit(k); q.clearRect(0, 0, k.width, k.height);
+  r.events.forEach(function (e) { q.fillStyle = e.type === 'fault' ? TAPE : e.type === 'defence' ? '#fff' : e.hand === 'lead' ? '#5c93f2' : '#ff5a62'; q.fillRect(e.t / r.ms * (k.width - 4), e.type === 'fault' ? 0 : k.height * 0.35, 4, k.height); });
+}
+
+/* ---------------- taps */
+function config(extra) { var c = { title: E.MODES[extra.mode].name, rounds: setup.rounds, roundMs: setup.min * E.MINUTE, restMs: 45000, source: setup.source, bpm: setup.bpm }; for (var k in extra) c[k] = extra[k]; return c; }
+var ACTS = {
+  ready: function () { db.ready = true; save(); go('today'); },
+  demo: function () { start({ title: 'Demo round', mode: 'callouts', rounds: 1, roundMs: 45000, restMs: 0, source: 'demo', combos: E.combosFor(2).map(function (c) { return c.moves; }) }); },
+  fight: function () { var c = pending; start(config(c.fixed ? c : { mode: c.mode, title: c.title, combos: c.combos, focus: c.focus, lesson: c.lesson, step: c.step })); },
+  nocam: function () { var c = R.cfg; stopStream(); c.source = 'none'; start(c); },
+  skipcheck: function () { begin('count'); },
+  pause: function () { pause(!R.paused); },
+  quit: function () { if (R.phase === 'setup' || R.phase === 'count' && !R.round) { stopStream(); closeRing(); R = null; } else finish(); },
+  gpause: function () { guidedPause(!G.paused); }, gskip: function () { nextGuided(); }, gquit: function () { G = null; closeRing(); },
+  replay: function () { replay(lastReplay, 0); }, rclose: function () { closeReplay(); }, rplay: function () { setPlay(!P.playing); },
+  rslow: function () { P.rate = P.rate === 1 ? 0.5 : 1; text('rslow', P.rate === 1 ? 'Half speed' : 'Full speed'); }, rtrace: function () { P.trace = !P.trace; text('rtrace', P.trace ? 'Hide lines' : 'Show lines'); },
+  wipe: function () { if (!confirm('Delete every session, score and replay on this phone? This can’t be undone.')) return; try { localStorage.removeItem(KEY); indexedDB.deleteDatabase('cornerman'); } catch (e) {} location.reload(); }
+};
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('button'); if (!b) return; var d = b.dataset; unlock();
+  if (d.act) return ACTS[d.act]();
+  if (d.go) return go(d.go);
+  if (d.mode) return prep({ mode: d.mode, title: E.MODES[d.mode].name });
+  if (d.fix) return prep({ mode: 'repeat', title: E.FAULTS[d.fix].name, combos: [E.FAULTS[d.fix].drill], focus: d.fix, fixed: true, rounds: 1, roundMs: 2 * E.MINUTE });
+  if (d.lesson) return lesson(d.lesson);
+  if (d.view) { figs[0].view = +d.view; figs[0].drawn = false; b.parentNode.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); }); return; }
+  if (d.learned) { if (db.learned.indexOf(d.learned) < 0) db.learned.push(d.learned); if (lessonStep) db.done[lessonStep] = 1; save(); return go(tab); }
+  if (d.practise) { var l = E.lessonById(d.practise); return prep({ mode: 'repeat', title: l.name, combos: l.try, lesson: l.id, step: lessonStep, fixed: true, rounds: 1, roundMs: 2 * E.MINUTE }); }
+  if (d.session) { var s = db.sessions.filter(function (x) { return x.ts === +d.session; })[0]; return s && result(s, false); }
+  if (d.rround) return replay(P.rep, +d.rround);
+  if (d.seek) { seek(+d.seek); return setPlay(true); }
+  if (d.step) { var st = plan().steps[+d.step]; if (st.kind === 'guided') return startGuided(st); if (st.kind === 'lesson') return lesson(st.lesson, st.id); return prep({ mode: st.mode, title: st.name, combos: st.combos, focus: st.focus, step: st.id, fixed: true, rounds: st.rounds, roundMs: st.roundMs }); }
+  if (d.set) {
+    var v = d.val === 'true' ? true : d.val === 'false' ? false : isNaN(+d.val) ? d.val : +d.val, y = window.scrollY;
+    if (d.set in setup) { setup[d.set] = v; prep(pending); } else { db[d.set] = v; save(); db.ready ? go(tab) : welcome(); }
+    window.scrollTo(0, y);
+  }
+});
+if (navigator.serviceWorker && navigator.serviceWorker.register && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+go('today'); requestAnimationFrame(paintFigs);
+</script>
+</body>
+</html>
