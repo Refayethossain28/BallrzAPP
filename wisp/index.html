@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wisp motion sensor</title>
+<meta name="claude:search" content="A home motion dashboard that senses people through Wi-Fi signals instead of cameras. Shows a 3D wireframe room with a moving skeleton figure, presence, breathing, heart rate and signal tiles, sample scenes such as walking, fall and sleep, an away alarm, and setup steps for an ESP32 board. Dark observatory look. Also called Wi-Fi sensing, CSI dashboard, through-wall motion detector.">
+<meta name="description" content="See movement at home from Wi-Fi signals alone. No cameras. Works with a cheap ESP32 board, or sample data.">
+<meta name="theme-color" content="#04090d">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Wisp">
+<style>
+  :root { --bg: #04090d; --card: #0a161b; --line: #1b2c33; --ink: #eef6f6; --dim: #9db0b6;
+    --mint: #4fe0a0; --sky: #6cc8ff; --amber: #f0b354; --red: #ff6257; }
+  * { box-sizing: border-box; min-width: 0; margin: 0; }
+  body { color-scheme: dark; background: var(--bg); color: var(--ink); overflow-x: clip;
+    font: 16px/1.5 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(32px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }
+  main, header, .alarm { width: min(1240px, 100% - 32px); margin-inline: auto; }
+  h1 { font-size: 30px; line-height: 1.05; letter-spacing: -.03em; }
+  h2 { font-size: 15px; font-weight: 600; color: var(--dim); }
+  p { max-width: 68ch; }
+  a { color: var(--sky); }
+  button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    min-height: 44px; padding: 8px 16px; cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: #37525c; }
+  button[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 18px 0 14px; }
+  header > div { flex: 1 1 200px; }
+  header p { color: var(--dim); font-size: 14px; }
+  header p::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); margin-right: 7px; }
+  header p.live::before { background: var(--mint); }
+  header p.lost::before { background: var(--red); }
+  header nav { display: flex; gap: 8px; }
+  #arm[aria-pressed=true] { background: var(--red); border-color: var(--red); color: #1a0200; }
+
+  .alarm { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; background: var(--red); color: #1a0200;
+    border-radius: 14px; padding: 12px 16px; margin-bottom: 14px; font-weight: 600; }
+  .alarm span { flex: 1 1 200px; }
+  .alarm button { background: #1a0200; border-color: #1a0200; color: #fff; }
+
+  #board { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  #room { position: relative; height: clamp(300px, 84vw, 560px); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
+    background: radial-gradient(90% 80% at 50% 30%, #0a1b22, #03070a 75%); }
+  #room canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
+  #room canvas:active { cursor: grabbing; }
+  #state { position: absolute; left: 16px; top: 12px; font-size: 26px; font-weight: 650; letter-spacing: -.02em; line-height: 1.1; pointer-events: none; }
+  #note { position: absolute; left: 16px; right: 16px; bottom: 10px; color: var(--dim); font-size: 13px; pointer-events: none; }
+  #tiles { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+  .tile b { font-size: 34px; font-weight: 650; letter-spacing: -.03em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .tile small { color: var(--dim); font-size: 14px; }
+  .tile p { color: var(--dim); font-size: 13px; line-height: 1.35; }
+  .wide { grid-column: 1 / -1; }
+  .wide canvas { display: block; width: 100%; height: 76px; margin-top: 6px; }
+  #log { list-style: none; padding: 0; margin-top: 6px; font-size: 14px; height: 108px; overflow-y: auto; }
+  #log li { display: flex; gap: 12px; padding: 3px 0; }
+  #log time { color: var(--dim); font-variant-numeric: tabular-nums; }
+  #log .alarmed { color: var(--red); } #log .stop { color: var(--amber); }
+
+  #scenes { display: flex; gap: 8px; overflow-x: auto; padding: 2px; scrollbar-width: none; }
+  #scenes button { flex: none; }
+  #live { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; color: var(--dim); font-size: 15px; }
+  #live span { flex: 1 1 260px; }
+
+  #setup { margin-top: 28px; padding-top: 28px; border-top: 1px solid var(--line); display: grid; gap: 20px; scroll-margin-top: 12px; }
+  #setup h2 { font-size: 26px; color: var(--ink); letter-spacing: -.02em; line-height: 1.1; }
+  #setup h3 { font-size: 17px; margin-bottom: 4px; }
+  #setup ol { padding: 0; list-style: none; display: grid; gap: 22px; }
+  #setup li p, .truth p { color: var(--dim); font-size: 15px; }
+  .truth { display: grid; gap: 20px; }
+  code { font: 14px ui-monospace, Menlo, Consolas, monospace; color: var(--ink); overflow-wrap: anywhere; }
+  #msg { color: var(--amber); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .go { background: var(--mint); color: #02150c; border-color: var(--mint); font-weight: 650; }
+
+  @media (min-width: 900px) {
+    #board { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); }
+    #room { height: auto; min-height: 560px; }
+    #controls { grid-area: 2 / 1 / 3 / 3; }
+    #setup ol { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .truth { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Wisp</h1><p id="source" role="status">Sample data</p></div>
+  <nav>
+    <button id="arm" aria-pressed="false">Away alarm off</button>
+    <button id="toSetup">Connect board</button>
+  </nav>
+</header>
+<div class="alarm" id="alarm" role="alert" hidden><span id="alarmText"></span><button id="dismiss">Dismiss</button></div>
+
+<main>
+  <section id="board" aria-label="Live room">
+    <div id="room">
+      <canvas id="view" role="img" aria-label="3D view of the room. Drag sideways to turn it."></canvas>
+      <div id="state" role="status">Listening</div>
+      <div id="note"></div>
+    </div>
+    <div id="controls">
+      <div id="scenes" role="group" aria-label="Sample scenes"></div>
+      <div id="live" hidden><span id="liveText"></span><button id="calibrate">Calibrate empty room</button><button id="stop">Back to sample data</button></div>
+    </div>
+    <div id="tiles">
+      <div class="tile"><h2>People</h2><b id="people">0</b><p id="peopleNote"></p></div>
+      <div class="tile"><h2>Breathing</h2><b id="breath">–</b> <small>per min</small><p id="breathNote"></p></div>
+      <div class="tile"><h2>Heart rate</h2><b id="heart">–</b> <small>bpm</small><p id="heartNote"></p></div>
+      <div class="tile"><h2>Wi-Fi signal</h2><b id="rssi">–</b> <small>dBm</small><p id="rssiNote"></p></div>
+      <div class="tile wide"><h2>Movement, last 60 seconds</h2><canvas id="strip" role="img" aria-label="Movement over the last minute"></canvas></div>
+      <div class="tile wide"><h2>Activity</h2><ul id="log"></ul></div>
+    </div>
+  </section>
+
+  <section id="setup">
+    <h2>Use it in your own home</h2>
+    <ol>
+      <li><h3>Get a board</h3><p>Any ESP32, S2, S3 or C3 development board, around $5 to $10, and a USB cable that carries data. ESP8266 and ESP32-C6 boards won’t work with this sketch.</p></li>
+      <li><h3>Load the sketch</h3><p>Open <code>wisp/firmware/wisp-node</code> in Arduino IDE, type in your 2.4 GHz Wi-Fi name and password, and upload. The README beside it has each click.</p></li>
+      <li><h3>Place it and connect</h3><p>Put the board across the room from your router, so people pass between them. Plug it into a computer, open this page there in Chrome or Edge, and connect.</p></li>
+    </ol>
+    <div class="row"><button class="go" id="usb">Connect over USB</button><button id="net" hidden>Use the Wi-Fi stream</button></div>
+    <p id="msg" role="status"></p>
+    <div class="truth">
+      <div><h3>What one board can really tell you</h3><p>Whether the room is empty, whether someone is moving, and often the breathing rate of one person sitting still. It works in the dark and, more weakly, through ordinary walls.</p></div>
+      <div><h3>What it can’t</h3><p>Count people, locate them, draw their pose or read a heart rate. The sample scenes show those so you can see the idea. Don’t rely on Wisp as a medical, fall or burglar alarm.</p></div>
+    </div>
+  </section>
+</main>
+
+<script src="engine.js"></script>
+<script>
+{
+  const E = window.WispEngine, $ = (id) => document.getElementById(id);
+  const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const store = {
+    get(k) { try { return localStorage.getItem('wisp.' + k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem('wisp.' + k, v); } catch { /* private mode: fine */ } }
+  };
+  const STEP = 1000 / E.RATE;
+
+  /* ---------- state ---------- */
+  let mode = 'sample';            // sample | usb | net
+  let scene = 'walk', det, last = null, armed = false;
+  let t0 = 0, seq = 0, simT = 0;  // sample clock
+  let lastRx = 0, gait = 0;       // live: when a frame last arrived, and the figure's step phase
+  let port = null, reader = null, source = null, yaw = -0.28;
+  let log = [], audio = null;
+
+  /* ---------- log and alarm ---------- */
+  function note(kind, text) {
+    log.unshift({ kind, text, at: new Date() });
+    log = log.slice(0, 50);
+    $('log').innerHTML = '';
+    for (const e of log) {
+      const li = document.createElement('li'), tm = document.createElement('time'), s = document.createElement('span');
+      tm.textContent = e.at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      s.textContent = e.text;
+      if (e.kind === 'alarm') s.className = 'alarmed'; else if (e.kind === 'stop') s.className = 'stop';
+      li.append(tm, s); $('log').append(li);
+    }
+  }
+  function raise(text) {
+    $('alarmText').textContent = text + ' · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    $('alarm').hidden = false;
+    if (!audio) return;
+    for (let i = 0; i < 3; i++) {
+      const o = audio.createOscillator(), g = audio.createGain(), at = audio.currentTime + i * 0.28;
+      o.frequency.value = i % 2 ? 660 : 880; g.gain.value = 0.12;
+      o.connect(g).connect(audio.destination); o.start(at); o.stop(at + 0.18);
+    }
+  }
+  function setArmed(on) {
+    armed = on;
+    $('arm').setAttribute('aria-pressed', String(on));
+    $('arm').textContent = on ? 'Away alarm on' : 'Away alarm off';
+    if (!on) $('alarm').hidden = true;
+  }
+
+  /* ---------- feeding the detector ---------- */
+  function feed(frame) {
+    const wasCal = !!det.cal;
+    E.push(det, frame);
+    if (wasCal && !det.cal) {
+      if (mode !== 'sample') store.set('floor', String(det.floor));
+      note('info', 'Calibrated to this room');
+    }
+    const now = E.summarize(det);
+    for (const e of E.diffEvents(last, now, armed)) {
+      note(e.kind, e.text);
+      if (e.kind === 'alarm') raise(e.text);
+    }
+    last = now;
+  }
+  function startScene(id) {
+    scene = id; mode = 'sample';
+    det = E.createDetector({ floor: E.SAMPLE_FLOOR });
+    // Run the minute before you arrived, so the room is already in progress.
+    for (simT = -60000; simT < 0; simT += STEP) {
+      if (simT < -1500) det.breathT = simT; // the costly breathing estimate is only needed at the end
+      E.push(det, E.frameAt(scene, simT, (seq = Math.round(simT / STEP) + 1e6)));
+    }
+    t0 = performance.now(); last = null; log = [];
+    for (const b of $('scenes').children) b.setAttribute('aria-pressed', String(b.dataset.id === id));
+    $('scenes').hidden = false; $('live').hidden = true;
+    const now = E.summarize(det);
+    if (!now.present) { last = now; note('leave', 'Room is empty'); }
+  }
+  function advanceSample(now) {
+    const target = now - t0;
+    if (target - simT > 3000) t0 = now - simT; // tab was in the background: pause, don't race
+    while (simT <= now - t0) { feed(E.frameAt(scene, simT, ++seq)); simT += STEP; }
+  }
+
+  /* ---------- live sources ---------- */
+  function goLive(kind) {
+    mode = kind; last = null; lastRx = 0;
+    det = E.createDetector({ floor: Number(store.get('floor')) || 0 });
+    $('scenes').hidden = true; $('live').hidden = false; $('msg').textContent = '';
+    $('board').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    note('info', kind === 'usb' ? 'Board connected over USB' : 'Listening to the Wi-Fi stream');
+  }
+  function onLine(line) {
+    const f = E.parseLine(line);
+    if (!f) { // the sketch's own status lines start with "# "
+      if (/^# [\x20-\x7e]{1,120}\s*$/.test(line)) note('info', 'Board: ' + line.slice(2).trim());
+      return;
+    }
+    lastRx = performance.now(); feed(f);
+  }
+  async function connectUsb() {
+    if (!navigator.serial) {
+      $('msg').textContent = 'This browser can’t talk to USB boards. Open Wisp on a computer in Chrome or Edge.';
+      return;
+    }
+    try { port = await navigator.serial.requestPort(); } catch (e) {
+      if (e.name !== 'NotFoundError') $('msg').textContent = 'USB is blocked on this page. Run Wisp from your own computer (see the README).';
+      return; // NotFoundError: the picker was closed
+    }
+    try { await port.open({ baudRate: 115200, bufferSize: 16384 }); } catch {
+      port = null;
+      $('msg').textContent = 'The port is busy. Close Arduino’s Serial Monitor and try again.';
+      return;
+    }
+    goLive('usb');
+    const mine = port, dec = new TextDecoder(); let tail = '';
+    try {
+      while (port === mine && mine.readable) {
+        reader = mine.readable.getReader();
+        try {
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            const r = E.splitLines(tail, dec.decode(value, { stream: true }));
+            tail = r.tail; r.lines.forEach(onLine);
+          }
+        } catch (e) {
+          if (e.name === 'NetworkError') throw e; // unplugged; other errors are line noise, so carry on
+        } finally { reader.releaseLock(); reader = null; }
+      }
+    } catch { /* unplugged */ }
+    try { await mine.close(); } catch { /* already gone */ }
+    if (port === mine) { port = null; note('info', 'Board unplugged'); }
+  }
+  async function disconnect() {
+    const r = reader; port = null;
+    if (r) { try { await r.cancel(); } catch { /* gone */ } }
+    if (source) { source.close(); source = null; }
+  }
+  function connectNet() {
+    if (source) source.close();
+    source = new EventSource('api/stream');
+    source.onmessage = (m) => onLine(m.data);
+    goLive('net');
+  }
+
+  /* ---------- 3D room ---------- */
+  const cv = $('view'), cx = cv.getContext('2d'), st = $('strip'), sx = st.getContext('2d');
+  let W = 0, H = 0, F = 0;
+  function fit(c, ctx) {
+    const r = Math.min(2, window.devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight;
+    if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); }
+    ctx.setTransform(r, 0, 0, r, 0, 0); ctx.clearRect(0, 0, w, h);
+    return [w, h];
+  }
+  const PITCH = 0.42, CP = Math.cos(PITCH), SP = Math.sin(PITCH), BACK = 9.5;
+  function P(x, y, z) {
+    const a = x, b = y - 0.95, c = z - 2.5, cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const X = a * cy - c * sy, Z = a * sy + c * cy;
+    const Y = b * CP + Z * SP, D = Z * CP - b * SP + BACK;
+    return [W / 2 + X * F / D, H * 0.53 - Y * F / D, F / D];
+  }
+  function path(pts, color, width, close) {
+    cx.beginPath();
+    pts.forEach((p, i) => { const q = P(p[0], p[1], p[2]); if (i) cx.lineTo(q[0], q[1]); else cx.moveTo(q[0], q[1]); });
+    if (close) cx.closePath();
+    cx.strokeStyle = color; cx.lineWidth = width; cx.stroke();
+  }
+  function ring(c, r, color) {
+    const pts = [];
+    for (let i = 0; i <= 48; i++) {
+      const a = i / 48 * Math.PI * 2, x = c[0] + r * Math.cos(a), z = c[2] + r * Math.sin(a);
+      pts.push([Math.max(-3, Math.min(3, x)), 0.01, Math.max(0, Math.min(5, z))]);
+    }
+    path(pts, color, 1.2);
+  }
+  function box(x0, x1, y0, y1, z0, z1, color, fill) {
+    const top = [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]];
+    path(top, color, 1.3, true);
+    if (fill) { cx.fillStyle = fill; cx.fill(); }
+    for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) path([[x, y0, z], [x, y1, z]], color, 1.3);
+  }
+  function tag(p, text, color) {
+    const q = P(p[0], p[1], p[2]);
+    cx.font = '600 13px Inter, system-ui, sans-serif'; cx.textAlign = 'center'; cx.fillStyle = color;
+    cx.fillText(text, Math.max(34, Math.min(W - 34, q[0])), q[1]);
+  }
+  function figure(p, color, joint) {
+    const j = E.skeleton(p), q = j.map((v) => P(v[0], v[1], v[2])), k = q[2][2];
+    // glow on the floor, so the figure reads as standing in the room
+    const g = P(j[2][0], 0, j[2][2]);
+    cx.fillStyle = color + '2e'; cx.beginPath();
+    cx.ellipse(g[0], g[1], k * (0.42 + 0.5 * p.fall), k * 0.17, 0, 0, 7); cx.fill();
+    cx.lineCap = 'round'; cx.lineJoin = 'round';
+    for (const [w, a] of [[0.13, '33'], [0.045, 'ff']]) {
+      cx.strokeStyle = color + a; cx.lineWidth = Math.max(2, k * w); cx.beginPath();
+      for (const [a1, b1] of E.BONES) { if (!a1) continue; cx.moveTo(q[a1][0], q[a1][1]); cx.lineTo(q[b1][0], q[b1][1]); }
+      cx.stroke();
+      cx.beginPath(); cx.arc(q[0][0], q[0][1], k * 0.125, 0, 7); cx.stroke();
+    }
+    cx.fillStyle = joint;
+    for (let i = 1; i < q.length; i++) { cx.beginPath(); cx.arc(q[i][0], q[i][1], Math.max(2, k * 0.036), 0, 7); cx.fill(); }
+  }
+  function drawRoom(now, sum, people) {
+    [W, H] = fit(cv, cx);
+    F = Math.min(W / 7.4, H / 4.9) * BACK;
+    const line = '#274350', edge = '#4b7382';
+    for (let x = -3; x <= 3; x += 0.5) path([[x, 0, 0], [x, 0, 5]], line, 1);
+    for (let z = 0; z <= 5; z += 0.5) path([[-3, 0, z], [3, 0, z]], line, 1);
+    path([[-3, 0, 0], [3, 0, 0], [3, 0, 5], [-3, 0, 5]], edge, 1.3, true);
+    path([[-3, 0, 5], [-3, 2.6, 5], [3, 2.6, 5], [3, 0, 5]], edge, 1.3);
+    path([[-3, 2.6, 5], [-3, 2.6, 2.4]], edge, 1); path([[3, 2.6, 5], [3, 2.6, 2.4]], edge, 1);
+    path([[-0.9, 0, 5], [-0.9, 2.05, 5], [0.1, 2.05, 5], [0.1, 0, 5]], edge, 1); // doorway
+
+    const R = E.ROUTER, B = E.BOARD;
+    for (let i = 0; i < 4; i++) {
+      const r = ((calm ? 0.5 : now / 2600 % 1) + i) * 1.5;
+      const a = Math.round(Math.max(0, 1 - r / 6) * 110).toString(16).padStart(2, '0');
+      ring(R, r, '#6cc8ff' + a);
+    }
+    path([R, B], sum.moving ? '#f0b354aa' : '#f0b35455', 1.3);
+    box(R[0] - 0.28, R[0] + 0.28, 0, 0.9, R[2] - 0.2, R[2] + 0.2, edge, '#0c1b22');
+    for (const dx of [-0.16, 0.16]) path([[R[0] + dx, 0.95, R[2]], [R[0] + dx, 1.35, R[2]]], '#6cc8ff', 2.5);
+    path([[R[0] - 0.22, 0.95, R[2]], [R[0] + 0.22, 0.95, R[2]]], '#6cc8ff', 5);
+    path([[B[0] - 0.14, B[1], B[2]], [B[0] + 0.14, B[1], B[2]]], '#f0b354', 7);
+    path([[B[0], 0, B[2]], [B[0], B[1], B[2]]], edge, 1);
+    tag([R[0], 1.55, R[2]], 'Router', '#6cc8ff'); tag([B[0], 1.35, B[2]], 'Board', '#f0b354');
+
+    for (const p of people.slice().sort((a, b) => b.z - a.z)) {
+      if (p.pose === 'sit') box(p.x - 0.3, p.x + 0.3, 0, 0.44, p.z - 0.3, p.z + 0.3, edge, '#10242cdd');
+      if (p.pose === 'lie') box(p.x - 2, p.x + 0.35, 0, 0.44, p.z - 0.55, p.z + 0.55, edge, '#10242cdd');
+      const c = p.pose === 'fall' && p.fall > 0.5 ? '#ff6257' : sum.moving || mode === 'sample' ? '#6cc8ff' : '#4fe0a0';
+      figure(p, c, '#f0b354');
+    }
+  }
+  function drawStrip() {
+    const [w, h] = fit(st, sx), s = det.scores, end = det.t || 0, top = 6;
+    const y = (v) => h - 3 - Math.min(1, v / top) * (h - 8), on = y(E.ON);
+    sx.strokeStyle = '#4b7382'; sx.setLineDash([3, 4]); sx.beginPath(); sx.moveTo(0, on); sx.lineTo(w, on); sx.stroke(); sx.setLineDash([]);
+    if (s.length < 2) return;
+    sx.beginPath(); sx.moveTo(w - (end - s[0].t) / 60000 * w, h);
+    for (let i = 0; i < s.length; i += 4) sx.lineTo(w - (end - s[i].t) / 60000 * w, y(s[i].v));
+    sx.lineTo(w, y(s[s.length - 1].v)); sx.lineTo(w, h); sx.closePath();
+    sx.fillStyle = '#6cc8ff44'; sx.fill(); sx.strokeStyle = '#6cc8ff'; sx.lineWidth = 1.5; sx.stroke();
+  }
+
+  /* ---------- words and numbers ---------- */
+  const WORDS = { waiting: 'Listening', calibrating: 'Learning the empty room', empty: 'Room is empty', still: 'Someone’s here, still', moving: 'Someone’s moving' };
+  const put = (id, v) => { const el = $(id); if (el.textContent !== String(v)) el.textContent = v; };
+  function render(now) {
+    const sum = E.summarize(det), lost = mode !== 'sample' && now - lastRx > 3000;
+    let people;
+    if (mode === 'sample') people = sum.present ? E.peopleAt(scene, simT) : [];
+    else if (sum.present && !lost) { // one board can't see where you are, so the figure stays centre-stage
+      if (sum.moving && !calm) gait += 0.09;
+      people = [{ x: 0, y: 0, z: 2.4, heading: Math.PI, gait, pose: sum.moving ? 'walk' : 'stand', fall: 0 }];
+    } else people = [];
+
+    const sample = mode === 'sample';
+    put('source', sample ? 'Sample data' : lost ? (lastRx ? 'Signal lost' : 'Waiting for the board') : mode === 'usb' ? 'Live from your board (USB)' : 'Live from your board (Wi-Fi)');
+    $('source').className = sample ? '' : lost ? 'lost' : 'live';
+    put('state', lost ? (lastRx ? 'Signal lost' : 'Waiting for the board') : sum.stopped ? 'Stopped suddenly' : sum.state === 'moving' && people.length > 1 ? 'People are moving' : WORDS[sum.state]);
+    put('note', sample ? 'Drag to turn the room' : people.length ? 'The figure is an illustration. One board senses movement, not position.' : '');
+    put('people', lost ? '–' : sample ? people.length : sum.present ? '1+' : '0');
+    put('peopleNote', lost ? 'No signal' : sum.state === 'calibrating' ? 'Keep the room empty' : sum.moving ? 'Moving' : sum.present ? 'Still' : 'Nobody sensed');
+    put('breath', lost || !sum.breath ? '–' : sum.breath);
+    put('breathNote', lost ? '' : sum.breath ? 'Read from the signal' : sum.moving ? 'Needs someone still' : sum.present ? 'Measuring' : 'Nobody to measure');
+    const one = people.length === 1 ? people[0] : null;
+    put('heart', sample && one && !sum.moving ? Math.round(one.bpm + 2 * Math.sin(simT / 2600)) : '–');
+    put('heartNote', !sample ? 'Not readable with one board' : one && !sum.moving ? 'Simulated' : one ? 'Needs someone still' : people.length ? 'One person at a time' : 'Nobody to measure');
+    put('rssi', lost || sum.rssi == null ? '–' : String(sum.rssi).replace('-', '−'));
+    put('rssiNote', lost || sum.rssi == null ? '' : sum.rssi > -60 ? 'Strong' : sum.rssi > -72 ? 'Fair' : 'Weak. Move the board closer');
+    if (!sample) {
+      put('liveText', det.cal ? 'Learning what an empty room looks like. Stay out for 10 seconds.'
+        : det.calibrated ? 'Calibrated. Do it again if you move the board or furniture.'
+          : 'Calibrate first: leave the room, or get someone else to press this while it’s empty.');
+      $('calibrate').disabled = lost || !!det.cal;
+    }
+    drawRoom(now, sum, people); drawStrip();
+  }
+  function tick(now) {
+    if (mode === 'sample') advanceSample(now);
+    render(now);
+    requestAnimationFrame(tick);
+  }
+
+  /* ---------- controls ---------- */
+  for (const s of E.SCENES) {
+    const b = document.createElement('button');
+    b.textContent = s.name; b.dataset.id = s.id; b.onclick = () => startScene(s.id);
+    $('scenes').append(b);
+  }
+  $('arm').onclick = () => {
+    if (!audio) { try { audio = new AudioContext(); } catch { /* silent alarm */ } }
+    setArmed(!armed);
+    if (armed) { note('info', 'Away alarm on'); if (last && last.present) { note('alarm', 'Movement while you’re away'); raise('Movement while you’re away'); } }
+    else note('info', 'Away alarm off');
+  };
+  $('dismiss').onclick = () => { $('alarm').hidden = true; };
+  $('toSetup').onclick = () => $('setup').scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+  $('usb').onclick = connectUsb;
+  $('net').onclick = connectNet;
+  $('stop').onclick = async () => { await disconnect(); startScene('walk'); };
+  $('calibrate').onclick = () => { E.startCalibration(det, 10000); };
+  let drag = null;
+  cv.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, yaw }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', (e) => { if (drag) yaw = Math.max(-0.9, Math.min(0.9, drag.yaw + (e.clientX - drag.x) * 0.006)); });
+  for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, () => { drag = null; });
+
+  startScene('walk');
+  requestAnimationFrame(tick);
+
+  // Served by wisp/server.mjs? Then offer the Wi-Fi stream, and open it if a board is already talking.
+  fetch('api/health').then((r) => r.ok ? r.json() : null).then((h) => {
+    if (!h || h.app !== 'wisp') return;
+    $('net').hidden = false;
+    if (h.receiving && mode === 'sample') connectNet();
+  }).catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
