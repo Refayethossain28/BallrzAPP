@@ -126,7 +126,7 @@
     <h2>Use it in your own home</h2>
     <ol>
       <li><h3>Get a board</h3><p>Any ESP32, S2, S3 or C3 development board, around $5 to $10, and a USB cable that carries data. ESP8266 and ESP32-C6 boards won’t work with this sketch.</p></li>
-      <li><h3>Load the sketch</h3><p>Open <code>wisp/firmware/wisp-node</code> in Arduino IDE, type in your 2.4 GHz Wi-Fi name and password, and upload. The README beside it has each click.</p></li>
+      <li><h3>Load the sketch</h3><p>Download <a href="https://apexvip.uk/wisp/firmware/wisp-node/wisp-node.ino">wisp-node.ino</a>, open it in Arduino IDE, type in your 2.4 GHz Wi-Fi name and password, and upload. The <a href="https://apexvip.uk/wisp/README.md">full guide</a> has each step.</p></li>
       <li><h3>Place it and connect</h3><p>Put the board across the room from your router, so people pass between them. Plug it into a computer, open this page there in Chrome or Edge, and connect.</p></li>
     </ol>
     <div class="row"><button class="go" id="usb">Connect over USB</button><button id="net" hidden>Use the Wi-Fi stream</button></div>
@@ -244,7 +244,7 @@
       return;
     }
     try { port = await navigator.serial.requestPort(); } catch (e) {
-      if (e.name !== 'NotFoundError') $('msg').textContent = 'USB is blocked on this page. Run Wisp from your own computer (see the README).';
+      if (e.name !== 'NotFoundError') $('msg').textContent = 'USB is blocked on this page. Open apexvip.uk/wisp in Chrome or Edge on a computer.';
       return; // NotFoundError: the picker was closed
     }
     try { await port.open({ baudRate: 115200, bufferSize: 16384 }); } catch {
