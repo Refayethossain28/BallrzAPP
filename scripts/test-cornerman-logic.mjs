@@ -152,6 +152,15 @@ test('summary totals the week and finds the focus', () => {
   const s = E.summary([{ ts: NOW, ms: 60000, punches: 40, score: 70, faults: { tall: 2, guardLow: 5 } }, { ts: NOW - 30 * E.DAY, ms: 9, punches: 10, score: 50, faults: { short: 99 } }], NOW, 0);
   assert.equal(s.punches, 50); assert.equal(s.week[6].ms, 60000); assert.equal(s.focus, 'guardLow'); deepEq(s.scores.map((x) => x.score), [50, 70]);
 });
+test('achievements, training days and reaction median', () => {
+  const day = (n, o = {}) => ({ ts: NOW - n * E.DAY, rounds: 4, punches: 400, score: 70, ...o });
+  const got = (list) => E.achievements(list, [], 0).filter((a) => a.got).map((a) => a.name);
+  deepEq(got([]), []);
+  deepEq(got([day(20), day(21), day(22)]), ['First bell', 'Ten rounds', 'Thousand punches', 'Three in a row'], 'a past streak still counts');
+  assert.ok(got([day(0, { react: 800, score: 90 })]).includes('Clean work')); assert.ok(!got([day(0)]).includes('Quick head'));
+  assert.equal(E.weekDays([day(0), day(0), day(3), day(9)], NOW, 0), 2);
+  assert.equal(E.median([]), null); assert.equal(E.median([900, 700, 800]), 800);
+});
 test('every lesson and fault points at moves that exist', () => {
   for (const c of E.COURSES) for (const l of c.lessons) { l.figure.forEach((m) => assert.ok(E.KEYS[m], m)); l.try.flat().forEach((m) => assert.ok(E.MOVES[m], m)); }
   for (const f of Object.values(E.FAULTS)) f.drill.forEach((m) => assert.ok(E.MOVES[m]));

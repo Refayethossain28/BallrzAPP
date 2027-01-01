@@ -110,7 +110,7 @@ var tz = function () { return new Date().getTimezoneOffset(); };
 
 /* ---------------- saved state: this device only */
 var KEY = 'cornerman-v1';
-var db = { ready: false, stance: 'orthodox', level: 1, voice: true, calls: 'names', record: true, sessions: [], learned: [], done: {} };
+var db = { ready: false, stance: 'orthodox', level: 1, days: 3, voice: true, calls: 'names', record: true, sessions: [], learned: [], done: {} };
 try { var saved = JSON.parse(localStorage.getItem(KEY) || '{}'); for (var k in saved) db[k] = saved[k]; } catch (e) {}
 function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
 
@@ -230,11 +230,12 @@ function plan() {
   if (!db.plan || db.plan.day !== key || db.plan.level !== db.level) { db.plan = E.dailyPlan({ now: Date.now(), tz: tz(), level: db.level, learned: db.learned, focus: info().focus }); db.plan.level = db.level; db.done = {}; save(); }
   return db.plan;
 }
+var DAYS = [2, 3, 4, 5, 6].map(function (n) { return [n, n]; });
 function welcome() {
   show('<canvas class="fig" id="f0"></canvas><h1>A coach in your corner</h1><p style="margin-top:12px">Prop your phone up, step back, and box. Cornerman watches through the camera, calls the combos, and tells you what to fix.</p>' +
     '<div class="field"><p>Which foot do you put forward?</p>' + seg('stance', db.stance, [['orthodox', 'Left (orthodox)'], ['southpaw', 'Right (southpaw)']]) + '<p class="small muted" style="margin-top:8px">Right-handed people usually put the left foot forward.</p></div>' +
     '<div class="field"><p>How much have you boxed?</p>' + seg('level', db.level, E.LEVELS.map(function (l, i) { return [i + 1, l]; })) + '</div>' +
-    '<p class="small muted field">Video is analysed and stored on this phone only. Stop if you feel pain or get dizzy, and check with a doctor first if you have a heart condition or injury.</p>' +
+    '<div class="field"><p>Days a week you want to train</p>' + seg('days', db.days, DAYS) + '</div><p class="small muted field">Video is analysed and stored on this phone only. Stop if you feel pain or get dizzy, and check with a doctor first if you have a heart condition or injury.</p>' +
     '<button class="btn field" data-act="ready">Get started</button>', function () { figure('f0', ['1', '2', '3'], 48, true); });
 }
 function today() {
@@ -242,7 +243,7 @@ function today() {
   var p = plan(), s = info(), left = p.steps.filter(function (x) { return !db.done[x.id]; }), next = left[0];
   var day = new Date().toLocaleDateString('en-GB', { weekday: 'long' });
   show('<div class="row"><h1 class="grow">' + (next ? day + '’s work' : 'Done for ' + day) + '</h1>' + (s.streak > 1 ? '<div class="stat" style="text-align:right"><b>' + s.streak + '</b><span class="small">days running</span></div>' : '') + '</div>' +
-    '<p class="muted" style="margin-top:10px">' + (next ? mins(left.reduce(function (a, x) { return a + x.ms; }, 0)) + ' to go' + (p.steps[2].focus ? '. Working on: ' + E.FAULTS[p.steps[2].focus].name.toLowerCase() + '.' : '.') : 'Rest up, or pick a round from Train.') + '</p>' +
+    '<p class="muted" style="margin-top:10px">' + (next ? mins(left.reduce(function (a, x) { return a + x.ms; }, 0)) + ' to go' + (p.steps[2].focus ? '. Working on: ' + E.FAULTS[p.steps[2].focus].name.toLowerCase() + '.' : '.') : 'Rest up, or pick a round from Train.') + '<br>' + E.weekDays(db.sessions, Date.now(), tz()) + ' of ' + db.days + ' training days this week.</p>' +
     '<section style="margin-top:20px"><ol class="plan">' + p.steps.map(function (x, i) {
       var d = db.done[x.id]; return '<li class="' + (d ? 'done' : x === next ? 'next' : '') + '"><button data-step="' + i + '"><span class="tick">' + (d ? '✓' : '') + '</span><span class="grow"><h3>' + x.name + '</h3><span class="small muted">' + x.detail + ', ' + mins(x.ms) + '</span></span>' + (x.combos ? chips(x.combos[0]) : '') + (d ? '<span class="small muted">Done</span>' : '') + '</button></li>'; }).join('') + '</ol></section>' +
     (next ? '<button class="btn" style="margin-top:22px" data-step="' + p.steps.indexOf(next) + '">Next: ' + next.name + '</button>' : '') +
@@ -287,10 +288,11 @@ function log() {
       '<section><h2>This week</h2><div class="week">' + s.week.map(function (d, i) { return '<div>' + (d.ms ? Math.max(1, Math.round(d.ms / 60000)) : '') + '<i style="height:' + Math.round(84 * d.ms / max) + 'px"></i>' + dn(i) + '</div>'; }).join('') + '</div><p class="small muted">Minutes of rounds</p></section>' +
       (sc.length > 1 ? '<section><h2>Form score</h2>' + spark(sc) + '</section>' : '') +
       (top.length ? '<section><h2>Work on</h2><ul class="points">' + top.map(function (f) { return '<li><h3>' + E.FAULTS[f].name + '</h3><p class="small muted">' + E.FAULTS[f].fix + '</p><button class="btn link" style="width:auto;padding-left:0" data-fix="' + f + '">Drill this</button></li>'; }).join('') + '</ul></section>' : '') +
+      '<section><h2>Achievements</h2><ul class="points">' + E.achievements(db.sessions, db.learned, tz()).map(function (a) { return '<li class="row' + (a.got ? ' done' : '') + '"><span class="tick">' + (a.got ? '✓' : '') + '</span><span class="grow"><b>' + a.name + '</b><br><span class="small muted">' + a.how + '</span></span><span class="small muted">' + (a.got ? 'Done' : a.target > 1 ? a.value + ' of ' + a.target : '') + '</span></li>'; }).join('') + '</ul></section>' +
       '<section><h2>Sessions</h2><ul class="plan">' + db.sessions.slice(-20).reverse().map(function (x) { return '<li><button data-session="' + x.ts + '"><span class="grow"><h3>' + x.title + '</h3><span class="small muted">' + new Date(x.ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + mins(x.ms) + (x.punches ? ', ' + x.punches + ' punches' : '') + '</span></span>' + (x.score === null ? '' : '<h2>' + x.score + '</h2>') + '</button></li>'; }).join('') + '</ul></section>'
     : '<p class="muted" style="margin:12px 0 22px">Your scores, punches and replays show up here after your first round.</p><button class="btn" data-go="today">Go to today’s work</button>') +
     '<section><h2>Settings</h2><div class="field"><p>Stance</p>' + seg('stance', db.stance, [['orthodox', 'Orthodox'], ['southpaw', 'Southpaw']]) + '</div><div class="field"><p>Experience</p>' + seg('level', db.level, E.LEVELS.map(function (l, i) { return [i + 1, l]; })) + '</div>' +
-    '<div class="field"><p>Coach’s voice</p>' + seg('voice', db.voice, [[true, 'On'], [false, 'Off']]) + '</div><div class="field"><p>Call punches by</p>' + seg('calls', db.calls, [['names', 'Name'], ['numbers', 'Number']]) + '</div>' +
+    '<div class="field"><p>Training days a week</p>' + seg('days', db.days, DAYS) + '</div><div class="field"><p>Coach’s voice</p>' + seg('voice', db.voice, [[true, 'On'], [false, 'Off']]) + '</div><div class="field"><p>Call punches by</p>' + seg('calls', db.calls, [['names', 'Name'], ['numbers', 'Number']]) + '</div>' +
     '<div class="field"><p>Save video for replays</p>' + seg('record', db.record, [[true, 'On'], [false, 'Off']]) + '<p class="small muted" style="margin-top:8px">The last five sessions are kept on this phone. Nothing is uploaded.</p></div><button class="btn link" style="color:var(--rear);margin-top:16px" data-act="wipe">Delete all my data</button></section>');
 }
 function spark(a) {
@@ -304,6 +306,7 @@ function result(s, fresh) {
   show((fresh ? '' : '<button class="btn link" style="width:auto;padding-left:0" data-go="log">Back</button>') + '<h1>' + (demo ? 'How a scored round looks' : s.title) + '</h1>' + (demo ? '<p class="muted" style="margin-top:8px">This was the demo boxer, so it isn’t saved.</p>' : '') +
     (s.score === null ? '<p style="margin-top:14px">' + (s.source === 'none' ? mins(s.ms) + ' of work logged. Turn the camera on next time to get a score and form notes.' : 'No punches were picked up, so there’s no score. Check that your whole body is in view and the room is well lit.') + '</p>' :
       '<div class="row" style="margin-top:24px;align-items:flex-end"><div class="big">' + s.score + '</div><p class="grow muted">out of 100<br>' + s.punches + ' punches in ' + mins(s.ms) + '</p></div><section>' + s.parts.map(function (p) { return '<div style="margin-bottom:14px"><div class="row"><span class="grow">' + PART[p.id] + '</span><b>' + p.value + '</b></div><div class="meter"><i style="width:' + p.value + '%"></i></div></div>'; }).join('') + '</section>') +
+    (s.react ? '<p class="stat" style="margin-top:20px"><b>' + (s.react / 1000).toFixed(2) + ' s</b>from the call to your head moving</p>' : '') +
     (top.length ? '<section><h2>What to fix</h2><ul class="points">' + top.map(function (f) { return '<li><h3>' + E.FAULTS[f].name + ' <span class="muted" style="font-weight:400">' + s.faults[f] + (s.faults[f] === 1 ? ' time' : ' times') + '</span></h3><p class="small muted">' + E.FAULTS[f].fix + '</p></li>'; }).join('') + '</ul></section>' : '') +
     (cs.length ? '<section><h2>Punches thrown</h2><ul class="points">' + cs.map(function (c) { return '<li class="row">' + chips([c]) + '<span class="grow">' + E.MOVES[c].name + '</span><b>' + s.counts[c] + '</b></li>'; }).join('') + '</ul></section>' : '') +
     '<div style="margin-top:24px"><div id="rp"></div>' + (top.length && !demo ? '<button class="btn alt" data-fix="' + top[0] + '">Drill: ' + E.FAULTS[top[0]].name.toLowerCase() + '</button>' : '') + (fresh ? '<button class="btn ' + (demo ? '' : 'alt') + '" data-go="today">' + (demo ? 'Try it yourself' : 'Back to today') + '</button>' : '') + '</div>');
@@ -341,7 +344,7 @@ function closeRing() {
 }
 function start(cfg) {
   lastReplay = null; lastVideo = -1;
-  R = { cfg: cfg, phase: 'setup', t: 0, last: performance.now(), round: 0, paused: false, okMs: 0, cueUntil: 0, all: { ms: 0, guardMs: 0, guardBad: 0, legMs: 0, legBad: 0, punches: [], defence: [], faults: {} }, drill: { hit: 0, total: 0 }, rounds: [], img: null, seed: 's' + Date.now() };
+  R = { cfg: cfg, phase: 'setup', t: 0, last: performance.now(), round: 0, paused: false, okMs: 0, cueUntil: 0, all: { ms: 0, guardMs: 0, guardBad: 0, legMs: 0, legBad: 0, punches: [], defence: [], faults: {} }, drill: { hit: 0, total: 0 }, react: [], rounds: [], img: null, seed: 's' + Date.now() };
   openRing(); controls([['quit', 'Cancel']]);
   raf = requestAnimationFrame(tick);
   if (cfg.source !== 'camera') return begin('count');
@@ -363,7 +366,7 @@ function begin(phase) {
   controls([['pause', 'Pause'], ['quit', 'End']]);
   if (phase === 'count') { R.beep = 0; say(c.source === 'demo' ? 'Watch this' : 'Get ready', true); }
   if (phase === 'work') {
-    R.round++; R.ended = false; bell(1); R.coach = E.createCoach(); R.i = 0; R.cur = null; R.beatN = -1; R.grade = '';
+    R.round++; R.ended = false; R.blind = 0; R.blindSaid = undefined; R.cueUntil = 0; bell(1); R.coach = E.createCoach(); R.i = 0; R.cur = null; R.beatN = -1; R.grade = '';
     R.tracker = c.source === 'none' ? null : E.createTracker({ stance: db.stance });
     var o = { level: db.level, ms: c.roundMs, seed: R.seed + R.round, combos: c.combos, bpm: c.bpm || setup.bpm, demo: c.mode === 'repeat' };
     R.plan = c.mode === 'free' ? [] : c.mode === 'beat' ? E.beatPlan(o) : c.mode === 'defence' ? E.defencePlan(o) : E.calloutPlan(o);
@@ -400,7 +403,7 @@ function finish() {
   var r = R, c = r.cfg, ms = r.workMs || 0; stopStream(); closeRing(); R = null;
   if (ms < 5000) return go(tab); // nothing worth keeping
   var sc = E.roundScore(r.all, r.drill);
-  var s = { ts: Date.now(), title: c.title, mode: c.mode, source: c.source, ms: Math.round(ms), rounds: r.round, punches: r.all.punches.length, counts: E.countPunches(r.all.punches), faults: r.all.faults, score: sc.score, parts: sc.parts };
+  var s = { ts: Date.now(), title: c.title, mode: c.mode, source: c.source, ms: Math.round(ms), rounds: r.round, punches: r.all.punches.length, counts: E.countPunches(r.all.punches), faults: r.all.faults, score: sc.score, parts: sc.parts, react: E.median(r.react) };
   bell(3);
   if (c.source !== 'demo') { db.sessions.push(s); db.sessions = db.sessions.slice(-400); var did = ms >= c.rounds * c.roundMs / 2; if (c.step && did) db.done[c.step] = 1; if (c.lesson && did && db.learned.indexOf(c.lesson) < 0) db.learned.push(c.lesson); save(); }
   if (c.source === 'none') return result(s, true);
@@ -426,7 +429,7 @@ function happened(events) {
     if (ev.type === 'punch') { R.hitFlash = ev; }
     if (ev.type !== 'fault') {
       if (R.cfg.mode === 'beat' && ev.type === 'punch') { var b = E.judgeBeat(R.plan, ev.code, ev.t, R.cfg.source === 'camera' ? 110 : 0); R.grade = b ? { on: 'On the beat', early: 'Early', late: 'Late' }[b.hit.grade] : 'Off the beat'; }
-      else if (R.cur && R.t > R.cur.c.t + 300) R.cur.m.push(ev.code);
+      else if (R.cur && R.t > R.cur.c.t + (R.cfg.mode === 'defence' ? 0 : 300)) { if (R.cur.m.push(ev.code) && R.cfg.mode === 'defence') R.react.push(ev.t - R.cur.c.t - (R.cfg.source === 'camera' ? 110 : 0)); }
     }
     var cue = R.coach.consider(ev, R.t); if (!cue) return;
     var line = cue === 'praise' ? E.pick(E.PRAISE, R.seed + Math.round(R.t)) : E.FAULTS[cue].cue;
@@ -455,6 +458,10 @@ function see(now) {
   } else if (c.source === 'demo') {
     if (now - (R.seen || 0) < 30) return; R.seen = now; world = demoPose(); R.world = world; R.img = img = E.project(world, 0, 0.6);
   } else return;
+  if (c.source === 'camera' && R.phase === 'work') {
+    var fr = E.framing(img), blind = !img || fr.upper; R.blind = blind ? (R.blind || R.t) : 0;
+    if (blind && R.t - R.blind > 2500 && R.t - (R.blindSaid === undefined ? -1e9 : R.blindSaid) > 20000) { R.blindSaid = R.t; R.cue = img ? 'I can’t see your feet. Step back.' : 'I can’t see you. Step into view.'; R.cueUntil = R.t + 4000; R.cueBad = true; say(R.cue, false); }
+  }
   if (R.phase === 'work' && world) {
     if (c.source === 'camera') R.log.aspect = cam.videoWidth / cam.videoHeight;
     happened(R.tracker.push(R.t, world)); R.log.frames.push([Math.round(R.t), pack(img)]);

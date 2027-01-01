@@ -535,6 +535,29 @@
     return { week: week, punches: punches, scores: scored.sort(function (a, b) { return a.ts - b.ts; }),
       faults: faults, focus: topFaults(faults, 1)[0] || null, streak: streak(sessions.map(function (s) { return s.ts; }), now, tz) };
   }
+  /** Training days done in the last seven, against the target you set. */
+  function weekDays(sessions, now, tz) {
+    var t = dayKey(now, tz), d = {}; sessions.forEach(function (s) { var k = dayKey(s.ts, tz); if (t - k >= 0 && t - k < 7) d[k] = 1; });
+    return Object.keys(d).length;
+  }
+  function median(a) { if (!a.length) return null; var b = a.slice().sort(function (x, y) { return x - y; }), m = b.length >> 1; return Math.round(b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2); }
+  function longestStreak(stamps, tz) {
+    var k = {}, best = 0; stamps.forEach(function (s) { k[dayKey(s, tz)] = 1; });
+    for (var d in k) { if (k[d - 1]) continue; var n = 1; while (k[+d + n]) n++; best = Math.max(best, n); } return best;
+  }
+  /** Each has a value and a target, so the page can show how close you are. */
+  function achievements(sessions, learned, tz) {
+    var sum = function (f) { return sessions.reduce(function (a, s) { return a + (f(s) || 0); }, 0); };
+    var best = Math.max.apply(null, [0].concat(sessions.map(function (s) { return s.score || 0; })));
+    var fast = sessions.map(function (s) { return s.react; }).filter(Boolean), quick = fast.length ? Math.min.apply(null, fast) : null;
+    var run = longestStreak(sessions.map(function (s) { return s.ts; }), tz), total = 0; COURSES.forEach(function (c) { total += c.lessons.length; });
+    return [
+      ['First bell', 'Finish a session', sessions.length, 1], ['Ten rounds', 'Box ten rounds', sum(function (s) { return s.rounds; }), 10],
+      ['Hundred rounds', 'Box a hundred rounds', sum(function (s) { return s.rounds; }), 100], ['Thousand punches', 'Throw 1,000 punches on camera', sum(function (s) { return s.punches; }), 1000],
+      ['Three in a row', 'Train three days running', run, 3], ['Full week', 'Train seven days running', run, 7], ['Clean work', 'Score 85 or more', best, 85],
+      ['Quick head', 'Move within 0.9 seconds of the call', quick && quick <= 900 ? 1 : 0, 1], ['Student', 'Finish every lesson', learned.length, total]
+    ].map(function (a) { return { name: a[0], how: a[1], value: Math.min(a[2], a[3]), target: a[3], got: a[2] >= a[3] }; });
+  }
   function clock(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 
   /** Is the whole boxer in shot? Uses 0..1 image landmarks. */
@@ -551,7 +574,7 @@
     FAULTS: FAULTS, STANCE_FAULTS: STANCE_FAULTS, PRAISE: PRAISE, COURSES: COURSES, MODES: MODES, hash: hash, pick: pick, sayCombo: sayCombo, combosFor: combosFor,
     figure: figure, moveParams: moveParams, comboPose: comboPose, comboMs: comboMs, project: project, posture: posture, createTracker: createTracker, createCoach: createCoach,
     calloutPlan: calloutPlan, defencePlan: defencePlan, beatPlan: beatPlan, judgeBeat: judgeBeat, createMatcher: createMatcher, roundScore: roundScore,
-    countPunches: countPunches, topFaults: topFaults, guided: guided, lessonById: lessonById, dayKey: dayKey, dailyPlan: dailyPlan, streak: streak, summary: summary, clock: clock, framing: framing };
+    countPunches: countPunches, topFaults: topFaults, guided: guided, lessonById: lessonById, dayKey: dayKey, dailyPlan: dailyPlan, streak: streak, summary: summary, weekDays: weekDays, median: median, achievements: achievements, clock: clock, framing: framing };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.CornermanEngine = api;
 })(typeof self !== 'undefined' ? self : this);

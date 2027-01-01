@@ -2,7 +2,7 @@
  * assets cache-first. The pose library and model (about 20 MB, pinned
  * versions) go in their own cache, so a new app version never re-downloads
  * them and the camera coach works offline after its first use. */
-const CACHE = 'cornerman-v1', POSE = 'cornerman-pose-1.5.0';
+const CACHE = 'cornerman-v2', POSE = 'cornerman-pose-1.5.0';
 const ASSETS = ['./', './index.html', './engine.js', './manifest.json', './display-900.woff2', './icon.svg', './icon-180.png', './icon-192.png', './icon-512.png'];
 const isPose = (u) => u.href.startsWith('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@') || u.href.startsWith('https://storage.googleapis.com/mediapipe-models/');
 
