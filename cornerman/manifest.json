@@ -1,0 +1,16 @@
+{
+  "name": "Cornerman: boxing coach at home",
+  "short_name": "Cornerman",
+  "description": "A boxing coach that watches through your phone's camera, calls the combos and fixes your form.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#dde4e6",
+  "theme_color": "#dde4e6",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
