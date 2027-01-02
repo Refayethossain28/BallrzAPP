@@ -52,10 +52,10 @@
   .done .tick{background:var(--ink); box-shadow:none} .done h3{color:var(--ink2); font-weight:500}
   .next h3{font-weight:800} .next .tick{box-shadow:inset 0 0 0 4px var(--rear)}
 
-  .modes{display:grid; gap:10px} .mode{display:flex; align-items:center; gap:14px; background:var(--mat); border-radius:10px; padding:10px 16px 10px 8px; width:100%}
-  .mode canvas{width:84px; height:96px; flex:none}
+  .modes{display:grid; gap:10px} .mode{display:flex; align-items:center; gap:14px; background:var(--mat); border-radius:10px; padding:8px 16px 8px 8px; width:100%}
+  .mode canvas{width:92px; height:104px; flex:none; border-radius:6px; background:#0f1114}
   .lessons{display:grid; grid-template-columns:repeat(2,1fr); gap:10px}
-  .lesson{background:var(--mat); border-radius:10px; padding:6px 14px 14px; display:flex; flex-direction:column} .lesson canvas{width:100%; height:150px}
+  .lesson{background:var(--mat); border-radius:10px; padding:0 14px 14px; display:flex; flex-direction:column; overflow:hidden} .lesson canvas{width:calc(100% + 28px); margin:0 -14px 12px; height:190px; background:#0f1114}
 
   .seg{display:flex; background:var(--mat); border-radius:8px; padding:4px; gap:4px} .seg button{flex:1; min-height:44px; padding:6px 4px; border-radius:6px; text-align:center; font-weight:600; font-size:15px; line-height:1.15}
   .seg button[aria-pressed=true]{background:var(--ink); color:#fff}
@@ -64,7 +64,7 @@
   .week{display:flex; gap:8px; height:130px; align-items:flex-end} .week div{flex:1; text-align:center; font-size:13px; color:var(--ink2)}
   .week i{display:block; background:var(--lead); border-radius:4px 4px 0 0; margin:4px 0 6px}
   .meter{height:10px; border-radius:5px; background:var(--rope); overflow:hidden; margin-top:5px} .meter i{display:block; height:100%; background:var(--ink)}
-  .fig{width:100%; height:min(46vh,380px); display:block}
+  .fig{width:100%; height:min(54vh,470px); display:block; border-radius:10px; background:#0f1114; margin:14px 0; touch-action:pan-y; cursor:grab}
   .points li{padding:12px 0; border-bottom:2px solid var(--rope)}
   .big{font:900 120px/.8 var(--disp)}
   .stat b{display:block; font:900 32px/1 var(--disp)}
@@ -99,6 +99,7 @@
   <div class="bottom" id="bottom"><div id="cue" aria-live="polite"></div><div id="call"></div><div id="sub"></div></div>
 </div>
 <script src="engine.js"></script>
+<script src="motion.js"></script>
 <script>
 'use strict';
 var E = CornermanEngine;
@@ -166,7 +167,22 @@ function fit(c) {
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } return c.getContext('2d');
 }
 var LEADC = '#1b4fa8', REARC = '#c2242d', TAPE = '#ffd23e';
-/** The demo boxer: solid limbs, far side first. */
+/* The 3D fighter loads on its own. If it can't (no WebGL, or offline before its
+   first download) the flat boxer below stands in, so nothing depends on it. */
+var F3 = null, F3done = false;
+import('./fighter.js').then(function (m) { return m.load(document.baseURI); }).then(function (f) { F3 = f; }).catch(function () {}).then(function () { F3done = true; figs.forEach(function (f) { f.drawn = false; }); });
+var FEET = ['step', 'pivot', 'DF', 'DB', 'DL', 'DR'];
+function lookFor(moves) { return moves.some(function (m) { return FEET.indexOf(m) >= 0; }) ? 'chrome' : 'graphite'; }
+/** o: {moves, t, gap, loop, clock, view, drop, zoom}. Returns false while the fighter is still loading. */
+function drawFighter(g, box, o) {
+  if (!F3 && !F3done) return false;
+  o.stance = db.stance; o.look = lookFor(o.moves);
+  if (F3) { var at = F3.draw(g, box, o); if (at) return at; }
+  var t = o.loop === undefined ? o.t : o.t % E.comboMs(o.moves, o.gap || 0);
+  g.fillStyle = '#0f1114'; g.fillRect(box.x, box.y, box.w, box.h);
+  drawBoxer(g, box, E.comboPose(o.moves, t < 0 ? 1e9 : t, db.stance, o.gap).lm, db.stance, Math.min(48, Math.abs(o.view)), true); return true;
+}
+/** The flat stand-in boxer: solid limbs, far side first. */
 function drawBoxer(g, box, world, stance, view, dark) {
   var yaw = stance === 'southpaw' ? -view : view, L = E.project(world, yaw, box.w / box.h), u = box.h;
   var X = function (p) { return box.x + p.x * box.w; }, Y = function (p) { return box.y + p.y * box.h; };
@@ -209,11 +225,14 @@ function figure(id, moves, view, live) { var c = $(id); if (c) figs.push({ c: c,
 function paintFigs(now) {
   requestAnimationFrame(paintFigs);
   if (ring.classList.contains('on')) return;
+  var budget = 2; // still pictures are drawn a couple per frame so a long page doesn't stall
   figs.forEach(function (f) {
-    var moving = f.live && !still; if (f.drawn && !moving) return;
-    var g = fit(f.c), loop = E.comboMs(f.moves, 420), t = moving ? (now * 0.72) % loop : E.KEYS[f.moves[0]].strike;
-    g.clearRect(0, 0, f.c.width, f.c.height);
-    drawBoxer(g, { x: 0, y: 0, w: f.c.width, h: f.c.height }, E.comboPose(f.moves, t, db.stance, 420).lm, db.stance, f.view, false); f.drawn = true;
+    var moving = f.live && !still; if (f.drawn && !moving || !moving && budget-- <= 0) return;
+    var g = fit(f.c), W = f.c.width, H = f.c.height, t = moving ? now * 0.85 : E.KEYS[f.moves[0]].strike + 12, rest = f.moves.length > 1 ? 160 : 620;
+    var at = drawFighter(g, { x: 0, y: 0, w: W, h: H }, { moves: f.moves, t: t, gap: f.live ? rest : 0, loop: f.live ? 900 : undefined, view: f.view, zoom: f.live ? 1 : 0.86, fx: f.live });
+    if (!at) return; f.drawn = true;
+    var cur = at.cur, name = f.live && cur && (E.MOVES[cur.code] || { name: { DF: 'Front', DB: 'Back', DL: 'Left', DR: 'Right' }[cur.code] }).name;
+    if (name) { var k = E.KEYS[cur.code], a = Math.min(1, Math.max(0, (cur.t - k.strike + 90) / 90), (k.ms - cur.t) / 120); g.globalAlpha = Math.max(0, a); g.fillStyle = '#fff'; g.font = '900 ' + Math.round(H * 0.085) + 'px Shoulders, sans-serif'; g.textAlign = 'right'; g.fillText(name, W * 0.95, H * 0.12); g.globalAlpha = 1; }
   });
 }
 
@@ -236,7 +255,7 @@ function welcome() {
     '<div class="field"><p>Which foot do you put forward?</p>' + seg('stance', db.stance, [['orthodox', 'Left (orthodox)'], ['southpaw', 'Right (southpaw)']]) + '<p class="small muted" style="margin-top:8px">Right-handed people usually put the left foot forward.</p></div>' +
     '<div class="field"><p>How much have you boxed?</p>' + seg('level', db.level, E.LEVELS.map(function (l, i) { return [i + 1, l]; })) + '</div>' +
     '<div class="field"><p>Days a week you want to train</p>' + seg('days', db.days, DAYS) + '</div><p class="small muted field">Video is analysed and stored on this phone only. Stop if you feel pain or get dizzy, and check with a doctor first if you have a heart condition or injury.</p>' +
-    '<button class="btn field" data-act="ready">Get started</button>', function () { figure('f0', ['1', '2', '3'], 48, true); });
+    '<button class="btn field" data-act="ready">Get started</button>', function () { figure('f0', ['1', '2', '3'], 78, true); });
 }
 function today() {
   if (!db.ready) return welcome();
@@ -253,7 +272,7 @@ function train() {
   var m = E.MODES, ids = Object.keys(m), pose = { callouts: ['2'], repeat: ['3'], beat: ['1'], defence: ['SL'], free: ['6'] };
   show('<h1>Pick a round</h1><section style="margin-top:20px"><div class="modes">' + ids.map(function (k) { return '<button class="mode" data-mode="' + k + '"><canvas id="m-' + k + '"></canvas><span class="grow"><h2>' + m[k].name + '</h2><span class="small muted">' + m[k].line + '</span></span></button>'; }).join('') + '</div></section>' +
     '<section><h2>The count</h2><p class="muted">Blue is your front hand, red is your back hand.</p><ul class="points">' + ['1', '2', '3', '4', '5', '6'].map(function (c) { return '<li class="row">' + chips([c]) + '<span class="grow">' + E.MOVES[c].name + '</span></li>'; }).join('') + '</ul></section>' +
-    '<button class="btn alt" style="margin-top:24px" data-act="demo">Watch a demo round</button>', function () { ids.forEach(function (k) { figure('m-' + k, pose[k], 48); }); });
+    '<button class="btn alt" style="margin-top:24px" data-act="demo">Watch a demo round</button>', function () { ids.forEach(function (k) { figure('m-' + k, pose[k], k === 'defence' ? 12 : 72); }); });
 }
 var setup = { rounds: 3, min: 2, bpm: 90, source: 'camera' }, pending = null;
 function prep(cfg) {
@@ -270,13 +289,14 @@ function prep(cfg) {
 }
 function learn() {
   show('<h1>Learn the craft</h1>' + E.COURSES.map(function (c) { return '<section><h2>' + c.name + '</h2><div class="lessons">' + c.lessons.map(function (l) { return '<button class="lesson" data-lesson="' + l.id + '"><canvas id="l-' + l.id + '"></canvas><h3>' + l.name + '</h3><span class="small muted">' + (db.learned.indexOf(l.id) >= 0 ? 'Learned' : l.try.length + ' drills') + '</span></button>'; }).join('') + '</div></section>'; }).join(''),
-    function () { E.COURSES.forEach(function (c) { c.lessons.forEach(function (l) { figure('l-' + l.id, [l.figure[l.figure.length > 2 ? 1 : 0]], 48); }); }); });
+    function () { E.COURSES.forEach(function (c) { c.lessons.forEach(function (l) { figure('l-' + l.id, [l.figure[l.figure.length > 2 ? 1 : 0]], viewFor(l.figure)); }); }); });
 }
+function viewFor(moves) { return moves.every(function (m) { return m === 'D' || m === 'SL' || m === 'SR' || /^D[FBLR]$/.test(m); }) ? 14 : 78; }
 function lesson(id, step) {
   var l = E.lessonById(id);
-  show('<button class="btn link" style="width:auto;padding-left:0" data-go="' + tab + '">Back</button><h1>' + l.name + '</h1><canvas class="fig" id="f0"></canvas><div class="seg" role="group"><button data-view="48" aria-pressed="true">From the side</button><button data-view="0" aria-pressed="false">From the front</button></div>' +
+  show('<button class="btn link" style="width:auto;padding-left:0" data-go="' + tab + '">Back</button><h1>' + l.name + '</h1><canvas class="fig" id="f0"></canvas><div class="seg" role="group">' + [[78, 'From the side'], [14, 'From the front']].map(function (v) { return '<button data-view="' + v[0] + '" aria-pressed="' + (v[0] === viewFor(l.figure)) + '">' + v[1] + '</button>'; }).join('') + '</div>' +
     '<ol class="points" style="margin-top:14px">' + l.points.map(function (p) { return '<li>' + p + '</li>'; }).join('') + '</ol><section><h2>Practise</h2><div style="display:grid;gap:10px">' + l.try.map(function (c) { return chips(c); }).join('') + '</div></section>' +
-    '<button class="btn" style="margin-top:22px" data-practise="' + id + '">Practise for a round</button><button class="btn alt" data-learned="' + id + '">' + 'Mark as learned</button>', function () { figure('f0', l.figure, 48, true); });
+    '<button class="btn" style="margin-top:22px" data-practise="' + id + '">Practise for a round</button><button class="btn alt" data-learned="' + id + '">' + 'Mark as learned</button>', function () { figure('f0', l.figure, viewFor(l.figure), true); });
   lessonStep = step || null;
 }
 var lessonStep = null;
@@ -443,7 +463,8 @@ function demoPose() {
   var t = R.t, c = R.cur && R.cur.c, lm = null;
   if (R.phase === 'work' && c && t >= c.goAt) lm = E.comboPose(c.moves, t - c.goAt, db.stance, 150).lm;
   if (!lm) lm = E.comboPose(['guard'], t % 1400, db.stance, 0).lm;
-  if (R.phase === 'work' && t % 15000 > 9000 && !(c && t >= c.goAt)) { var w = db.stance === 'southpaw' ? 15 : 16, k = Math.min(1, (t % 15000 - 9000) / 500); lm[w].y = lm[w].y + k * 0.30; lm[w - 2].y += k * 0.06; }
+  R.slack = 0;
+  if (R.phase === 'work' && t % 15000 > 9000 && !(c && t >= c.goAt)) { var w = db.stance === 'southpaw' ? 15 : 16, k = R.slack = Math.min(1, (t % 15000 - 9000) / 500); lm[w].y = lm[w].y + k * 0.30; lm[w - 2].y += k * 0.06; }
   return lm;
 }
 var lastVideo = -1;
@@ -522,17 +543,17 @@ function paint(now) {
     g.save(); g.translate(box.x + box.w, box.y); g.scale(-1, 1); g.drawImage(cam, 0, 0, box.w, box.h); g.restore();
     if (R.img) drawTrace(g, box, R.img, db.stance, bad);
   }
-  var cur = R.cur && R.cur.c, full = { x: 0, y: H * 0.14, w: W, h: H * 0.66 };
+  var cur = R.cur && R.cur.c, full = { x: 0, y: 0, w: W, h: H }, going = cur && R.t >= cur.goAt;
   if (c.source === 'demo' && R.world) {
-    if (c.mode === 'repeat' && cur && R.t < cur.goAt) drawBoxer(g, full, E.comboPose(cur.moves, R.t - cur.t - 300, db.stance, 120).lm, db.stance, 48, true);
-    else { drawBoxer(g, full, R.world, db.stance, 30, true); if (bad) { g.strokeStyle = TAPE; g.lineWidth = H * 0.006; g.strokeRect(W * 0.03, full.y, W * 0.94, full.h); } }
+    if (c.mode === 'repeat' && cur && R.t < cur.goAt) drawFighter(g, full, { moves: cur.moves, t: R.t - cur.t - 300, gap: 120, clock: R.t, view: 78 });
+    else { drawFighter(g, full, { moves: going ? cur.moves : ['guard'], t: going ? R.t - cur.goAt : 0, gap: 150, clock: R.t, view: 74, drop: R.slack || 0, zoom: 0.9 }); if (bad) { g.strokeStyle = TAPE; g.lineWidth = H * 0.006; g.strokeRect(W * 0.03, H * 0.15, W * 0.94, H * 0.62); } }
   } else if (c.source === 'none') {
     var moves = cur ? cur.moves : ['guard'], t0 = cur ? (c.mode === 'repeat' ? cur.t + 300 : cur.goAt) : R.t - (R.t % 1400);
     if (c.mode === 'beat' && R.phase === 'work' && R.plan[R.i]) { moves = [R.plan[R.i].code]; t0 = R.plan[R.i].t - E.KEYS[moves[0]].strike; }
-    drawBoxer(g, full, E.comboPose(moves, R.t - t0, db.stance, 120).lm, db.stance, 48, true);
+    drawFighter(g, full, { moves: moves, t: R.t - t0, gap: 120, clock: R.t, view: c.mode === 'defence' ? 16 : 76, zoom: 0.9 });
   } else if (c.mode === 'repeat' && cur && R.t < cur.goAt) { // the coach demonstrates in an inset, you stay in view
     var iw = Math.min(W * 0.46, H * 0.3), ib = { x: W - iw - W * 0.04, y: H * 0.16, w: iw, h: iw * 1.25 };
-    g.fillStyle = 'rgba(15,26,35,.88)'; g.fillRect(ib.x, ib.y, ib.w, ib.h); drawBoxer(g, ib, E.comboPose(cur.moves, R.t - cur.t - 300, db.stance, 120).lm, db.stance, 48, true);
+    g.fillStyle = 'rgba(15,26,35,.88)'; g.fillRect(ib.x, ib.y, ib.w, ib.h); drawFighter(g, ib, { moves: cur.moves, t: R.t - cur.t - 300, gap: 120, clock: R.t, view: 76 });
   }
   if (R.paused) { g.fillStyle = 'rgba(15,26,35,.6)'; g.fillRect(0, 0, W, H); }
 }
@@ -633,6 +654,11 @@ document.addEventListener('click', function (e) {
   }
 });
 if (navigator.serviceWorker && navigator.serviceWorker.register && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+/* drag the lesson fighter to walk around them */
+var drag = null;
+document.addEventListener('pointerdown', function (e) { if (e.target.className === 'fig' && figs[0]) drag = { x: e.clientX, v: figs[0].view }; });
+document.addEventListener('pointermove', function (e) { if (drag && figs[0]) { figs[0].view = drag.v + (e.clientX - drag.x) * (db.stance === 'southpaw' ? 0.6 : -0.6); figs[0].drawn = false; } });
+['pointerup', 'pointercancel'].forEach(function (n) { document.addEventListener(n, function () { drag = null; }); });
 go('today'); requestAnimationFrame(paintFigs);
 </script>
 </body>

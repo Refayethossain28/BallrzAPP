@@ -100,6 +100,11 @@
     'D': { ms: 760, strike: 330, keys: [[330, { dip: 0.34 }]] },
     'step': { ms: 900, strike: 300, keys: [[300, { leadFoot: [0.15, -0.44], dip: 0.10 }], [620, { leadFoot: [0.15, -0.34], rearFoot: [-0.17, 0.16] }]] },
     'pivot': { ms: 1100, strike: 450, keys: [[450, { yaw: 62, hipYaw: 60, rearFoot: [-0.02, 0.30] }]] },
+    // footwork on a diamond: front, back, left and right points
+    'DF': { ms: 1200, strike: 380, keys: [[380, { leadFoot: [0.05, -0.5], dip: 0.14 }]] },
+    'DB': { ms: 1200, strike: 380, keys: [[380, { rearFoot: [-0.05, 0.5], dip: 0.14 }]] },
+    'DL': { ms: 1200, strike: 380, keys: [[380, { leadFoot: [0.5, -0.1], lean: 0.1, dip: 0.14 }]] },
+    'DR': { ms: 1200, strike: 380, keys: [[380, { rearFoot: [-0.5, 0.1], lean: -0.1, dip: 0.14 }]] },
     'guard': { ms: 1400, strike: 700, keys: [[700, { dip: 0.085 }]] }
   };
 
@@ -479,7 +484,8 @@
       { id: 'upper', name: 'The uppercuts (5 and 6)', figure: ['5', '6'], points: ['Dip the knees, not just the hand.', 'Drive up through the middle, palm facing you.', 'Short path. No big wind-up.'], try: [['6'], ['5', '2']] }] },
     { id: 'feet', name: 'Footwork', lessons: [
       { id: 'step', name: 'Step and slide', figure: ['step'], points: ['The foot nearest your target moves first.', 'The other foot slides the same distance.', 'You should finish in the stance you started in.'], try: [['1'], ['1', '1']] },
-      { id: 'pivot', name: 'The pivot', figure: ['pivot'], points: ['Plant the ball of the lead foot.', 'Swing the back foot around behind you.', 'You are now at an angle and they are still facing the old one.'], try: [['3'], ['1', '2', '3']] }] },
+      { id: 'pivot', name: 'The pivot', figure: ['pivot'], points: ['Plant the ball of the lead foot.', 'Swing the back foot around behind you.', 'You are now at an angle and they are still facing the old one.'], try: [['3'], ['1', '2', '3']] },
+      { id: 'diamond', name: 'The diamond step', figure: ['DF', 'DB', 'DL', 'DR'], points: ['Picture a diamond on the floor with you in the middle. Front, back, left, right.', 'One foot goes to the point, the body lands over it, then you push straight home.', 'Stay on the balls of your feet and never let them cross.'], try: [['1', '1'], ['1', '2']] }] },
     { id: 'defence', name: 'Defence', lessons: [
       { id: 'slip', name: 'Slipping', figure: ['SL', 'SR'], points: ['Move your head just outside the line of the punch.', 'Bend at the knees and turn the shoulders.', 'Eyes stay on them the whole time.'], try: [['SL'], ['SR']], mode: 'defence' },
       { id: 'duck', name: 'Ducking', figure: ['D'], points: ['Drop by bending the knees, back straight.', 'Hands stay up as you go down.', 'Come up ready to punch.'], try: [['D'], ['D', '2']] },

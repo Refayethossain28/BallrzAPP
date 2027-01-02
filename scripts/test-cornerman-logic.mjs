@@ -19,6 +19,11 @@ sandbox.self = sandbox;
 vm.createContext(sandbox);
 vm.runInContext(readFileSync(join(ROOT, 'cornerman', 'engine.js'), 'utf8'), sandbox, { filename: 'cornerman/engine.js' });
 const E = sandbox.module.exports;
+sandbox.module = { exports: {} };
+vm.runInContext(readFileSync(join(ROOT, 'cornerman', 'motion.js'), 'utf8'), sandbox, { filename: 'cornerman/motion.js' });
+const M = sandbox.module.exports;
+const bin = readFileSync(join(ROOT, 'cornerman', 'fighter.bin'));
+const RIG = JSON.parse(bin.subarray(4, 4 + bin.readUInt32LE(0)).toString());
 const NOW = Date.UTC(2026, 7, 14, 12, 0, 0);
 
 const tests = []; const test = (n, f) => tests.push([n, f]);
@@ -165,6 +170,33 @@ test('every lesson and fault points at moves that exist', () => {
   for (const c of E.COURSES) for (const l of c.lessons) { l.figure.forEach((m) => assert.ok(E.KEYS[m], m)); l.try.flat().forEach((m) => assert.ok(E.MOVES[m], m)); }
   for (const f of Object.values(E.FAULTS)) f.drill.forEach((m) => assert.ok(E.MOVES[m]));
 });
+/* ---- the 3D fighter: motion.js on the real skeleton from fighter.bin */
+const solveAt = (moves, t, o) => M.solve(RIG, M.pose(moves, t, { gap: 120, ...o }).p);
+test('fighter moves keep the engine\'s timing, so calls, beats and impact rings line up', () => {
+  for (const k in E.KEYS) { assert.ok(M.MOVES[k], k); assert.equal(M.MOVES[k].ms, E.KEYS[k].ms, k); assert.equal(M.MOVES[k].strike, E.KEYS[k].strike, k); }
+});
+test('every punch lands on its target with a straight or bent arm as it should', () => {
+  for (const c of PUNCHES) {
+    const mv = M.MOVES[c], J = solveAt([c], mv.strike), s = mv.hand, want = mv.keys[1][2][s + 't'] || M.GUARD[s + 't'];
+    assert.ok(M.math.len(M.math.sub(J['hand' + s].p, want)) < 0.05, `${c} misses by ${M.math.len(M.math.sub(J['hand' + s].p, want)).toFixed(3)}m`);
+    const reach = M.math.len(M.math.sub(J['hand' + s].p, J['arm' + s].p)) / 0.56;
+    if (c[0] <= '2') assert.ok(reach > 0.9, `${c} reach ${reach}`); else assert.ok(reach < 0.97, `${c} reach ${reach}`);
+  }
+});
+test('the fighter never teleports: no joint outruns a fast hand, at any seam between moves', () => {
+  for (const list of [...E.COMBOS.map((c) => c.moves), ['step'], ['pivot'], ['DF', 'DB', 'DL', 'DR']]) {
+    const total = M.locate(list, 0, 120, 600).total; let prev = null;
+    for (let t = 0; t <= total + 40; t += 8) {
+      const J = solveAt(list, t, { loop: 600, clock: 0 });
+      for (const b of RIG.bones) {
+        assert.ok(J[b].p.every(Number.isFinite), b); assert.ok(J[b].p[1] > -0.02, `${list} ${b} under the floor`);
+        if (prev) { const v = M.math.len(M.math.sub(J[b].p, prev[b].p)) / 0.008; assert.ok(v < 14, `${list} ${b} ${v.toFixed(1)}m/s at ${t}`); }
+      }
+      prev = J;
+    }
+  }
+});
+test('the bag settles between rounds', () => { const at = (ago) => Math.abs(M.bagSwing([{ code: '2', ago }])); assert.equal(at(0), 0); assert.ok(at(400) > 0.03); assert.ok(at(8000) < 0.001); });
 test('framing asks for feet, then approves', () => {
   const img = E.project(E.figure(E.GUARD, 'orthodox'), 0, 0.6);
   assert.ok(E.framing(img).ok); img[27].visibility = 0.1; assert.ok(E.framing(img).upper); assert.ok(!E.framing(null).ok);
